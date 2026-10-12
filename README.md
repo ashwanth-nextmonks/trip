@@ -1,34 +1,36 @@
-# AI Trip Companion — executable cross-platform prototype
+# AI Trip Companion
 
-Android + iOS Expo UI + Python FastAPI pilot backend, based on immutable Oct 21–27, 2026 Vegas itinerary.
+Android + iOS Expo app and FastAPI backend. The pilot is an immutable Oct 21–27, 2026 Las Vegas–Utah–Arizona itinerary. Status: **M1 implemented, pending human sign-off.** See `docs/IMPLEMENTATION_STATUS.md` before relying on anything.
 
-## Run API
+## Repository
+- `services/api` — FastAPI, SQLAlchemy 2, Alembic, deterministic trip engine (`app/engine`), proposers (`app/proposers`), CR-003 contracts (`app/live_intel`).
+- `apps/mobile` — Expo SDK 54 / expo-router app.
+- `packages/contracts` — generated OpenAPI, edit-op and live-intel JSON schemas (CI checks for drift).
+- `fixtures/vegas_2026.json` — the user's original itinerary (never edited).
+- `docs/` — PRD (incl. CR-003), architecture, milestones, ADRs, status, dependency register.
+
+## Backend
 ```bash
 cd services/api
-python -m pip install -r requirements.txt
+python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.txt   # macOS/Linux: .venv/bin/python
+export APP_ENV=development            # required: dev auth is refused otherwise
+export DATABASE_URL=sqlite:///./trip_dev.db   # or postgresql+psycopg://trip:trip@localhost:5432/trip (docker compose up db)
+alembic upgrade head
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
-API docs: `http://localhost:8000/docs` (development only).
+Checks: `ruff check . && ruff format --check . && mypy app && python -m pytest`. Postgres run: `TEST_DATABASE_URL=postgresql+psycopg://... python -m pytest`.
+Regenerate contracts after API changes: `PYTHONPATH=. python scripts/export_contracts.py`.
 
-## Run API tests
-```bash
-cd services/api
-PYTHONPATH=. pytest -q tests
-```
-
-## Run mobile
+## Mobile
 ```bash
 cd apps/mobile
-npm install
-npx expo install --fix
-npx expo-doctor
-npx tsc --noEmit
-# set EXPO_PUBLIC_API_URL=http://YOUR_COMPUTER_LAN_IP:8000 for a physical phone
+npm ci
+cp .env.example .env     # set EXPO_PUBLIC_API_URL to your computer's LAN IP (Android emulator: http://10.0.2.2:8000)
+npm run lint && npm run typecheck && npm test && npx expo-doctor
+npm run bundle:check     # Android + iOS JS bundles (not a native build)
 npx expo start
 ```
-Open in Expo Go where compatible. Native/background location features later require development builds. iOS build/signing requires Apple tooling/credentials; use EAS for cloud builds. Never use `localhost` as the API host on a physical phone.
+Native development builds: `npx eas-cli build --profile development --platform android|ios`. These need an Expo account, and iOS also needs an Apple Developer account. Never use `localhost` as the API host on a physical phone.
 
-## Claude Code
-Open this folder in VS Code and paste `docs/CLAUDE_CODE_IMPLEMENTATION_PROMPT.md` into Claude Code. Agents are in `.claude/agents/`.
-
-**Not production-ready:** read `docs/IMPLEMENTATION_STATUS.md`. No real emergency calls or messages should be made in testing.
+## Safety
+No real emergency calls or messages in testing. The SOS screen only opens the phone dialer after the user confirms. The app collects no location in M1.

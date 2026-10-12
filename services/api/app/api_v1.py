@@ -705,6 +705,10 @@ def create_proposal(
                 parse_status = "parsed" if raw_ops else "unparsed"
                 # Never relay model free text to the user: it is unverified and may contain claims.
                 messages = [] if raw_ops else [AI_UNPARSED_MESSAGE]
+            except ai.ProviderUnavailableError as err:
+                raise svc.http(
+                    503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
+                ) from err
             except ValueError as err:
                 raw_ops, origin, model_id = [], "mock_ai", client.model_id
                 parse_status, messages = "invalid", [f"Model output rejected: {err}"]

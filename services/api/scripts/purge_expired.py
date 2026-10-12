@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import sys
+from pathlib import Path
 
-from app.config import load_settings
-from app.db import Database
-from app.models import utcnow
-from app.retention import purge_expired
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run as `python scripts/purge_expired.py`
+
+from app.config import load_settings  # noqa: E402
+from app.db import Database  # noqa: E402
+from app.models import utcnow  # noqa: E402
+from app.retention import purge_expired  # noqa: E402
 
 
 def main() -> None:

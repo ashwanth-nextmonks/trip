@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { apiConfigError } from '../api/client';
 import { IssueList } from '../components/IssueList';
 import { TripOverviewScreen } from '../screens/TripOverviewScreen';
-import { clearAllSnapshots, isExpired, loadSnapshot, saveSnapshot } from '../storage/cache';
+import { clearAllSnapshots, isExpired, loadSnapshot, saveSnapshot, sweepExpiredSnapshots } from '../storage/cache';
 import { issue, trip, version } from '../test-utils/fixtures';
 
 const mockFetch = jest.fn();
@@ -31,6 +31,14 @@ describe('device copy retention', () => {
     expect(isExpired(snapshot, new Date('2026-11-28T00:00:00Z'))).toBe(true);
     expect(await loadSnapshot('t1', new Date('2026-12-01T00:00:00Z'))).toBeNull();
     expect(await loadSnapshot('t1', new Date('2026-11-01T00:00:00Z'))).toBeNull(); // already deleted
+  });
+
+  it('sweeps expired copies at startup even if never reopened, and never re-saves them', async () => {
+    await saveSnapshot(snapshot, new Date('2026-10-12T00:00:00Z'));
+    await sweepExpiredSnapshots(new Date('2026-12-15T00:00:00Z'));
+    expect(await loadSnapshot('t1', new Date('2026-10-12T00:00:00Z'))).toBeNull();
+    await saveSnapshot(snapshot, new Date('2026-12-15T00:00:00Z'));
+    expect(await loadSnapshot('t1', new Date('2026-10-12T00:00:00Z'))).toBeNull();
   });
 
   it('clears every saved trip on account deletion', async () => {

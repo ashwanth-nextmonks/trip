@@ -424,3 +424,56 @@ def test_traveler_delete_keeps_other_travelers_replay_records(api, imported, dat
         keys = {r.key for r in s.scalars(select(IdempotencyRecord))}
     assert "keep-a-0001" in keys and "keep-b-0001" not in keys
     assert a["id"] != b["id"]
+
+
+# --- final verification follow-ups ---------------------------------------------------------------------
+def test_arizona_advisory_uses_item_time_on_dst_change_night():
+    from app.engine.timezones import needs_arizona_advisory
+
+    # 00:30 MDT on 2026-11-01 is still an hour off Arizona; noon that day is not.
+    assert needs_arizona_advisory("America/Denver", date(2026, 11, 1), "00:30")
+    assert not needs_arizona_advisory("America/Denver", date(2026, 11, 1), "12:00")
+
+
+def test_provider_value_error_is_outage_not_invalid_output(database):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+    from tests.conftest import Api, make_settings
+
+    class BrokenSdk:
+        model_id = "broken"
+
+        def complete(self, prompt):
+            raise ValueError("sdk: bad credentials")
+
+    app = create_app(make_settings(str(database.engine.url)), database=database, model_client=BrokenSdk())
+    with TestClient(app) as c:
+        api = Api(c, "alice")
+        trip = api.post("/v1/trips/import-pilot-fixture").json()
+        d = api.post(f"/v1/trips/{trip['id']}/versions", json={"base_version_id": trip["imported_version_id"]}).json()
+        grant(api, trip, "ai_edit_proposals")
+        r = api.post(
+            f"/v1/trips/{trip['id']}/versions/{d['id']}/proposals",
+            json={"text": "skip Hoover Dam", "proposer": "ai", "expected_revision": 1},
+        )
+        assert r.status_code == 503 and r.json()["detail"]["code"] == "AI_PROPOSER_UNAVAILABLE"
+
+
+def test_scripts_run_as_documented(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    api_root = Path(__file__).resolve().parents[1]
+    env = {**os.environ, "APP_ENV": "test", "DATABASE_URL": f"sqlite:///{(tmp_path / 'r.db').as_posix()}"}
+    env.pop("PYTHONPATH", None)
+    from app.db import Base, make_engine
+
+    Base.metadata.create_all(make_engine(env["DATABASE_URL"]))
+    out = subprocess.run(
+        [sys.executable, "scripts/purge_expired.py"], cwd=api_root, env=env, capture_output=True, text=True, check=True
+    )
+    assert "idempotency_deleted" in out.stdout
+    subprocess.run([sys.executable, "scripts/export_contracts.py", "--check"], cwd=api_root, env=env, check=True)

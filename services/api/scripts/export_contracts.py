@@ -9,6 +9,7 @@ from pathlib import Path
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("DATABASE_URL", "sqlite://")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run without PYTHONPATH
 
 from app.engine.ops import EditOpList  # noqa: E402
 from app.live_intel.contracts import LIVE_INTEL_MODELS  # noqa: E402

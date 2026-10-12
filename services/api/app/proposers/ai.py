@@ -19,6 +19,10 @@ PROMPT_VERSION = "edit-ops-prompt-1"
 MAX_OPS = 50  # same cap as manual edits (api_v1.OpsRequest)
 
 
+class ProviderUnavailableError(RuntimeError):
+    """The model provider failed; distinct from a provider that answered with invalid output."""
+
+
 class ModelClient(Protocol):
     model_id: str
 
@@ -110,7 +114,10 @@ class AIProposal:
 
 
 def propose(client: ModelClient, it: Itinerary, request: str, profiles: list[ProfileSummary] | None) -> AIProposal:
-    raw = client.complete(build_prompt(it, request, profiles))
+    try:
+        raw = client.complete(build_prompt(it, request, profiles))
+    except Exception as err:  # noqa: BLE001 - any provider failure is an outage, never 'invalid output'
+        raise ProviderUnavailableError(str(err)) from err
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as err:

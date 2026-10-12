@@ -1,5 +1,8 @@
 import { Stack, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { Pressable, Text } from 'react-native';
+
+import { sweepExpiredSnapshots } from '../src/storage/cache';
 
 function SosHeaderButton() {
   const router = useRouter();
@@ -17,6 +20,9 @@ function SosHeaderButton() {
 }
 
 export default function Layout() {
+  useEffect(() => {
+    sweepExpiredSnapshots();
+  }, []);
   return (
     <Stack
       screenOptions={{

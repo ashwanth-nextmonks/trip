@@ -29,7 +29,8 @@ export function isExpired(snapshot: TripSnapshot, now: Date = new Date()): boole
   return now.getTime() > end + (RETAIN_AFTER_TRIP_DAYS + 1) * 86_400_000;
 }
 
-export async function saveSnapshot(snapshot: TripSnapshot): Promise<void> {
+export async function saveSnapshot(snapshot: TripSnapshot, now: Date = new Date()): Promise<void> {
+  if (isExpired(snapshot, now)) return; // past the retention window: never (re)store
   try {
     await Storage.setItem(key(snapshot.trip.id), JSON.stringify(snapshot));
     await writeIndex([...(await readIndex()), snapshot.trip.id]);
@@ -75,4 +76,9 @@ export async function clearAllSnapshots(): Promise<void> {
   } catch {
     // ignore
   }
+}
+
+/** Run at app start: removes every device copy past its retention window, opened or not. */
+export async function sweepExpiredSnapshots(now: Date = new Date()): Promise<void> {
+  for (const id of await readIndex()) await loadSnapshot(id, now);
 }

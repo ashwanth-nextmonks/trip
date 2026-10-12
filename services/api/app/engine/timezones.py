@@ -42,12 +42,12 @@ def behaves_like_mountain_dst(zone: str, on: date) -> bool:
     return all(x.astimezone(tz).utcoffset() == x.astimezone(mt).utcoffset() for x in probes)
 
 
-def needs_arizona_advisory(zone: str, on: date) -> bool:
-    """Arizona-time or Mountain-DST zones on a date when the two clocks differ (US DST in effect)."""
-    noon = datetime.combine(on, time(12), tzinfo=UTC)
+def needs_arizona_advisory(zone: str, on: date, hhmm: str = "12:00") -> bool:
+    """Arizona-time or Mountain-DST zones at a moment when the two clocks differ (US DST in effect)."""
+    wall, _ = resolve_local(on, hhmm, zone)
     clocks_differ = (
-        noon.astimezone(ZoneInfo(ARIZONA_NO_DST_ZONE)).utcoffset()
-        != noon.astimezone(ZoneInfo(NAVAJO_NATION_ZONE)).utcoffset()
+        wall.astimezone(ZoneInfo(ARIZONA_NO_DST_ZONE)).utcoffset()
+        != wall.astimezone(ZoneInfo(NAVAJO_NATION_ZONE)).utcoffset()
     )
     return clocks_differ and (behaves_like_arizona(zone, on) or behaves_like_mountain_dst(zone, on))
 

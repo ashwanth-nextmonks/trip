@@ -1,17 +1,75 @@
-# Implementation status (2026-10-12)
+# Implementation status (2026-10-12, branch `feat/m0-m1`)
 
-## Implemented and executable
-- Fixture-backed FastAPI health, trip import, date validation, replan preview, rejection, and US emergency-information endpoints.
-- Expo Router Android/iOS source with seven-day itinerary, weekday mismatch flag, and user-initiated native 911 dialer handoff.
-- Automated API tests covering protected events, immutability, refusal to commit unverified plans, and no false emergency dispatch.
+**Milestone:** M1 (conversational itinerary planning) is implemented and has been independently reviewed. **It is awaiting human sign-off.** M0 items that need credentials or infrastructure are listed under *Blocked*.
 
-## NOT implemented / NOT verified
-- No real AI, chat, live route calculation, POI research, source verification, authentication, persistent database, PostGIS, location access, emergency contact messaging, or offline maps.
-- No Android/iOS build or real-device tests have been run unless separate logs are supplied.
-- API in-memory proposal state is a development stub and NOT suitable for production.
-- Expo dependency compatibility and native builds must be verified using `npx expo install --fix`, `npx expo-doctor`, and EAS build tests.
+## Implemented and verified by automated tests
+**Backend** (`services/api`):
+- Immutable byte-exact import, deterministic version 1, and SQLAlchemy/Alembic persistence (2 migrations).
+- Traveler profiles with hard delete, granular revocable AI consent, and versioned drafts with human-readable diffs.
+- Rule-based and mock-AI proposals through one closed edit-op schema; manual edits.
+- Deterministic validators gate publishing. Statuses: Draft / Published – Unverified / Travel-Ready.
+- Hard fixed times are immutable through edits, and confirmed clocks are immutable. Approval stores a bookings snapshot.
+- Arizona/Navajo DST advisory, DST gap/fold rejection, idempotency, optimistic concurrency.
+- Dev-only auth (fails closed), retention purge, and CR-003 data contracts.
 
-## Safety gates
-- Never automatically contact 911 or claim dispatch.
-- Never treat screenshot-provided schedules as verified operating conditions.
-- Do not enable production deployment without auth, persistence, rate limits, secure data handling, and device validation.
+**Mobile** (`apps/mobile`):
+- Trip list and overview, the draft editor (change requests, manual edits, clock confirmation, diff, issues, explicit approval), travelers, AI permissions, history, original import.
+- Read-only offline copy with retention, delete trip and delete-all-data, and SOS on every screen.
+
+**Tooling:** git with byte-exact fixtures, ruff/mypy/pytest, eslint/jest-expo, a GitHub Actions workflow (backend, Postgres/PostGIS, mobile, audit, manual EAS job), EAS profiles, env examples, docker-compose, and generated contracts.
+
+## Commands run (final state) and actual results
+| Command | Result |
+|---|---|
+| `ruff check .` / `ruff format --check .` | All checks passed / 41 files already formatted |
+| `mypy app` (strict) | Success: no issues found in 20 source files |
+| `python -m pytest` (services/api) | **285 passed** (incl. 146 QA adversarial/property tests) |
+| `python -m pytest ../../tests` | 3 passed |
+| `alembic upgrade head && alembic check && alembic downgrade base` (SQLite) | Upgrade 0001→0002, no drift, downgrade OK |
+| `scripts/export_contracts.py --check` | contracts up to date |
+| `pip-audit -r requirements.txt` | No known vulnerabilities found |
+| `npm run lint` / `npm run typecheck` | exit 0 / exit 0 |
+| `npx jest --ci` | **22 passed** (5 suites) |
+| `npx expo-doctor` | 18/18 checks passed |
+| `npm run bundle:check` (expo export android + ios) | Both Hermes bundles built (JS only; **not** a native build) |
+| Secret scan of the bundle | No server secrets found |
+| `npm audit --audit-level=critical` | exit 0; 65 advisories (0 critical, 46 high, 19 moderate) — see SECURITY_DEPENDENCIES.md |
+| Live smoke test (uvicorn + migrated SQLite) | health OK; import OK; 29 publish blockers on import; 401 without auth |
+
+## Independent reviews
+Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engineer.
+- **Fixed with regression tests:** every confirmed critical, high and medium finding.
+- **Final verification:** no critical or high findings remained. Its two medium findings (retention script import path, device-copy sweep) were fixed afterwards.
+
+**Open low-severity items:**
+- The Arizona/Navajo advisory also fires for pure-Utah Denver items during DST. This adds one acknowledgement tap per fixed time and is deliberately conservative.
+- `CLOCK_SKEW` accepts route facts dated up to 5 minutes in the future.
+- "Delete all my data" is unavailable offline.
+- Copies saved before the cache index existed are not swept. This only affects dev installs from earlier today.
+- Preview and production builds need an https `EXPO_PUBLIC_API_URL` before they can reach a server. Until then they fail closed by design.
+- Multi-button `Alert` dialogs do not work on react-native-web. Web is out of scope; Android and iOS are the targets.
+
+## Blocked — NOT verified
+- **Android and iOS native builds:** no Android SDK or Java on this machine, iOS needs macOS or EAS, and there is no `EXPO_TOKEN` or Apple Developer account. The CI `native-builds` job is reported as blocked.
+- **CI has never run:** the repository has no remote. The workflow is untested on GitHub Actions.
+- **PostgreSQL/PostGIS:** never exercised (no Docker or Postgres locally). Not yet proven: row locking under concurrent publish, JSONB behaviour, PostGIS columns (deferred).
+- **Physical devices:** no testing of SOS `tel:` handoff, touch targets, offline storage, or Alert dialogs.
+- **Real LLM:** none wired. Only a deterministic mock and a scripted adversarial client have been tested.
+- **Retention job scheduling and production authentication:** not configured.
+
+## Data the app does not know (shown as unknown or blocking; never guessed)
+- Whether 2026-10-27 is Tuesday (calendar) or Monday (import label). The user must confirm the date.
+- Which clock each fixed time uses, including the Lower Antelope Canyon 08:30 / ~09:00 times (Arizona vs Navajo Nation).
+- All travel times, buffers, closures, weather, permits, opening hours and place identities. No provider is connected.
+- Overnights for Days 1 and 3, and the meaning of "Alexis" on Day 4.
+- Whether any user-declared fixed time is an actual reservation.
+
+## Human decisions needed before M2
+1. M1 sign-off.
+2. Expo SDK upgrade, which is the fix path for the npm highs.
+3. Real bundle identifiers.
+4. Routing, weather and alert providers and their licensing (CR-003).
+5. Production authentication.
+6. Hosting with HTTPS.
+7. Booking-correction workflow design.
+8. Whether the Utah-wide Arizona advisory should be narrowed once verified place identities exist.

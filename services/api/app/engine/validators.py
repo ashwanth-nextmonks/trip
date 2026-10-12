@@ -268,7 +268,7 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                 zone=b.planned_tz,
             )
             continue
-        if needs_arizona_advisory(b.planned_tz, b.day_date):
+        if needs_arizona_advisory(b.planned_tz, b.day_date, b.planned_local_time):
             yield _arizona_advisory(b.id, b.label, b.day_date, b.planned_local_time, b.planned_tz, hard=True)
         timeline.setdefault(b.day_date, []).append(
             _Timed(wall, None, b.label, True, b.id, b.planned_tz, b.planned_local_time)
@@ -301,7 +301,7 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     zone=s.planned_tz,
                 )
                 continue
-            if needs_arizona_advisory(s.planned_tz, d.date):
+            if needs_arizona_advisory(s.planned_tz, d.date, s.planned_local_time):
                 yield _arizona_advisory(
                     s.stop_key, s.place_name, d.date, s.planned_local_time, s.planned_tz, hard=False
                 )
