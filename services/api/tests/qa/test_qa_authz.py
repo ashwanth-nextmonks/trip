@@ -16,7 +16,8 @@ from tests.conftest import Api
 from ._util import T, get_version, grant, import_fixture, issues, new_draft, validation
 
 PARAM_RE = re.compile(r"{(\w+)}")
-ID_PARAMS = {"trip_id", "version_id", "booking_id", "traveler_id", "proposal_id"}
+# place_id is the shared catalog (not owner-scoped), so catalog routes are excluded by design.
+ID_PARAMS = {"trip_id", "version_id", "booking_id", "traveler_id", "proposal_id", "reservation_id"}
 LEGACY_PREFIXES = ("/v1/trips/pilot",)
 
 
@@ -66,6 +67,9 @@ def _bodies(s: dict[str, Any]) -> dict[tuple[str, str], Any]:
             "expected_revision": s["rev"],
         },
         ("POST", f"{base}/proposals/{{proposal_id}}/apply"): {"expected_revision": s["rev"]},
+        ("POST", f"{base}/reservations"): {"property_name": "Synthetic Inn"},
+        ("POST", f"{base}/reservations/{{reservation_id}}/link"): {"place_id": "x", "confirm": True},
+        ("POST", f"{base}/reservations/{{reservation_id}}/candidate"): {},
     }
 
 
@@ -79,6 +83,7 @@ def _alice_state(api: Api) -> dict[str, Any]:
         f"{T(tid)}/versions/{d['id']}/proposals", json={"text": "skip Hoover Dam", "expected_revision": d["revision"]}
     )
     booking = api.get(f"{T(tid)}/bookings").json()[0]
+    reservation = api.post(f"{T(tid)}/reservations", json={"property_name": "Synthetic Inn"}).json()
     v = get_version(api, tid, d["id"])
     return {
         "trip_id": tid,
@@ -89,6 +94,8 @@ def _alice_state(api: Api) -> dict[str, Any]:
         "traveler_id": trav["id"],
         "traveler_rev": trav["revision"],
         "proposal_id": prop.json()["id"],
+        "reservation_id": reservation["id"],
+        "place_id": str(uuid.uuid4()),  # catalog routes: identity is still required
         "scope": "ai_edit_proposals",
         "rev": v["revision"],
         "sha": v["content_sha256"],
@@ -106,6 +113,7 @@ def _snapshot(api: Api, s: dict[str, Any]) -> Any:
         api.get(f"{T(tid)}/travelers").json(),
         api.get(f"{T(tid)}/consents").json(),
         api.get(f"{T(tid)}/audit").json(),
+        api.get(f"{T(tid)}/reservations").json(),
         [i["acknowledged"] for i in validation(api, tid, s["version_id"])["issues"]],
     )
 

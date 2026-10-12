@@ -15,6 +15,7 @@ from . import api_v1
 from .config import FIXTURE_PATH, Settings, load_settings
 from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
+from .places import api as places_api
 from .proposers.ai import MockModelClient, ModelClient
 
 SOURCE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
@@ -45,6 +46,7 @@ def create_app(
         app.state.model_client = MockModelClient() if settings.edit_proposer_ai == "mock" else None
     _legacy_routes(app)  # before /v1/trips/{trip_id} so /v1/trips/pilot is not shadowed
     app.include_router(api_v1.router)
+    app.include_router(places_api.router)
 
     @app.get("/health")
     def health() -> dict[str, Any]:

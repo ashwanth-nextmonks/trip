@@ -41,6 +41,7 @@ from .models import (
     new_id,
     utcnow,
 )
+from .places import service as place_service
 
 PUBLISHED_STATUSES = ("published_unverified", "travel_ready")
 CONSENT_POLICY_VERSION = "2026-10-12.2"
@@ -233,12 +234,17 @@ def run_validation(
 def validate_itinerary(
     db: Session, trip: Trip, it: Itinerary, routing: RoutingProvider, now: datetime
 ) -> ValidationReport:
+    place_ids = {s.place_id for d in it.days for s in d.stops if s.place_id}
+    anc = place_service.ancestors_map(db) if place_ids else {}
     ctx = ValidationContext(
         bookings=booking_views(db, trip.id),
         now=now,
         profiles=profile_views(db, trip.id),
         routing=routing,
         raw_import_intact=raw_imports_intact(db, trip.id),
+        places=place_service.refs_for(db, place_ids),
+        place_ancestors={pid: anc.get(pid, set()) for pid in place_ids},
+        place_events=place_service.events_for(db, place_ids, anc),
     )
     issues = validate(it, ctx)
     acked = acked_fingerprints(db, trip.id)
@@ -278,6 +284,7 @@ def require_draft(v: TripVersion, expected_revision: int) -> None:
 def apply_to_draft(db: Session, user_id: str, v: TripVersion, raw_ops: Any, origin: str) -> Itinerary:
     try:
         ops = parse_ops(raw_ops)
+        check_place_links(db, ops)
         new = apply_ops(Itinerary.model_validate(v.content), ops, origin)  # type: ignore[arg-type]
     except OpError as err:
         raise http(422, err.code, str(err), op_index=err.index) from err
@@ -300,6 +307,14 @@ def apply_to_draft(db: Session, user_id: str, v: TripVersion, raw_ops: Any, orig
         revision=v.revision,
     )
     return new
+
+
+def check_place_links(db: Session, ops: list[Any]) -> None:
+    for op in ops:
+        if getattr(op, "op", None) == "resolve_place" and op.place_id is not None:
+            ref = place_service.refs_for(db, {op.place_id}).get(op.place_id)
+            if ref is None or ref.status in ("merged", "retired"):
+                raise OpError("PLACE_NOT_LINKABLE", "Choose an existing, current catalog place")
 
 
 def preview_ops(v: TripVersion, raw_ops: Any, origin: str) -> tuple[Itinerary | None, str | None, str | None]:

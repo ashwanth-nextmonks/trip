@@ -43,6 +43,9 @@ ACK_RESOLUTIONS: dict[str, frozenset[str]] = {
     "TIME_AFTER_BOOKING_UNKNOWN": frozenset({"acknowledged"}),
     "TIME_BEFORE_BOOKING_UNKNOWN": frozenset({"acknowledged"}),
     "AI_ADDED_PLACE_UNCONFIRMED": frozenset({"place_confirmed_by_user"}),
+    "PLACE_REF_CANDIDATE": frozenset({"acknowledged"}),
+    "PLACE_CLOSURE": frozenset({"acknowledged"}),
+    "PLACE_HAZARD": frozenset({"acknowledged"}),
     "PROFILE_PET_CONFLICT": frozenset({"acknowledged"}),
     "PROFILE_MOBILITY_CONFLICT": frozenset({"acknowledged"}),
 }
@@ -78,6 +81,10 @@ class ValidationContext:
     profiles: list[ProfileView] = field(default_factory=list)
     routing: RoutingProvider = field(default_factory=NullRoutingProvider)
     place_facts: list[PlaceSuitabilityFact] = field(default_factory=list)
+    # CR-005: catalog views for places referenced by stops, their containment ancestors, and CR-003 events.
+    places: dict[str, Any] = field(default_factory=dict)  # place_id -> PlaceRefView
+    place_ancestors: dict[str, set[str]] = field(default_factory=dict)
+    place_events: list[Any] = field(default_factory=list)  # PlaceEventView
     # True only once CR-003 closure/weather/safety feeds are integrated. Always False in M1.
     live_intel_connected: bool = False
     raw_import_intact: bool = True
@@ -119,6 +126,7 @@ def validate(it: Itinerary, ctx: ValidationContext) -> list[Issue]:
     issues += _check_routing(it, ctx)
     issues += _check_overnights(it)
     issues += _check_places_and_profiles(it, ctx)
+    issues += _check_place_refs(it, ctx)
     if not ctx.live_intel_connected:
         issues.append(
             _issue(
@@ -566,6 +574,98 @@ def _check_places_and_profiles(it: Itinerary, ctx: ValidationContext) -> Iterabl
             blocking=False,
             count=unknown_suitability,
         )
+
+
+def _check_place_refs(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
+    """CR-005: canonical place references. A reference is never silently swapped for another place."""
+    for d in it.days:
+        for s in d.stops:
+            if s.place_id is None:
+                yield _issue(
+                    "PLACE_UNRESOLVED",
+                    "info",
+                    s.stop_key,
+                    f"'{s.place_name}' is not linked to a catalog place; its identity is unconfirmed.",
+                    blocking=False,
+                )
+                continue
+            ref = ctx.places.get(s.place_id)
+            if ref is None:
+                yield _issue(
+                    "PLACE_REF_INVALID",
+                    "critical",
+                    s.stop_key,
+                    f"'{s.place_name}' links to a place that does not exist in the catalog.",
+                    blocking=True,
+                    place_id=s.place_id,
+                )
+                continue
+            if ref.status in ("merged", "retired"):
+                target = f" It was merged into another record ({ref.merged_into_id})." if ref.merged_into_id else ""
+                yield _issue(
+                    "PLACE_REF_STALE",
+                    "high",
+                    s.stop_key,
+                    f"'{s.place_name}' links to catalog record '{ref.canonical_name}', which is {ref.status}.{target} "
+                    "Choose the place again; it is not replaced automatically.",
+                    blocking=True,
+                    place_id=s.place_id,
+                )
+            elif ref.status == "candidate":
+                yield _issue(
+                    "PLACE_REF_CANDIDATE",
+                    "warning",
+                    s.stop_key,
+                    f"'{s.place_name}' links to '{ref.canonical_name}', an unverified catalog candidate.",
+                    blocking=True,
+                    ackable=True,
+                    place_id=s.place_id,
+                )
+            yield from _place_events_for(d.date, s.stop_key, s.place_name, s.place_id, ctx)
+
+
+def _place_events_for(day: date, stop_key: str, name: str, place_id: str, ctx: ValidationContext) -> Iterable[Issue]:
+    """CR-003 compatibility: only verified, unexpired events on the place or an enclosing place apply."""
+    ancestors = ctx.place_ancestors.get(place_id, set())
+    for e in ctx.place_events:
+        direct = e.place_id == place_id
+        if not direct and not (e.applies_to_descendants and e.place_id in ancestors):
+            continue
+        if e.verification_status != "verified" or not (e.checked_at <= ctx.now + CLOCK_SKEW and ctx.now < e.expires_at):
+            continue
+        if (e.starts_on and day < e.starts_on) or (e.ends_on and day > e.ends_on):
+            continue
+        where = "" if direct else " (reported for an area that contains it)"
+        if e.event_type in ("closure", "partial_closure"):
+            yield _issue(
+                "PLACE_CLOSURE",
+                "high",
+                stop_key,
+                f"'{name}' on {day}: {e.summary}{where}",
+                blocking=True,
+                ackable=True,
+                event_id=e.event_id,
+            )
+        elif e.event_type == "hazard":
+            yield _issue(
+                "PLACE_HAZARD",
+                "warning",
+                stop_key,
+                f"'{name}' on {day}: {e.summary}{where}",
+                blocking=True,
+                ackable=True,
+                event_id=e.event_id,
+            )
+        else:
+            yield _issue(
+                "PLACE_ADVISORY",
+                "info",
+                stop_key,
+                f"'{name}' on {day}: {e.summary}{where}",
+                blocking=False,
+                blocks_travel_ready=False,
+                event_id=e.event_id,
+            )
 
 
 def publish_blockers(issues: list[Issue], acked: set[str]) -> list[Issue]:

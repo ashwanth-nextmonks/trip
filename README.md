@@ -3,7 +3,7 @@
 Android + iOS Expo app and FastAPI backend. The pilot is an immutable Oct 21–27, 2026 Las Vegas–Utah–Arizona itinerary. Status: **M1 implemented, pending human sign-off.** See `docs/IMPLEMENTATION_STATUS.md` before relying on anything.
 
 ## Repository
-- `services/api` — FastAPI, SQLAlchemy 2, Alembic, deterministic trip engine (`app/engine`), proposers (`app/proposers`), CR-003 contracts (`app/live_intel`).
+- `services/api` — FastAPI, SQLAlchemy 2, Alembic, deterministic trip engine (`app/engine`), proposers (`app/proposers`), CR-005 place registry (`app/places`), CR-003 contracts (`app/live_intel`).
 - `apps/mobile` — Expo SDK 54 / expo-router app.
 - `packages/contracts` — generated OpenAPI, edit-op and live-intel JSON schemas (CI checks for drift).
 - `fixtures/vegas_2026.json` — the user's original itinerary (never edited).
@@ -16,6 +16,7 @@ python -m venv .venv && .venv/Scripts/python -m pip install -r requirements-dev.
 export APP_ENV=development            # required: dev auth is refused otherwise
 export DATABASE_URL=sqlite:///./trip_dev.db   # or postgresql+psycopg://trip:trip@localhost:5432/trip (docker compose up db)
 alembic upgrade head
+python scripts/seed_places.py   # curated pilot place catalog (idempotent)
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 Checks: `ruff check . && ruff format --check . && mypy app && python -m pytest`. Postgres run: `TEST_DATABASE_URL=postgresql+psycopg://... python -m pytest`.

@@ -2,26 +2,57 @@
 
 ## Monorepo
 - `apps/mobile`: Expo Router + React Native + TypeScript; Android and iOS EAS development builds.
-- `services/api`: FastAPI + Pydantic + SQLAlchemy + Alembic.
-- `packages/contracts`: OpenAPI-generated typed client and JSON schemas; generation checked in CI.
-- `packages/trip-engine`: deterministic itinerary feasibility checks (backend authoritative).
-- `fixtures`: immutable imported user itinerary, including conflicting dates.
-- `tests`: fixture regression, contract, integration, GPS simulation, offline and end-to-end tests.
+- `services/api`: **one** FastAPI service (a modular monolith; no microservices), Pydantic, SQLAlchemy 2, Alembic. Modules:
+  - `app/engine` — deterministic trip engine: content, ops, validators, diff, timezones.
+  - `app/proposers` — rule parser and AI boundary.
+  - `app/places` — CR-005 place registry, matching, enrichment, reservations, narration.
+  - `app/live_intel` — CR-003 contracts.
+- `packages/contracts`: generated OpenAPI and JSON schemas; CI checks for drift.
+- `fixtures`: the immutable imported user itinerary, plus the curated `places/pilot_catalog.v1.json`.
+- `tests`: fixture regression; contract, integration, QA property/adversarial and migration tests.
 
 ## Mobile
-Expo Router navigation; TanStack Query for server state; Zustand for transient trip UI; SQLite for itinerary/offline queue; secure storage for tokens; accessible large controls. Choose map SDK only after proving Android/iOS compatibility, offline licensing, and background requirements with pinned versions. Navigation may deep-link to installed navigation app in v1.
+- Expo Router navigation.
+- Read-only offline snapshot in expo-sqlite kv-store (encrypted storage before M3).
+- Accessible large controls; SOS on every screen.
+- Choose a map SDK only after proving Android/iOS compatibility, offline licensing and background requirements with pinned versions.
 
-## Backend services
-`/v1/trips` CRUD; `/v1/trips/{id}/import`; `/validate`; `/itineraries`; `/replan/preview`; `/replan/commit`; `/places/{id}/facts`; `/guide/{id}`. `preview` must never mutate confirmed reservations. Request idempotency keys for writes; revision numbers for optimistic concurrency; server-side authentication and authorization.
+## Backend API (/v1)
+- **Trips:** import, versions, ops, proposals, validation, acknowledgements, publish/reject.
+- **People and permissions:** travelers, consents.
+- **Places and bookings:** bookings (timezone confirmation), reservations (private matching), places (read-only catalog search/detail/narration), place-suggestions.
+- **Account:** me/dashboard, deletion.
+- **Rules:** writes need idempotency keys and revision numbers. Publishing requires explicit approval with a content hash. Dev header auth is development-only; production auth is required before deployment.
 
-## Data
-PostgreSQL + PostGIS: users, trips, traveler_profiles, bookings, places, place_facts, fact_sources, trip_versions, itinerary_stops, trip_events, offline_manifests. Keep raw import immutable. Separate user-entered, authoritative verified, and inferred data. Facts have source_url, source_type, checked_at, expires_at, verification_status, and jurisdiction. Use IANA zones per stop and timezone-aware UTC timestamps; Navajo Nation DST requires coordinate-aware resolution.
+## Data (PostgreSQL + PostGIS target; SQLite for unit tests)
+- **Trip domain:** users, trips, raw_imports (immutable), bookings (fixed times), trip_versions (immutable JSON snapshots after Draft), traveler_profiles, ai_consents, edit_proposals, acknowledgements, audit_events, idempotency_records.
+- **Shared destination graph (CR-005):**
+  - **Identity:** places (stable id, type, status `active | candidate | merged | retired`, coordinates only with a sourced fact), place_aliases, place_external_ids.
+  - **Graph and knowledge:** place_relationships, place_facts (versioned, claim status, provenance, freshness), accommodations, place_status_events (CR-003), narration_scripts.
+  - **Provenance:** data_providers (licence terms), sources.
+- **Private links into the graph:** place_candidates, reservation_imports, reservation_matches. These reference the shared graph; the graph never references them. They are deleted with their trip or user.
+- **Future (CR-006/CR-007, not created yet):** memories, media and expense tables keyed by trip_id/place_id/user_id. A billing_accounts table holding provider tokens only. Payments to the app are kept apart from traveler-to-provider payments.
+- **Timezones:** IANA zones per fixed time, confirmed by the user. Arizona/Navajo advisory. Timezone-aware UTC timestamps.
 
 ## Intelligence boundary
-LLM outputs structured proposals only. Validators reject infeasible schedules, missing routing data, changed confirmed bookings, unsupported opening hours, unsafe restrictions, and conflicting timezone conversions. Replanning returns a diff and reasons; explicit user approval commits. If authoritative data is unavailable, mark unknown and offer a conservative alternative, never fabricated certainty.
+- LLM outputs are structured proposals only, in a closed op schema. Models cannot set times, zones or notes, and cannot link places.
+- Validators reject:
+  - infeasible schedules and missing routing data;
+  - changed bookings;
+  - unresolved, invalid or merged place references;
+  - stale facts;
+  - unverified live events.
+- If authoritative data is unavailable: show unknown, never fabricated certainty.
 
 ## Safety and privacy
-Never autoplay disruptive narration while driving; opt-in narration with passenger/parked controls. GPS permissions scoped and revocable; offline encryption strategy and retention limits; API keys backend-only; rate limits and audit logs; secure user deletion. Accessibility and battery usage tested on both OSes.
+- Opt-in narration with passenger/parked controls (M3).
+- No location collection in M1.
+- Hard deletion of trip, account and on-device copies; retention purge job.
+- API keys backend-only.
+- Shared catalog content never includes private reservation data.
 
 ## CI gates
-Backend lint/typecheck/tests; mobile lint/typecheck/unit tests; API schema diff; fixture invariants; dependency/security checks; Android and iOS build smoke tests; E2E in simulators, plus real-device signoff for GPS/background audio/offline maps. If build credentials are unavailable, report blocked, not passed.
+- Backend: lint, typecheck, tests (SQLite and Postgres/PostGIS), migrations (upgrade/check/downgrade), contract drift.
+- Mobile: lint, typecheck, unit tests, expo-doctor, Android/iOS bundles.
+- Dependency audit.
+- EAS native builds: manual, credentials required. If credentials are unavailable, report blocked, not passed.

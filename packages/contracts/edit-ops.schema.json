@@ -127,6 +127,41 @@
       "title": "ReorderDay",
       "type": "object"
     },
+    "ResolvePlace": {
+      "additionalProperties": false,
+      "description": "Link a stop to a canonical place (or unlink with None). The stop's own name never changes.",
+      "properties": {
+        "op": {
+          "const": "resolve_place",
+          "title": "Op",
+          "type": "string"
+        },
+        "place_id": {
+          "anyOf": [
+            {
+              "maxLength": 36,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Place Id"
+        },
+        "stop_key": {
+          "title": "Stop Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "stop_key"
+      ],
+      "title": "ResolvePlace",
+      "type": "object"
+    },
     "SetDuration": {
       "additionalProperties": false,
       "properties": {
@@ -331,6 +366,7 @@
         "move_stop": "#/$defs/MoveStop",
         "remove_stop": "#/$defs/RemoveStop",
         "reorder_day": "#/$defs/ReorderDay",
+        "resolve_place": "#/$defs/ResolvePlace",
         "set_duration": "#/$defs/SetDuration",
         "set_note": "#/$defs/SetNote",
         "set_overnight": "#/$defs/SetOvernight",
@@ -366,6 +402,9 @@
       },
       {
         "$ref": "#/$defs/SetOvernight"
+      },
+      {
+        "$ref": "#/$defs/ResolvePlace"
       }
     ]
   },

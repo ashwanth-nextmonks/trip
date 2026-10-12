@@ -12,6 +12,7 @@ describe('DayCard', () => {
     expect(screen.getByText(/Travel time: Unknown/)).toBeTruthy();
     expect(screen.getByText('Fixed time (user-declared) · reservation not verified')).toBeTruthy();
     expect(screen.getAllByText('Unverified place')).toHaveLength(2);
+    expect(screen.getAllByText('Not linked to a catalog place')).toHaveLength(2);
     expect(screen.getByText(/your import says Monday; the calendar says Tuesday/)).toBeTruthy();
     expect(screen.getByLabelText(/Fixed time, cannot be changed by edits: flight/)).toBeTruthy();
     expect(screen.queryByText(/\d+\s*(min|hr|hours)\b/i)).toBeNull();

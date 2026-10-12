@@ -27,6 +27,8 @@ class Strict(BaseModel):
 class Stop(Strict):
     stop_key: str = Field(min_length=1, max_length=120)
     place_name: str = Field(min_length=1, max_length=200)
+    # CR-005: link to the canonical place registry. None = unresolved; the name stays as typed.
+    place_id: str | None = None
     place_status: Literal["unverified", "verified"] = "unverified"
     # A place may only be `verified` by reference to a sourced, unexpired fact (CR-003).
     verified_fact_id: str | None = None

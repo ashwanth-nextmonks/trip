@@ -11,6 +11,8 @@ export type VersionStatus =
 export type Stop = {
   stop_key: string;
   place_name: string;
+  // CR-005: canonical place link; null/absent = unresolved (the typed name is kept as-is).
+  place_id?: string | null;
   place_status: 'unverified' | 'verified';
   planned_local_time: string | null;
   time_qualifier: 'exact' | 'approx' | 'unknown';

@@ -67,6 +67,14 @@ class SetNote(Strict):
     text: str | None = Field(default=None, max_length=1000)
 
 
+class ResolvePlace(Strict):
+    """Link a stop to a canonical place (or unlink with None). The stop's own name never changes."""
+
+    op: Literal["resolve_place"]
+    stop_key: str
+    place_id: str | None = Field(default=None, min_length=1, max_length=36)
+
+
 class SetOvernight(Strict):
     op: Literal["set_overnight"]
     day_date: date
@@ -74,7 +82,16 @@ class SetOvernight(Strict):
 
 
 EditOp = Annotated[
-    AddStop | RemoveStop | MoveStop | ReorderDay | SetTime | SetTimezone | SetDuration | SetNote | SetOvernight,
+    AddStop
+    | RemoveStop
+    | MoveStop
+    | ReorderDay
+    | SetTime
+    | SetTimezone
+    | SetDuration
+    | SetNote
+    | SetOvernight
+    | ResolvePlace,
     Field(discriminator="op"),
 ]
 EditOpList: TypeAdapter[list[EditOp]] = TypeAdapter(list[EditOp])
@@ -90,12 +107,14 @@ ALL_OPS = frozenset(
         "set_duration",
         "set_note",
         "set_overnight",
+        "resolve_place",
     }
 )
 # Zone and duration claims are made by the user in a form, never by a parser or model.
 ALLOWED_OPS: dict[str, frozenset[str]] = {
     "manual": ALL_OPS,
-    "rule_parser": ALL_OPS - {"set_timezone", "set_duration"},
+    # Linking a stop to a catalog place is a user decision made from suggestions, never by a parser/model.
+    "rule_parser": ALL_OPS - {"set_timezone", "set_duration", "resolve_place"},
     # No free-text ops for models: notes could smuggle unverified claims into a published plan.
     "mock_ai": frozenset({"add_stop", "remove_stop", "move_stop", "reorder_day"}),
 }
@@ -223,5 +242,8 @@ def _apply_one(it: Itinerary, op: EditOp, origin: Origin) -> None:
         day = _day(it, op.day_date)
         day.overnight.label = op.label
         day.overnight.status = "user_declared" if op.label else "unspecified"
+    elif isinstance(op, ResolvePlace):
+        _, _, stop = _find_stop(it, op.stop_key)
+        stop.place_id = op.place_id
     else:  # pragma: no cover - exhaustive union
         raise OpError("UNKNOWN_OP", f"Unsupported op {op!r}")

@@ -38,6 +38,7 @@ export function DayCard({ day, bookings }: { day: Day; bookings: Booking[] }) {
           </Body>
           <View style={s.row}>
             <Badge label={stop.place_status === 'verified' ? 'Verified place' : 'Unverified place'} tone={stop.place_status === 'verified' ? 'ok' : 'warn'} />
+            <Badge label={stop.place_id ? 'Linked to catalog' : 'Not linked to a catalog place'} tone={stop.place_id ? 'info' : 'warn'} />
           </View>
           {!!stop.planned_local_time && <Body muted>{timeLabel(stop)}</Body>}
           {!!stop.note && <Body muted>Note: {stop.note}</Body>}

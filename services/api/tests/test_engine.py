@@ -19,6 +19,7 @@ from app.engine.ops import OpError, apply_ops, parse_ops
 from app.engine.timezones import resolve_local, utc_offset_label
 from app.engine.validators import ValidationContext, publish_blockers, travel_ready_blockers, validate
 from app.live_intel.contracts import FactEnvelope, PlaceSuitabilityFact, RouteLegFact
+from app.places.service import PlaceRefView
 
 NOW = datetime(2026, 10, 12, 12, 0, tzinfo=UTC)
 RAW = FIXTURE_PATH.read_bytes()
@@ -330,7 +331,11 @@ def test_travel_ready_requires_every_unknown_resolved():
     it = _one_stop_trip()
     it.days[0].stops[0].place_status = "verified"
     it.days[0].stops[0].verified_fact_id = "synthetic-fact-1"
-    full = ValidationContext(bookings=[], now=NOW, routing=FakeRouting(True), live_intel_connected=True)
+    it.days[0].stops[0].place_id = "synthetic-place-1"
+    ref = PlaceRefView(status="active", canonical_name=SYNTHETIC_PLACE, merged_into_id=None)
+    full = ValidationContext(
+        bookings=[], now=NOW, routing=FakeRouting(True), live_intel_connected=True, places={"synthetic-place-1": ref}
+    )
     assert travel_ready_blockers(validate(it, full), set()) == []
     # In M1 live intel is never connected, so Travel-Ready is unreachable
     m1 = ValidationContext(bookings=[], now=NOW, routing=FakeRouting(True))

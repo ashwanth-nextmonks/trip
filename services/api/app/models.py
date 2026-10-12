@@ -232,3 +232,7 @@ def _guard_immutables(session: Session, _ctx: Any, _instances: Any) -> None:
     for obj in session.deleted:
         if isinstance(obj, RawImport):
             raise ImmutableRecordError("raw_imports rows can only be removed by deleting the trip")
+
+
+# CR-005 catalog tables share this metadata.
+from .places import models as _place_models  # noqa: E402, F401
