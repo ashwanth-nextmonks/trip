@@ -1,0 +1,143 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: backend (lint, types, tests, migrations, contracts)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/api
+    env:
+      APP_ENV: test
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/api/requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy app
+      - run: python -m pytest
+      - name: fixture invariants
+        run: python -m pytest -q ../../tests
+      - name: alembic upgrade/downgrade (sqlite)
+        env:
+          DATABASE_URL: sqlite:///./ci.db
+        run: alembic upgrade head && alembic check && alembic downgrade base
+      - name: contracts are up to date
+        run: python scripts/export_contracts.py --check
+
+  backend-postgres:
+    name: backend on PostgreSQL/PostGIS
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: trip
+          POSTGRES_PASSWORD: trip
+          POSTGRES_DB: trip_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U trip" --health-interval 5s --health-timeout 5s --health-retries 20
+    defaults:
+      run:
+        working-directory: services/api
+    env:
+      APP_ENV: test
+      PYTHONPATH: .
+      TEST_DATABASE_URL: postgresql+psycopg://trip:trip@localhost:5432/trip_test
+      DATABASE_URL: postgresql+psycopg://trip:trip@localhost:5432/trip_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: services/api/requirements*.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: PostGIS extension available
+        run: PGPASSWORD=trip psql -h localhost -U trip -d trip_test -c "CREATE EXTENSION IF NOT EXISTS postgis; SELECT postgis_full_version();"
+      - run: alembic upgrade head && alembic check && alembic downgrade base
+      - run: python -m pytest
+
+  mobile:
+    name: mobile (lint, types, tests, doctor, android+ios bundles)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx expo-doctor
+      - name: JS bundles for android and ios (not a native build)
+        run: npm run bundle:check
+      - name: no server secrets in the client bundle
+        run: |
+          ! grep -rEi "(sk-ant-|ANTHROPIC_API_KEY|OPENAI_API_KEY|DATABASE_URL|postgresql\+psycopg)" dist
+
+  dependency-audit:
+    name: dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install pip-audit && pip-audit -r services/api/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: npm audit (fails on critical; high findings tracked in docs/SECURITY_DEPENDENCIES.md)
+        working-directory: apps/mobile
+        run: npm ci --ignore-scripts && npm audit --audit-level=critical
+
+  # Native Android/iOS builds need Expo (EAS) credentials and, for iOS, an Apple Developer account.
+  # Until EXPO_TOKEN is configured this job is reported as BLOCKED, not passed.
+  native-builds:
+    name: EAS development builds (android + ios)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: require credentials
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "::error::EXPO_TOKEN not configured: native builds BLOCKED"; exit 1; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      - run: npm ci
+      - run: npx eas-cli@latest build --profile development --platform all --non-interactive --no-wait

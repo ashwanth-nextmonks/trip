@@ -13,7 +13,12 @@
       "package": "com.example.aitripcompanion"
     },
     "plugins": [
-      "expo-router"
-    ]
+      "expo-router",
+      "expo-sqlite"
+    ],
+    "userInterfaceStyle": "automatic",
+    "experiments": {
+      "typedRoutes": false
+    }
   }
 }
