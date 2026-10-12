@@ -4,6 +4,9 @@ import type { Issue } from '../api/types';
 import { ACK_PROMPT, issueAction, sortIssues } from '../lib/format';
 import { Body, Button, Card, s } from './ui';
 
+// The user attests to a specific fact for these, so each item needs its own explicit tap.
+const PER_ITEM = new Set(['AI_ADDED_PLACE_UNCONFIRMED', 'TZ_ARIZONA_DST_ADVISORY', 'WEEKDAY_MISMATCH']);
+
 const SEVERITY_COLOR = { critical: '#ff8a8a', high: '#ffb38a', warning: '#ffe6a0', info: '#a7b7c6' } as const;
 
 /** Groups repeated issue codes so 20 unknown travel times read as one item with one action. */
@@ -19,7 +22,7 @@ export function IssueList({
   const groups = new Map<string, Issue[]>();
   for (const issue of sortIssues(issues)) {
     const action = issueAction(issue);
-    const key = `${issue.code}|${action}`;
+    const key = PER_ITEM.has(issue.code) ? `${issue.code}|${action}|${issue.fingerprint}` : `${issue.code}|${action}`;
     groups.set(key, [...(groups.get(key) ?? []), issue]);
   }
   if (groups.size === 0) return <Body muted>No issues.</Body>;
@@ -43,7 +46,10 @@ export function IssueList({
             {action === 'info' && first.blocks_travel_ready && <Body muted>Prevents Travel-Ready status.</Body>}
             {action === 'acknowledge' && onAcknowledge && (
               <Button
-                label={ACK_PROMPT[first.code] ?? 'I understand and accept this'}
+                label={
+                  (ACK_PROMPT[first.code] ?? 'I understand and accept this') +
+                  (group.length > 1 ? ` (all ${group.length} items)` : '')
+                }
                 tone="secondary"
                 disabled={disabled}
                 onPress={() => onAcknowledge(first.code, group.map((i) => i.fingerprint))}

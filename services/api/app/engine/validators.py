@@ -21,8 +21,8 @@ from .content import BookingView, Itinerary, canonical_json
 from .timezones import (
     ARIZONA_NO_DST_ZONE,
     NAVAJO_NATION_ZONE,
-    behaves_like_arizona,
     format_offset,
+    needs_arizona_advisory,
     resolve_local,
     utc_offset_label,
 )
@@ -30,6 +30,7 @@ from .timezones import (
 Severity = Literal["critical", "high", "warning", "info"]
 VALIDATOR_SET_VERSION = "m1.2"
 MIN_CONFIDENCE = 0.7
+CLOCK_SKEW = timedelta(minutes=5)
 
 # Acknowledgement vocabulary per code; anything not listed cannot be acknowledged.
 ACK_RESOLUTIONS: dict[str, frozenset[str]] = {
@@ -40,6 +41,7 @@ ACK_RESOLUTIONS: dict[str, frozenset[str]] = {
     "TIME_ORDER_INCONSISTENT": frozenset({"acknowledged"}),
     "TIME_OVERLAP": frozenset({"acknowledged"}),
     "TIME_AFTER_BOOKING_UNKNOWN": frozenset({"acknowledged"}),
+    "TIME_BEFORE_BOOKING_UNKNOWN": frozenset({"acknowledged"}),
     "AI_ADDED_PLACE_UNCONFIRMED": frozenset({"place_confirmed_by_user"}),
     "PROFILE_PET_CONFLICT": frozenset({"acknowledged"}),
     "PROFILE_MOBILITY_CONFLICT": frozenset({"acknowledged"}),
@@ -266,7 +268,7 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                 zone=b.planned_tz,
             )
             continue
-        if behaves_like_arizona(b.planned_tz, b.day_date):
+        if needs_arizona_advisory(b.planned_tz, b.day_date):
             yield _arizona_advisory(b.id, b.label, b.day_date, b.planned_local_time, b.planned_tz, hard=True)
         timeline.setdefault(b.day_date, []).append(
             _Timed(wall, None, b.label, True, b.id, b.planned_tz, b.planned_local_time)
@@ -299,7 +301,7 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     zone=s.planned_tz,
                 )
                 continue
-            if behaves_like_arizona(s.planned_tz, d.date):
+            if needs_arizona_advisory(s.planned_tz, d.date):
                 yield _arizona_advisory(
                     s.stop_key, s.place_name, d.date, s.planned_local_time, s.planned_tz, hard=False
                 )
@@ -365,6 +367,21 @@ def _pair_overlap(day_date: date, a: _Timed, b: _Timed) -> Iterable[Issue]:
             a_slot=a_slot,
             b_slot=b_slot,
         )
+    elif b.hard and not a.hard:
+        # Nothing proves the stop ends, and the traveler gets to the fixed time, before it starts:
+        # stop durations are user-provided at best and travel time to a fixed time is never known in M1.
+        why = "its duration is unknown" if a.duration_min is None else "the travel time to it is unknown"
+        yield _issue(
+            "TIME_BEFORE_BOOKING_UNKNOWN",
+            "warning",
+            f"{a.key}|{b.key}",
+            f"Cannot verify that '{a.name}' at {a.local} leaves enough time to reach the user-declared fixed "
+            f"time '{b.name}' at {b.local}: {why}.",
+            blocking=True,
+            ackable=True,
+            a_slot=a_slot,
+            b_slot=b_slot,
+        )
     elif a.duration_min is None and a.hard and not b.hard:
         yield _issue(
             "TIME_AFTER_BOOKING_UNKNOWN",
@@ -386,9 +403,10 @@ def _arizona_advisory(subject: str, label: str, day: date, hhmm: str, zone: str,
         "TZ_ARIZONA_DST_ADVISORY",
         "warning",
         subject,
-        f"'{label}' is set to {zone}, which keeps {ARIZONA_NO_DST_ZONE} time (most of Arizona; no DST, "
-        f"{az} on {day}). The Navajo Nation and some other areas observe DST ({NAVAJO_NATION_ZONE}, {nn}). "
-        f"Confirm with the operator which clock {hhmm} refers to.",
+        f"'{label}' is set to {zone}. On {day}, {ARIZONA_NO_DST_ZONE} time (most of Arizona; no DST) is {az} "
+        f"while {NAVAJO_NATION_ZONE} time (Utah, and the Navajo Nation, which observes DST) is {nn}. Near the "
+        f"Arizona/Utah/Navajo boundaries these differ by an hour; confirm with the operator which clock {hhmm} "
+        "refers to.",
         blocking=hard,
         ackable=hard,
         resolves_on_ack=hard,
@@ -406,7 +424,8 @@ def _leg_usable(leg: RouteLegFact | None, origin: str, dest: str, now: datetime)
         and e.verification_status == "verified"
         and e.source_type == "routing_provider"
         and e.confidence >= MIN_CONFIDENCE
-        and e.checked_at <= now < e.expires_at
+        and e.checked_at <= now + CLOCK_SKEW
+        and now < e.expires_at
         and leg.origin_ref == origin
         and leg.destination_ref == dest
     )
@@ -439,13 +458,14 @@ def _check_routing(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     ackable=True,
                     provider=ctx.routing.name,
                 )
-        if unknown_legs and d.date in booking_days:
+        if d.date in booking_days:
+            # Fixed times carry no verified location in M1, so travel to them is never known.
             yield _issue(
                 "BUFFER_BEFORE_BOOKING_UNKNOWN",
                 "warning",
                 d.date.isoformat(),
-                f"Cannot verify there is enough time to reach the fixed times on {d.date}: "
-                f"{unknown_legs} travel time(s) unknown.",
+                f"Cannot verify there is enough time to reach the fixed times on {d.date}: the travel time to "
+                f"them is unknown ({unknown_legs} other travel time(s) unknown that day).",
                 blocking=True,
                 ackable=True,
                 unknown_legs=unknown_legs,
@@ -520,7 +540,7 @@ def _check_places_and_profiles(it: Itinerary, ctx: ValidationContext) -> Iterabl
                 if not profiles:
                     continue
                 fact = facts.get((ref, key))
-                if fact is None:
+                if fact is None or not isinstance(fact.value, bool):
                     unknown_suitability += 1
                 elif fact.value is False:
                     yield _issue(

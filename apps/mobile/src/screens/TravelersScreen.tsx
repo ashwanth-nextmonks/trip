@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Switch, Text, TextInput, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { Traveler } from '../api/types';
@@ -71,12 +71,17 @@ export function TravelersScreen({ tripId }: { tripId: string }) {
           {!!t.mobility_needs.length && <Body muted>Mobility: {t.mobility_needs.join(', ')}</Body>}
           {!!t.allergies.length && <Body muted>Allergies: {t.allergies.join(', ')}</Body>}
           {!!t.diet.length && <Body muted>Diet: {t.diet.join(', ')}</Body>}
-          <Button label={`Delete ${t.label}`} tone="danger" disabled={busy} onPress={() => run(() => api.del(`${base}/${t.id}`))} />
+          <Button label={`Delete ${t.label}`} tone="danger" disabled={busy} onPress={() =>
+              Alert.alert(`Delete ${t.label}?`, 'This permanently deletes this traveler profile.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete', style: 'destructive', onPress: () => run(() => api.del(`${base}/${t.id}`)) },
+              ])
+            } />
         </Card>
       ))}
       <Heading>Add traveler</Heading>
       <Card>
-        <TextInput accessibilityLabel="Name or label" style={s.input} value={form.label} onChangeText={(label) => setForm({ ...form, label })} placeholder="Name or label (e.g. Parent 1)" placeholderTextColor="#6f8396" />
+        <TextInput accessibilityLabel="Name or label" style={s.input} value={form.label} onChangeText={(label) => setForm({ ...form, label })} placeholder="Label, e.g. Adult 1 (avoid full names)" placeholderTextColor="#6f8396" />
         <TextInput accessibilityLabel="Age, optional" style={s.input} value={form.age} onChangeText={(age) => setForm({ ...form, age })} keyboardType="number-pad" placeholder="Age (optional)" placeholderTextColor="#6f8396" />
         <View style={[s.row, { alignItems: 'center' }]}>
           <Switch accessibilityLabel="This traveler is a pet" value={form.isPet} onValueChange={(isPet) => setForm({ ...form, isPet })} />
@@ -93,7 +98,7 @@ export function TravelersScreen({ tripId }: { tripId: string }) {
               accessibilityRole="radio"
               accessibilityState={{ selected: form.pace === p }}
               onPress={() => setForm({ ...form, pace: p })}
-              style={[s.badge, { backgroundColor: form.pace === p ? '#2563a8' : '#22384d', minHeight: 40, justifyContent: 'center' }]}
+              style={[s.badge, { backgroundColor: form.pace === p ? '#2563a8' : '#22384d', minHeight: 48, justifyContent: 'center' }]}
             >
               <Text style={s.badgeText}>{p}</Text>
             </Pressable>

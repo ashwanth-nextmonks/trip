@@ -1,7 +1,15 @@
 import { randomUUID } from 'expo-crypto';
 
-// For a physical phone set EXPO_PUBLIC_API_URL to your computer's LAN IP (never localhost).
-export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:8000';
+// Development: set EXPO_PUBLIC_API_URL to your computer's LAN IP (never localhost on a phone).
+// Any non-development build must use an explicit https:// URL; otherwise every request fails closed.
+export const APP_VARIANT = process.env.EXPO_PUBLIC_APP_VARIANT ?? (__DEV__ ? 'development' : 'production');
+export const API_URL = process.env.EXPO_PUBLIC_API_URL || (APP_VARIANT === 'development' ? 'http://localhost:8000' : '');
+
+export function apiConfigError(url: string = API_URL, variant: string = APP_VARIANT): string | null {
+  if (!url) return 'No server address is configured for this build.';
+  if (variant !== 'development' && !url.startsWith('https://')) return 'This build requires a secure (https) server address.';
+  return null;
+}
 // Development-only identity; the server refuses this auth mode outside development/test.
 export const DEV_USER = process.env.EXPO_PUBLIC_DEV_USER || 'dev-traveler';
 
@@ -22,6 +30,8 @@ export class OfflineError extends Error {}
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 export async function request<T>(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+  const configError = apiConfigError();
+  if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
   const headers: Record<string, string> = { 'X-Dev-User': DEV_USER, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method === 'POST' || method === 'PATCH') headers['Idempotency-Key'] = idempotencyKey ?? randomUUID();

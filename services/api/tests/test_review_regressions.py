@@ -110,9 +110,36 @@ def test_arizona_advisory_on_timed_stop_is_warning():
     assert adv and not adv[0].blocking
 
 
-def test_utah_denver_booking_gets_no_arizona_advisory():
-    issues = validate(_day([]), ValidationContext(bookings=[_booking("09:00", "America/Denver", "tour")], now=NOW))
+@pytest.mark.parametrize("zone", ["America/Denver", "Navajo", "US/Mountain"])
+def test_mountain_dst_booking_gets_advisory_while_clocks_differ(zone):
+    # Regression: a Page-area tour wrongly confirmed as Mountain time must still prompt a check.
+    issues = validate(_day([]), ValidationContext(bookings=[_booking("09:00", zone, "other")], now=NOW))
+    assert "TZ_ARIZONA_DST_ADVISORY" in [i.code for i in issues]
+
+
+def test_no_arizona_advisory_when_clocks_agree_in_winter():
+    winter = BookingView(**{**_booking("09:00", "America/Denver").model_dump(), "day_date": date(2026, 12, 1)})
+    it = Itinerary.model_validate(
+        {
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-01",
+            "days": [{"date": "2026-12-01", "day_index": 1, "booking_ids": ["bk"], "stops": []}],
+        }
+    )
+    issues = validate(it, ValidationContext(bookings=[winter], now=NOW))
     assert "TZ_ARIZONA_DST_ADVISORY" not in [i.code for i in issues]
+
+
+def test_los_angeles_booking_gets_no_arizona_advisory():
+    issues = validate(_day([]), ValidationContext(bookings=[_booking("09:00")], now=NOW))
+    assert "TZ_ARIZONA_DST_ADVISORY" not in [i.code for i in issues]
+
+
+@pytest.mark.parametrize(("dur", "why"), [(None, "duration is unknown"), (59, "travel time to it is unknown")])
+def test_timed_stop_before_fixed_time_needs_ack(dur, why):
+    issues = validate(_day([_stop("s", "11:00", dur)]), ValidationContext(bookings=[_booking("12:00")], now=NOW))
+    before = [i for i in issues if i.code == "TIME_BEFORE_BOOKING_UNKNOWN"]
+    assert before and before[0].blocking and why in before[0].message
 
 
 # --- routing robustness ------------------------------------------------------------------------------
@@ -231,7 +258,7 @@ def test_revoking_consent_rejects_pending_ai_proposals(api, imported, draft):
 
 
 # --- H2: booking changes after publish mark the published version stale --------------------------------
-def test_booking_change_after_publish_marks_published_version_stale(api, imported, draft):
+def test_confirmed_fixed_time_cannot_change_after_publish_and_approval_keeps_snapshot(api, imported, draft):
     _resolve_all(api, imported, draft["id"])
     assert publish(api, imported, draft["id"]).status_code == 200
     assert api.get(T(imported)).json()["published_version_stale"] is False
@@ -240,9 +267,13 @@ def test_booking_change_after_publish_marks_published_version_stale(api, importe
         f"{T(imported)}/bookings/{b['id']}/timezone",
         json={"iana_zone": "America/Denver", "expected_revision": b["revision"], "confirm": True},
     )
-    assert r.json()["published_version_stale"] is True
-    assert api.get(T(imported)).json()["published_version_stale"] is True
-    assert api.get(f"{T(imported)}/versions/{draft['id']}").json()["stale_since_approval"] is True
+    # A confirmed clock cannot be silently changed under an approved plan.
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "BOOKING_ALREADY_CONFIRMED"
+    assert api.get(T(imported)).json()["published_version_stale"] is False
+    approved = api.get(f"{T(imported)}/versions/{draft['id']}").json()
+    assert approved["stale_since_approval"] is False
+    snap = approved["approval"]["bookings_snapshot"]
+    assert {x["id"]: x["planned_tz"] for x in snap}[b["id"]] == b["planned_tz"]
 
 
 # --- M2: stored idempotent responses are purged with the data ------------------------------------------
@@ -350,3 +381,46 @@ def test_envelope_provenance_rules():
 def test_verified_place_requires_fact_reference():
     with pytest.raises(ValueError):
         Stop(stop_key="k", place_name="p", place_status="verified", added_by="import")
+
+
+# --- safety/privacy audit follow-ups -------------------------------------------------------------------
+def test_create_app_refuses_dev_auth_outside_dev(database):
+    from app.main import create_app
+
+    with pytest.raises(RuntimeError):
+        create_app(Settings(app_env="production", database_url="sqlite://", auth_mode="dev", edit_proposer_ai="mock"))
+
+
+def test_dev_auth_rechecked_per_request(client):
+    client.app.state.settings = Settings(
+        app_env="production", database_url="sqlite://", auth_mode="dev", edit_proposer_ai="mock"
+    )
+    r = client.get("/v1/trips", headers={"X-Dev-User": "alice"})
+    assert r.status_code == 503
+
+
+def test_retention_purge(api, imported, draft, database):
+    from app.models import AuditEvent, EditProposal
+    from app.retention import REDACTED, purge_expired
+
+    p = api.post(
+        f"{T(imported)}/versions/{draft['id']}/proposals", json={"text": "skip Hoover Dam", "expected_revision": 1}
+    )
+    api.post(f"{T(imported)}/proposals/{p.json()['id']}/reject")
+    later = datetime.now(UTC) + timedelta(days=401)
+    with database.sessionmaker() as s:
+        result = purge_expired(s, later)
+        assert result["idempotency_deleted"] >= 1 and result["proposal_text_redacted"] == 1
+        assert s.scalars(select(EditProposal)).one().input_text == REDACTED
+        assert s.scalars(select(AuditEvent)).all() == []
+        assert s.scalars(select(IdempotencyRecord)).all() == []
+
+
+def test_traveler_delete_keeps_other_travelers_replay_records(api, imported, database):
+    a = api.post(f"{T(imported)}/travelers", json={"label": "A"}, key="keep-a-0001").json()
+    b = api.post(f"{T(imported)}/travelers", json={"label": "B"}, key="keep-b-0001").json()
+    api.delete(f"{T(imported)}/travelers/{b['id']}")
+    with database.sessionmaker() as s:
+        keys = {r.key for r in s.scalars(select(IdempotencyRecord))}
+    assert "keep-a-0001" in keys and "keep-b-0001" not in keys
+    assert a["id"] != b["id"]

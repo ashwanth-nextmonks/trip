@@ -185,19 +185,17 @@ export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: 
               accessibilityRole="radio"
               accessibilityState={{ selected: proposer === p }}
               onPress={() => setProposer(p)}
-              style={[s.badge, { backgroundColor: proposer === p ? '#2563a8' : '#22384d', minHeight: 40, justifyContent: 'center' }]}
+              style={[s.badge, { backgroundColor: proposer === p ? '#2563a8' : '#22384d', minHeight: 48, justifyContent: 'center' }]}
             >
               <Text style={s.badgeText}>{p === 'rule' ? 'Rule-based (no AI)' : 'AI assistant'}</Text>
             </Pressable>
           ))}
         </View>
         {proposer === 'ai' && !consents.ai_edit_proposals && (
-          <Banner>
-            The AI assistant needs your permission first.{' '}
-            <Text onPress={() => router.push(`/trip/${tripId}/consent`)} style={{ textDecorationLine: 'underline' }}>
-              Review AI permissions
-            </Text>
-          </Banner>
+          <>
+            <Banner>The AI assistant needs your permission first.</Banner>
+            <Button label="Review AI permissions" tone="secondary" onPress={() => router.push(`/trip/${tripId}/consent`)} />
+          </>
         )}
         <Button
           label="Preview change"

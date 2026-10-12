@@ -1,11 +1,12 @@
 import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text } from 'react-native';
+import { Alert, Pressable, Text } from 'react-native';
 
 import { api } from '../api/client';
 import type { Trip } from '../api/types';
 import { Banner, Body, Button, Card, ErrorText, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
+import { clearAllSnapshots } from '../storage/cache';
 
 export function TripListScreen() {
   const router = useRouter();
@@ -25,6 +26,32 @@ export function TripListScreen() {
       setBusy(false);
     }
   };
+
+  const deleteMyData = () =>
+    Alert.alert(
+      'Delete all my data?',
+      'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
+        + 'the server, and all copies on this device. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete everything',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await api.del('/v1/me');
+              await clearAllSnapshots();
+              await trips.reload();
+            } catch (e) {
+              setError(describeError(e));
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
 
   return (
     <Screen>
@@ -54,6 +81,7 @@ export function TripListScreen() {
         disabled={busy || trips.offline}
       />
       {!!error && <ErrorText>{error}</ErrorText>}
+      <Button label="Delete all my data" tone="danger" onPress={deleteMyData} disabled={busy || trips.offline} />
     </Screen>
   );
 }

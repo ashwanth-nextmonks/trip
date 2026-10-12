@@ -358,6 +358,7 @@ def publish(
             ],
         )
     status = "travel_ready" if not report.travel_ready_blockers else "published_unverified"
+    approved_bookings = booking_views(db, trip.id)
     if trip.published_version_id:
         prev = db.get(TripVersion, trip.published_version_id)
         if prev is not None:
@@ -375,7 +376,8 @@ def publish(
         "revision": v.revision,
         "content_sha256": v.content_sha256,
         "validator_set_version": VALIDATOR_SET_VERSION,
-        "bookings_sha256": bookings_hash(booking_views(db, trip.id)),
+        "bookings_sha256": bookings_hash(approved_bookings),
+        "bookings_snapshot": [b.model_dump(mode="json") for b in approved_bookings],
         "acknowledged": sorted(i.fingerprint for i in report.issues if i.fingerprint in report.acked),
         "travel_ready_blocker_count": len(report.travel_ready_blockers),
     }

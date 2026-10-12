@@ -30,6 +30,28 @@ def behaves_like_arizona(zone: str, on: date) -> bool:
     return all(x.astimezone(tz).utcoffset() == x.astimezone(az).utcoffset() for x in probes)
 
 
+@lru_cache(maxsize=512)
+def behaves_like_mountain_dst(zone: str, on: date) -> bool:
+    """True for any zone that keeps America/Denver time (Mountain with DST), e.g. Navajo, US/Mountain."""
+    tz, mt = ZoneInfo(zone), ZoneInfo(NAVAJO_NATION_ZONE)
+    probes = [
+        datetime(on.year, 1, 15, 12, tzinfo=UTC),
+        datetime(on.year, 7, 15, 12, tzinfo=UTC),
+        datetime.combine(on, time(12), tzinfo=UTC),
+    ]
+    return all(x.astimezone(tz).utcoffset() == x.astimezone(mt).utcoffset() for x in probes)
+
+
+def needs_arizona_advisory(zone: str, on: date) -> bool:
+    """Arizona-time or Mountain-DST zones on a date when the two clocks differ (US DST in effect)."""
+    noon = datetime.combine(on, time(12), tzinfo=UTC)
+    clocks_differ = (
+        noon.astimezone(ZoneInfo(ARIZONA_NO_DST_ZONE)).utcoffset()
+        != noon.astimezone(ZoneInfo(NAVAJO_NATION_ZONE)).utcoffset()
+    )
+    return clocks_differ and (behaves_like_arizona(zone, on) or behaves_like_mountain_dst(zone, on))
+
+
 @lru_cache(maxsize=1)
 def _zones() -> frozenset[str]:
     return frozenset(available_timezones())

@@ -278,6 +278,9 @@ def test_ops_schema_errors_are_422(api, imported, draft):
 def _resolve_all(api, trip, version_id):
     """Simulate the user doing everything the app asks: confirm zones, then acknowledge."""
     for b in api.get(f"{T(trip)}/bookings").json():
+        if b["tz_status"] == "user_confirmed":
+            continue  # confirmed clocks are immutable
+        # Arbitrary test input, not a statement about which clock any real operator uses.
         zone = "America/Phoenix" if b["kind"] == "tour" else "America/Los_Angeles"
         r = api.post(
             f"{T(trip)}/bookings/{b['id']}/timezone",
@@ -423,9 +426,15 @@ def test_booking_timezone_confirmation_never_changes_time_or_date(api, imported)
         b["raw_text"],
     )
     assert after["tz_status"] == "user_confirmed"
-    bad = api.post(
+    again = api.post(
         f"{T(imported)}/bookings/{b['id']}/timezone",
-        json={"iana_zone": "Vegas/Strip", "expected_revision": 2, "confirm": True},
+        json={"iana_zone": "America/Denver", "expected_revision": 2, "confirm": True},
+    )
+    assert again.status_code == 409 and again.json()["detail"]["code"] == "BOOKING_ALREADY_CONFIRMED"
+    other = api.get(f"{T(imported)}/bookings").json()[0]
+    bad = api.post(
+        f"{T(imported)}/bookings/{other['id']}/timezone",
+        json={"iana_zone": "Vegas/Strip", "expected_revision": 1, "confirm": True},
     )
     assert bad.status_code == 422
 

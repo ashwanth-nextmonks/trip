@@ -1,14 +1,14 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 
-import { api, OfflineError } from '../api/client';
+import { api, ApiError, OfflineError } from '../api/client';
 import type { Booking, Trip, Version } from '../api/types';
 import { DayCard } from '../components/DayCard';
 import { Badge, Banner, Body, Button, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
 import { STATUS_HINT, STATUS_LABEL } from '../lib/format';
-import { loadSnapshot, saveSnapshot, type TripSnapshot } from '../storage/cache';
+import { clearSnapshot, loadSnapshot, saveSnapshot, type TripSnapshot } from '../storage/cache';
 
 type Loaded = TripSnapshot & { fromCache: boolean };
 
@@ -21,6 +21,8 @@ export async function loadTripView(tripId: string): Promise<Loaded> {
     await saveSnapshot(snapshot);
     return { ...snapshot, fromCache: false };
   } catch (e) {
+    // The server says the trip is gone (deleted elsewhere): drop the device copy too.
+    if (e instanceof ApiError && e.status === 404) await clearSnapshot(tripId);
     if (e instanceof OfflineError) {
       const cached = await loadSnapshot(tripId);
       if (cached) return { ...cached, fromCache: true };
@@ -41,7 +43,10 @@ export function TripOverviewScreen({ tripId }: { tripId: string }) {
   const { trip, version, bookings, fromCache, savedAt } = view.data;
   const readOnly = fromCache;
   const stale = (trip as Trip & { published_version_stale?: boolean }).published_version_stale;
-  const tone = version.status === 'travel_ready' ? 'ok' : version.status === 'draft' ? 'info' : 'warn';
+  // Trust is never carried over from an old device copy or a plan whose fixed times changed.
+  const shownStatus = version.status === 'travel_ready' && (fromCache || stale) ? 'published_unverified' : version.status;
+  const tone = shownStatus === 'travel_ready' ? 'ok' : shownStatus === 'draft' ? 'info' : 'warn';
+  const shownBookings = version.approval?.bookings_snapshot ?? bookings;
 
   const openDraft = async () => {
     setBusy(true);
@@ -58,6 +63,32 @@ export function TripOverviewScreen({ tripId }: { tripId: string }) {
     }
   };
 
+  const deleteTrip = () =>
+    Alert.alert(
+      'Delete this trip?',
+      'Permanently deletes the trip, its original import, all versions, travelers and AI permissions from the '
+        + 'server, and the copy on this device. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete trip',
+          style: 'destructive',
+          onPress: async () => {
+            setBusy(true);
+            try {
+              await api.del(`/v1/trips/${tripId}`);
+              await clearSnapshot(tripId);
+              router.replace('/');
+            } catch (e) {
+              setError(describeError(e));
+            } finally {
+              setBusy(false);
+            }
+          },
+        },
+      ],
+    );
+
   return (
     <Screen>
       <Title>{trip.title}</Title>
@@ -71,10 +102,10 @@ export function TripOverviewScreen({ tripId }: { tripId: string }) {
         </Banner>
       )}
       <View style={s.row}>
-        <Badge label={STATUS_LABEL[version.status]} tone={tone} />
+        <Badge label={STATUS_LABEL[shownStatus]} tone={tone} />
         <Badge label={`Version ${version.version_number}`} />
       </View>
-      <Body muted>{STATUS_HINT[version.status]}</Body>
+      <Body muted>{STATUS_HINT[shownStatus]}</Body>
       {stale && (
         <Banner tone="danger">
           Fixed times changed after you approved this plan. Review a new draft before relying on it.
@@ -93,8 +124,9 @@ export function TripOverviewScreen({ tripId }: { tripId: string }) {
       </View>
       <Heading>Itinerary</Heading>
       {version.content.days.map((d) => (
-        <DayCard key={d.date} day={d} bookings={bookings} />
+        <DayCard key={d.date} day={d} bookings={shownBookings} />
       ))}
+      <Button label="Delete trip" tone="danger" onPress={deleteTrip} disabled={busy || readOnly} />
     </Screen>
   );
 }

@@ -16,6 +16,7 @@ from ..engine.content import Day, Itinerary, Stop
 from . import rule_parser
 
 PROMPT_VERSION = "edit-ops-prompt-1"
+MAX_OPS = 50  # same cap as manual edits (api_v1.OpsRequest)
 
 
 class ModelClient(Protocol):
@@ -116,6 +117,8 @@ def propose(client: ModelClient, it: Itinerary, request: str, profiles: list[Pro
         raise ValueError("model output is not JSON") from err
     if not isinstance(data, dict) or set(data) - {"ops", "clarification"} or not isinstance(data.get("ops"), list):
         raise ValueError("model output must be an object with only 'ops' and optional 'clarification'")
+    if len(data["ops"]) > MAX_OPS:
+        raise ValueError(f"model output exceeds {MAX_OPS} ops")
     clarification = data.get("clarification")
     return AIProposal(
         raw_output=raw, ops=data["ops"], clarification=str(clarification) if clarification is not None else None

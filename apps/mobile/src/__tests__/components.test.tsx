@@ -33,7 +33,7 @@ describe('IssueList', () => {
     );
     expect(screen.getByText(/ROUTING_UNKNOWN ×2/)).toBeTruthy();
     expect(screen.getByText('Must be fixed before publishing.')).toBeTruthy();
-    fireEvent.press(screen.getByText('I understand these travel times are unknown.'));
+    fireEvent.press(screen.getByText('I understand these travel times are unknown. (all 2 items)'));
     expect(onAck).toHaveBeenCalledWith('ROUTING_UNKNOWN', ['r1', 'r2']);
   });
 });

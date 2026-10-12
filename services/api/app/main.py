@@ -28,6 +28,8 @@ def create_app(
     database: Database | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
+    if settings.auth_mode == "dev" and not settings.dev_auth_allowed:
+        raise RuntimeError("AUTH_MODE=dev is only allowed when APP_ENV is development or test")
     app = FastAPI(
         title="AI Trip Companion API",
         version="0.2.0",

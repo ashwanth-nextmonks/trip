@@ -6,7 +6,7 @@ requires-python = ">=3.11"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-q --strict-markers"
+addopts = "--strict-markers"
 filterwarnings = [
     # starlette.testclient deprecation of httpx is upstream; tracked in docs/SECURITY_DEPENDENCIES.md
     "ignore:Using `httpx` with `starlette.testclient` is deprecated",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -36,13 +36,13 @@ from .models import (
     utcnow,
 )
 from .proposers import ai, rule_parser
+from .retention import IDEMPOTENCY_TTL
 
 router = APIRouter(prefix="/v1")
 AI_UNPARSED_MESSAGE = (
     "The assistant could not turn this into supported edits. Try rephrasing, or use one of the "
     "supported commands (GET /v1/meta/parser-commands)."
 )
-IDEMPOTENCY_TTL = timedelta(hours=24)
 
 
 # --- dependencies -------------------------------------------------------------------------------
@@ -54,8 +54,12 @@ def get_routing(request: Request) -> RoutingProvider:
     return request.app.state.routing  # type: ignore[no-any-return]
 
 
-def current_user(x_dev_user: Annotated[str | None, Header(pattern=r"^[A-Za-z0-9_-]{1,64}$")] = None) -> str:
-    # Development-only authentication (config.load_settings refuses AUTH_MODE=dev outside dev/test).
+def current_user(
+    request: Request, x_dev_user: Annotated[str | None, Header(pattern=r"^[A-Za-z0-9_-]{1,64}$")] = None
+) -> str:
+    # Development-only authentication. Re-checked per request so no code path can enable it elsewhere.
+    if not request.app.state.settings.dev_auth_allowed:
+        raise svc.http(503, "AUTH_UNAVAILABLE", "Development authentication is disabled in this environment")
     if not x_dev_user:
         raise svc.http(401, "UNAUTHENTICATED", "X-Dev-User header required (development auth)")
     return x_dev_user
@@ -79,11 +83,7 @@ def idempotent(
     """Run a write once per (user, key) within IDEMPOTENCY_TTL. Same key + same body replays; a different
     body is rejected. Records are tied to the trip so deleting the trip deletes the stored responses."""
     now = utcnow()
-    db.execute(
-        sa_delete(IdempotencyRecord).where(
-            IdempotencyRecord.user_id == user_id, IdempotencyRecord.created_at < now - IDEMPOTENCY_TTL
-        )
-    )
+    db.execute(sa_delete(IdempotencyRecord).where(IdempotencyRecord.created_at < now - IDEMPOTENCY_TTL))
     request_sha = hashlib.sha256(canonical_json({"endpoint": endpoint, "body": body}).encode()).hexdigest()
     prior = db.scalars(
         select(IdempotencyRecord).where(IdempotencyRecord.user_id == user_id, IdempotencyRecord.key == key)
@@ -320,6 +320,13 @@ def confirm_booking_timezone(
             raise svc.http(404, "BOOKING_NOT_FOUND", "Booking not found")
         if b.revision != body.expected_revision:
             raise svc.http(409, "REVISION_CONFLICT", "Booking changed", current_revision=b.revision)
+        if b.tz_status == "user_confirmed":
+            raise svc.http(
+                409,
+                "BOOKING_ALREADY_CONFIRMED",
+                "This fixed time's clock is already confirmed and may be part of an approved plan. Changing a "
+                "confirmed fixed time needs the booking-correction workflow (planned for M2).",
+            )
         if not is_valid_zone(body.iana_zone):
             raise svc.http(422, "INVALID_TIMEZONE", f"{body.iana_zone!r} is not an IANA timezone")
         before = b.planned_tz
@@ -414,11 +421,15 @@ def delete_traveler(trip_id: str, traveler_id: str, db: DB, user: UserId) -> Res
     if p is None or p.trip_id != trip.id:
         raise svc.http(404, "TRAVELER_NOT_FOUND", "Traveler not found")
     db.delete(p)  # hard delete, including stored write responses that contained the profile
-    db.execute(
-        sa_delete(IdempotencyRecord).where(
+    for rec in db.scalars(
+        select(IdempotencyRecord).where(
             IdempotencyRecord.trip_id == trip.id, IdempotencyRecord.endpoint.startswith("traveler-")
         )
-    )
+    ):
+        if rec.endpoint == f"traveler-update:{traveler_id}" or (
+            isinstance(rec.response, dict) and rec.response.get("id") == traveler_id
+        ):
+            db.delete(rec)
     svc.audit(db, user, trip.id, "traveler.deleted", traveler_id=traveler_id)
     db.commit()
     return Response(status_code=204)
@@ -490,13 +501,15 @@ def revoke_consent(trip_id: str, scope: ConsentScope, db: DB, user: UserId) -> d
         )
     ):
         row.revoked_at = now
-    if scope == "ai_edit_proposals":
-        for prop in db.scalars(
-            select(EditProposal).where(
-                EditProposal.trip_id == trip.id, EditProposal.proposer == "mock_ai", EditProposal.status == "pending"
-            )
-        ):
-            prop.status, prop.decided_at = "rejected", now
+    # Revoking either scope voids pending AI proposals: they were produced under the old permission.
+    for prop in db.scalars(
+        select(EditProposal).where(
+            EditProposal.trip_id == trip.id,
+            EditProposal.proposer != "rule_parser",
+            EditProposal.status == "pending",
+        )
+    ):
+        prop.status, prop.decided_at = "rejected", now
     svc.audit(db, user, trip.id, "consent.revoked", scopes=scopes)
     db.commit()
     return {"revoked": scopes}
@@ -695,6 +708,10 @@ def create_proposal(
             except ValueError as err:
                 raw_ops, origin, model_id = [], "mock_ai", client.model_id
                 parse_status, messages = "invalid", [f"Model output rejected: {err}"]
+            except Exception as err:  # noqa: BLE001 - provider outage must not become a 500 or a guess
+                raise svc.http(
+                    503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
+                ) from err
         else:
             parsed = rule_parser.parse(current, body.text)
             raw_ops, origin, model_id = parsed.ops, "rule_parser", rule_parser.PARSER_VERSION

@@ -72,7 +72,11 @@ export type VersionSummary = {
   published_at: string | null;
 };
 
-export type Version = VersionSummary & { content: Itinerary };
+export type Version = VersionSummary & {
+  content: Itinerary;
+  // Present on published versions: the exact fixed times the user approved.
+  approval?: { bookings_snapshot?: Booking[] } | null;
+};
 
 export type Issue = {
   code: string;
