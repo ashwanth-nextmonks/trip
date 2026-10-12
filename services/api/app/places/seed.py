@@ -12,11 +12,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import REPO_ROOT
-from .models import Accommodation, DataProvider, Place, PlaceRelationship, Source
+from .models import Accommodation, DataProvider, Place, PlaceFact, PlaceRelationship, Source
 from .service import add_alias, add_external_id, add_fact, add_relationship, create_place
 
 PILOT_CATALOG = REPO_ROOT / "fixtures" / "places" / "pilot_catalog.v1.json"
-FACT_TTL = timedelta(days=30)
+RELATIONSHIP_TTL = timedelta(days=30)
 
 
 def load_fixture(db: Session, path: Path = PILOT_CATALOG) -> dict[str, int]:
@@ -77,7 +77,14 @@ def load_fixture(db: Session, path: Path = PILOT_CATALOG) -> dict[str, int]:
                     source_id=sources[source_key] if source_key else None,
                 )
             for ext in p.get("external_ids", []):
-                add_external_id(db, place.id, ext[0], ext[1], source_id=sources[ext[2]] if len(ext) > 2 else None)
+                add_external_id(
+                    db,
+                    place.id,
+                    ext[0],
+                    ext[1],
+                    source_id=sources[ext[2]] if len(ext) > 2 else None,
+                    evidence=ext[3] if len(ext) > 3 else None,
+                )
             if acc := p.get("accommodation"):
                 db.add(
                     Accommodation(
@@ -98,31 +105,22 @@ def load_fixture(db: Session, path: Path = PILOT_CATALOG) -> dict[str, int]:
         ids[p["slug"]] = place.id
     db.flush()
 
-    for subj, rel, obj, claim, src, evidence in data["relationships"]:
-        if subj not in new_slugs:
+    for r in data["relationships"]:
+        if r["s"] not in new_slugs:
             continue
-        exists = db.scalars(
-            select(PlaceRelationship).where(
-                PlaceRelationship.subject_id == ids[subj],
-                PlaceRelationship.relation == rel,
-                PlaceRelationship.object_id == ids[obj],
-            )
-        ).first()
-        if exists is None:
-            add_relationship(
-                db,
-                ids[subj],
-                rel,
-                ids[obj],
-                claim_status=claim,
-                source_id=sources[src] if src else None,
-                evidence=evidence,
-            )
-            counts["relationships"] += 1
+        sourced = r.get("source")
+        add_relationship(
+            db, ids[r["s"]], r["r"], ids[r["o"]], claim_status=r["claim"],
+            source_id=sources[sourced] if sourced else None, evidence=r.get("evidence"), curator_note=r.get("note"),
+            confidence=r.get("confidence", 0.0), checked_at=retrieved_at if sourced else None,
+            expires_at=retrieved_at + RELATIONSHIP_TTL if sourced else None,
+        )  # fmt: skip
+        counts["relationships"] += 1
 
     for f in data["facts"]:
         if f["place"] not in new_slugs:
             continue
+        ttl = f.get("ttl_days")
         add_fact(
             db,
             ids[f["place"]],
@@ -131,16 +129,18 @@ def load_fixture(db: Session, path: Path = PILOT_CATALOG) -> dict[str, int]:
             claim_status=f["claim"],
             source_id=sources[f["source"]] if f.get("source") else None,
             checked_at=retrieved_at,
-            expires_at=retrieved_at + FACT_TTL if f["claim"] == "verified" else None,
+            expires_at=retrieved_at + timedelta(days=ttl) if ttl else None,
             confidence=f["confidence"],
             evidence=f.get("evidence"),
+            curator_note=f.get("note"),
         )
         counts["facts"] += 1
 
-    # Places are marked verified only when at least one verified relationship or fact supports them.
-    supported = {
-        r.subject_id for r in db.scalars(select(PlaceRelationship).where(PlaceRelationship.claim_status == "verified"))
-    }
+    # A place is 'verified' only when a verified relationship (as subject) or a verified fact supports it.
+    supported = set(
+        db.scalars(select(PlaceRelationship.subject_id).where(PlaceRelationship.claim_status == "verified"))
+    )
+    supported |= set(db.scalars(select(PlaceFact.place_id).where(PlaceFact.claim_status == "verified")))
     for slug in new_slugs:
         place = db.get(Place, ids[slug])
         if place is not None and place.id in supported and place.status == "active":

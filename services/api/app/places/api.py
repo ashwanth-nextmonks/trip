@@ -7,17 +7,17 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from .. import services as svc
 from ..api_v1 import DB, IdemKey, UserId, idempotent, iso, trip_json
 from ..engine.content import Itinerary
-from ..models import Trip, TripVersion, utcnow
+from ..models import IdempotencyRecord, Trip, TripVersion, utcnow
 from . import service as ps
 from .matching import rank
-from .models import ACCOMMODATION_PLACE_TYPES, Place, ReservationImport, ReservationMatch
+from .models import ACCOMMODATION_PLACE_TYPES, Place, PlaceCandidate, ReservationImport, ReservationMatch
 
 router = APIRouter(prefix="/v1")
 
@@ -88,7 +88,11 @@ class ReservationIn(BaseModel):
 
 
 def _mask(conf: str | None) -> str | None:
-    return None if not conf else "****" + conf[-4:] if len(conf) > 4 else "****"
+    """Reveal at most the last 4 characters, and only when that is half or less of the number."""
+    if not conf:
+        return None
+    shown = 4 if len(conf) >= 8 else 2 if len(conf) >= 6 else 0
+    return "****" + (conf[-shown:] if shown else "")
 
 
 def reservation_json(r: ReservationImport, matches: list[ReservationMatch], names: dict[str, str]) -> dict[str, Any]:
@@ -147,6 +151,7 @@ def import_reservation(trip_id: str, body: ReservationIn, db: DB, user: UserId, 
         }
 
     body_dump = body.model_dump(mode="json")
+    body_dump["confirmation_number"] = _mask(body.confirmation_number)  # never hash the full number
     return idempotent(db, user, key, f"reservation:{trip_id}", body_dump, run, trip_id=trip_id)
 
 
@@ -183,6 +188,10 @@ def link_reservation(trip_id: str, reservation_id: str, body: LinkIn, db: DB, us
         place = db.get(Place, body.place_id)
         if place is None or place.status in ("merged", "retired") or place.place_type not in ACCOMMODATION_PLACE_TYPES:
             raise svc.http(422, "PLACE_NOT_LINKABLE", "Choose a current accommodation from the catalog")
+        if r.candidate_id:
+            cand = db.get(PlaceCandidate, r.candidate_id)
+            if cand is not None and cand.status == "pending":
+                cand.status = "linked"
         r.status, r.linked_place_id = "linked", place.id
         matches = list(db.scalars(select(ReservationMatch).where(ReservationMatch.reservation_id == r.id)))
         for m in matches:
@@ -201,6 +210,8 @@ def reservation_candidate(trip_id: str, reservation_id: str, db: DB, user: UserI
     def run() -> tuple[int, Any]:
         trip = svc.get_trip(db, user, trip_id)
         r = _load_reservation(db, trip, reservation_id)
+        if r.status != "unmatched":
+            raise svc.http(409, "RESERVATION_ALREADY_DECIDED", f"Reservation is already {r.status}")
         c = ps.create_candidate(
             db,
             owner_id=user,
@@ -221,6 +232,27 @@ def reservation_candidate(trip_id: str, reservation_id: str, db: DB, user: UserI
 def _today() -> date:
     # Trip dates are calendar dates; the server's date is adequate for coarse grouping in M1.
     return date.today()  # noqa: DTZ011
+
+
+@router.delete("/trips/{trip_id}/reservations/{reservation_id}", status_code=204)
+def delete_reservation(trip_id: str, reservation_id: str, db: DB, user: UserId) -> Response:
+    trip = svc.get_trip(db, user, trip_id)
+    r = _load_reservation(db, trip, reservation_id)
+    if r.candidate_id:
+        cand = db.get(PlaceCandidate, r.candidate_id)
+        if cand is not None:
+            db.delete(cand)
+    for rec in db.scalars(
+        select(IdempotencyRecord).where(
+            IdempotencyRecord.trip_id == trip.id, IdempotencyRecord.endpoint.startswith("reservation")
+        )
+    ):
+        if rec.endpoint.endswith(reservation_id) or (isinstance(rec.response, dict) and rec.response.get("id") == r.id):
+            db.delete(rec)
+    db.delete(r)
+    svc.audit(db, user, trip.id, "reservation.deleted", reservation_id=reservation_id)
+    db.commit()
+    return Response(status_code=204)
 
 
 # --- CR-006 minimal dashboard (no new tables) -------------------------------------------------------------

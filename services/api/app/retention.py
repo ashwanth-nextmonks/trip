@@ -1,6 +1,7 @@
 """Server-side retention policy (see docs/PRIVACY.md). Run `scripts/purge_expired.py` on a schedule.
 
-- idempotency records (may contain full responses incl. traveler profiles): 24 hours
+- idempotency records (may contain full responses incl. traveler profiles and reservation property names,
+  addresses and dates; confirmation numbers are only ever stored masked): 24 hours
 - free text typed into change requests: redacted 30 days after the proposal is decided
 - audit events: 400 days (covers one trip-planning cycle plus a dispute window)
 Trips, versions, profiles and raw imports are kept until the user deletes them.

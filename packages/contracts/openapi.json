@@ -2280,6 +2280,64 @@
         "summary": "Import Reservation"
       }
     },
+    "/v1/trips/{trip_id}/reservations/{reservation_id}": {
+      "delete": {
+        "operationId": "delete_reservation_v1_trips__trip_id__reservations__reservation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reservation_id",
+            "required": true,
+            "schema": {
+              "title": "Reservation Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Reservation"
+      }
+    },
     "/v1/trips/{trip_id}/reservations/{reservation_id}/candidate": {
       "post": {
         "description": "No catalog match: record a PRIVATE candidate. It is never published without curator verification.",

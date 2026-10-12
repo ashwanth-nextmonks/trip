@@ -11,8 +11,9 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
@@ -621,10 +622,23 @@ def _check_place_refs(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     ackable=True,
                     place_id=s.place_id,
                 )
-            yield from _place_events_for(d.date, s.stop_key, s.place_name, s.place_id, ctx)
+            yield from _place_events_for(d.date, s.stop_key, s.place_name, s.place_id, ctx, s.planned_tz)
 
 
-def _place_events_for(day: date, stop_key: str, name: str, place_id: str, ctx: ValidationContext) -> Iterable[Issue]:
+def _local_day_window(day: date, zone: str | None) -> tuple[datetime, datetime]:
+    """The stop's local calendar day as UTC instants. With no confirmed zone, use the widest possible day
+    (UTC+14 .. UTC-12) so an event is never missed because of an unknown clock."""
+    if zone:
+        tz = ZoneInfo(zone)
+        start = datetime.combine(day, time(0), tzinfo=tz)
+        return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
+    midnight = datetime.combine(day, time(0), tzinfo=UTC)
+    return midnight - timedelta(hours=14), midnight + timedelta(days=1, hours=12)
+
+
+def _place_events_for(
+    day: date, stop_key: str, name: str, place_id: str, ctx: ValidationContext, zone: str | None = None
+) -> Iterable[Issue]:
     """CR-003 compatibility: only verified, unexpired events on the place or an enclosing place apply."""
     ancestors = ctx.place_ancestors.get(place_id, set())
     for e in ctx.place_events:
@@ -633,7 +647,8 @@ def _place_events_for(day: date, stop_key: str, name: str, place_id: str, ctx: V
             continue
         if e.verification_status != "verified" or not (e.checked_at <= ctx.now + CLOCK_SKEW and ctx.now < e.expires_at):
             continue
-        if (e.starts_on and day < e.starts_on) or (e.ends_on and day > e.ends_on):
+        start, end = _local_day_window(day, zone)
+        if (e.ends_at is not None and e.ends_at <= start) or (e.starts_at is not None and e.starts_at >= end):
             continue
         where = "" if direct else " (reported for an area that contains it)"
         if e.event_type in ("closure", "partial_closure"):

@@ -23,9 +23,10 @@
 |---|---|
 | `ruff check .` / `ruff format --check .` | All checks passed / 41 files already formatted |
 | `mypy app` (strict) | Success: no issues found in 20 source files |
-| `python -m pytest` (services/api) | **285 passed** (incl. 146 QA adversarial/property tests) |
+| `python -m pytest` (services/api) | **505 passed**, 2 warnings (incl. 146 M1 QA + 153 CR-005 QA tests). Warnings: alembic cannot reflect the expression index `uq_place_fact_current_per_source` on SQLite (index verified created via `sqlite_master`) |
 | `python -m pytest ../../tests` | 3 passed |
-| `alembic upgrade head && alembic check && alembic downgrade base` (SQLite) | Upgrade 0001→0002, no drift, downgrade OK |
+| `alembic upgrade head && alembic check && alembic downgrade base` (SQLite) | Upgrade 0001→0002→0003, no drift, downgrade OK |
+| `python scripts/seed_places.py` (twice) | `{providers: 4, sources: 11, places: 28, relationships: 27, facts: 8}` then all zeros (idempotent) |
 | `scripts/export_contracts.py --check` | contracts up to date |
 | `pip-audit -r requirements.txt` | No known vulnerabilities found |
 | `npm run lint` / `npm run typecheck` | exit 0 / exit 0 |
@@ -35,6 +36,28 @@
 | Secret scan of the bundle | No server secrets found |
 | `npm audit --audit-level=critical` | exit 0; 65 advisories (0 critical, 46 high, 19 moderate) — see SECURITY_DEPENDENCIES.md |
 | Live smoke test (uvicorn + migrated SQLite) | health OK; import OK; 29 publish blockers on import; 401 without auth |
+
+## CR-005 — canonical place registry (added to M1, 2026-10-12)
+- **Implemented:**
+  - Shared place graph: places, aliases, provider ids, typed relationships, versioned source-attributed facts, accommodations, place status events (CR-003), narration scripts.
+  - Private reservation matching and private candidates.
+  - Licensing-aware enrichment adapter interface (no live providers).
+  - Trip stops link to places only through a manual `resolve_place`.
+  - Curated pilot catalog; migration 0003; read-only catalog API.
+  - Minimal CR-006 `/v1/me/dashboard`. CR-007 is design only.
+- **Pilot catalog:**
+  - Contents: 28 places, 27 relationships (15 verified), 8 facts, from 11 official/listing pages fetched 2026-10-12.
+  - Evidence rules: verified claims store verbatim page text; everything else is `unverified`, with a curator note. No coordinates, hours, prices or status are seeded.
+  - Not proven: no page snapshots or content hashes were stored, so the verbatim quotes cannot be re-proven from the repo. Re-check them before expiry (7 days for access and safety facts, 30 days otherwise).
+- **Reviews:**
+  - Reviewer found 3 high and 7 medium issues. Privacy audit found 3 medium. Provenance audit found 2 high issues plus several over-claims. QA found 5 bugs in 153 tests.
+  - All confirmed critical, high and medium findings are fixed with regression tests (`tests/test_places_review.py`, `tests/qa/test_qa_places_*.py`). Over-claimed fixture entries were downgraded or re-sourced through a second fetch.
+- **Known limits:**
+  - Matching loads the whole catalog per request (fine for the pilot; needs an indexed prefilter before regional data grows).
+  - Curation is code-only (no curator role or API).
+  - Dashboard phase uses the server date.
+  - An idempotency key reused with a different confirmation number sharing the last 4 digits is treated as a replay.
+  - Postgres behaviour is unverified locally (CI job defined, never run).
 
 ## Independent reviews
 Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engineer.

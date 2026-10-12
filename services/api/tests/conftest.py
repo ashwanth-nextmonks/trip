@@ -88,3 +88,21 @@ def draft(api: Api, imported: dict[str, Any]) -> dict[str, Any]:
     r = api.post(f"/v1/trips/{imported['id']}/versions", json={"base_version_id": imported["imported_version_id"]})
     assert r.status_code == 201, r.text
     return r.json()
+
+
+@pytest.fixture
+def db(database: Database):
+    """Session with the curated pilot place catalog loaded (CR-005)."""
+    from app.places.seed import load_fixture
+
+    with database.sessionmaker() as s:
+        load_fixture(s)
+        yield s
+
+
+@pytest.fixture
+def seeded(database: Database) -> None:
+    from app.places.seed import load_fixture
+
+    with database.sessionmaker() as s:
+        load_fixture(s)

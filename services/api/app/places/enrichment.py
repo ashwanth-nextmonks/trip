@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .matching import rank
-from .models import DataProvider, PlaceExternalId, Source
+from .models import DataProvider, Place, PlaceExternalId, Source
 from .service import CatalogError, add_alias, add_external_id, add_fact, create_place, load_catalog
 
 
@@ -61,6 +61,18 @@ class IngestResult:
     refresh_due_at: datetime | None = None
 
 
+def surviving_place(db: Session, place_id: str) -> str:
+    """Follow merges to the record that is still current; never write to a merged or retired record."""
+    seen: set[str] = set()
+    place = db.get(Place, place_id)
+    while place is not None and place.status == "merged" and place.merged_into_id and place.id not in seen:
+        seen.add(place.id)
+        place = db.get(Place, place.merged_into_id)
+    if place is None or place.status in ("merged", "retired"):
+        raise CatalogError("PLACE_NOT_CURRENT", "Provider id points to a retired record; curator review needed")
+    return place.id
+
+
 def ingest(db: Session, record: NormalizedPlaceRecord, now: datetime) -> IngestResult:
     provider = db.get(DataProvider, record.provider_id)
     if provider is None:
@@ -83,7 +95,7 @@ def ingest(db: Session, record: NormalizedPlaceRecord, now: datetime) -> IngestR
     ).first()
     duplicates: list[str] = []
     if existing is not None:
-        place_id, action = existing.place_id, "updated_existing"
+        place_id, action = surviving_place(db, existing.place_id), "updated_existing"
     else:
         m = rank(record.name, load_catalog(db), allowed_types={record.place_type}, include_candidates=True)
         duplicates = [s.place_id for s in m.suggestions if s.score >= 0.95]
@@ -114,7 +126,8 @@ def ingest(db: Session, record: NormalizedPlaceRecord, now: datetime) -> IngestR
         )
         if fact.expires_at and (soonest is None or fact.expires_at < soonest):
             soonest = fact.expires_at
-    ext = add_external_id(db, place_id, record.provider_id, record.external_id, source_id=src.id)
+    # An existing mapping is kept as is (it may point at a merged record whose survivor we resolved above).
+    ext = existing or add_external_id(db, place_id, record.provider_id, record.external_id, source_id=src.id)
     ext.refresh_due_at = soonest
     db.flush()
     return IngestResult(place_id, action, duplicates, soonest)

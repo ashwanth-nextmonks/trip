@@ -26,3 +26,20 @@ The product owner required the canonical place model to be part of M1, not defer
 - Several trip stops can never resolve until sources exist. That is the intended honest state, and they keep Travel-Ready unreachable.
 - Matching by name alone is weak for colloquial names ("Las Vegas airport" ranks North Las Vegas Airport first). This is why linking is manual.
 - Curation tooling (merge, promote candidate, add sourced facts) is code-only in M1; it needs an authenticated curator role before production.
+
+## Addendum (2026-10-12, after independent review)
+- **Normalization:** script-independent. Casefold, strip combining marks, keep letters of every script. Empty normalized names are rejected and never match. (Earlier ASCII stripping collapsed 東京 and 北京 to "".)
+- **Evidence vs curator note:** `evidence` holds verbatim source text only. Context goes in `curator_note`. Database constraints: a verified fact or relationship needs evidence; a verified relationship needs an expiry; every known fact value needs an expiry, including folklore. One current fact per (place, key, language, source), with NULL sources coalesced.
+- **Licensing on every catalog write:** aliases, external ids, relationships and facts go through `_licensed_expiry`. Attribution and redistribution flags are returned with every fact's source.
+- **Merges** only into an active place; no chains or cycles. Enrichment follows merges to the surviving record.
+- **Aliases** cannot give two places of the same type the same name unless explicitly allowed (genuinely shared names).
+- **Place events** are compared with the stop's local day, using its confirmed IANA zone. If the zone is unknown, the widest possible day (UTC+14..UTC−12) is used, so nothing is missed.
+- **Narration** needs fact confidence ≥ 0.7, and every approval rule is re-checked at play time.
+- **API naming:** a catalog record's lifecycle is exposed as `record_status`, so it can't be read as "open".
+- **Reservations:**
+  - confirmation numbers are masked, revealing at most 4 characters and never more than half the number;
+  - the full number never enters the idempotency hash;
+  - validation errors never echo submitted values;
+  - users can delete a single reservation;
+  - each reservation gets at most one candidate.
+- **Known limits:** the catalog is loaded into memory for each match (fine for the pilot, not at scale; an indexed prefilter such as Postgres trigram is needed before regional data grows). The dashboard groups trips by the server's date. Capture snapshots or hashes of fetched pages are not stored.

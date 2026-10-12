@@ -2,7 +2,7 @@
 
 Revision ID: 0003
 Revises: 0002
-Create Date: 2026-10-12 18:16:09.872983
+Create Date: 2026-10-12 18:37:38.475577
 """
 from alembic import op
 import sqlalchemy as sa
@@ -31,7 +31,7 @@ def upgrade() -> None:
     sa.Column('slug', sa.String(length=120), nullable=True),
     sa.Column('place_type', sa.String(length=30), nullable=False),
     sa.Column('canonical_name', sa.String(length=300), nullable=False),
-    sa.Column('normalized_name', sa.String(length=300), nullable=False),
+    sa.Column('normalized_name', sa.Text(), nullable=False),
     sa.Column('country_code', sa.String(length=2), nullable=True),
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('verification_status', sa.String(length=20), nullable=False),
@@ -111,7 +111,7 @@ def upgrade() -> None:
     sa.Column('id', sa.String(length=36), nullable=False),
     sa.Column('place_id', sa.String(length=36), nullable=False),
     sa.Column('alias', sa.String(length=300), nullable=False),
-    sa.Column('normalized_alias', sa.String(length=300), nullable=False),
+    sa.Column('normalized_alias', sa.Text(), nullable=False),
     sa.Column('alias_type', sa.String(length=20), nullable=False),
     sa.Column('language', sa.String(length=20), nullable=True),
     sa.Column('source_id', sa.String(length=36), nullable=True),
@@ -130,7 +130,7 @@ def upgrade() -> None:
     sa.Column('owner_id', sa.String(length=64), nullable=False),
     sa.Column('trip_id', sa.String(length=36), nullable=False),
     sa.Column('name', sa.String(length=300), nullable=False),
-    sa.Column('normalized_name', sa.String(length=300), nullable=False),
+    sa.Column('normalized_name', sa.Text(), nullable=False),
     sa.Column('place_type', sa.String(length=30), nullable=True),
     sa.Column('locality_hint', sa.String(length=200), nullable=True),
     sa.Column('origin', sa.String(length=30), nullable=False),
@@ -139,7 +139,7 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.CheckConstraint("status IN ('pending', 'linked', 'rejected', 'promoted')", name='ck_candidate_status'),
     sa.ForeignKeyConstraint(['owner_id'], ['users.id'], ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['promoted_place_id'], ['places.id'], ),
+    sa.ForeignKeyConstraint(['promoted_place_id'], ['places.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['trip_id'], ['trips.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )
@@ -153,6 +153,7 @@ def upgrade() -> None:
     sa.Column('provider_id', sa.String(length=64), nullable=False),
     sa.Column('external_id', sa.String(length=200), nullable=False),
     sa.Column('source_id', sa.String(length=36), nullable=True),
+    sa.Column('evidence', sa.Text(), nullable=True),
     sa.Column('refresh_due_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['place_id'], ['places.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['provider_id'], ['data_providers.id'], ),
@@ -168,10 +169,11 @@ def upgrade() -> None:
     sa.Column('place_id', sa.String(length=36), nullable=False),
     sa.Column('fact_key', sa.String(length=60), nullable=False),
     sa.Column('language', sa.String(length=20), nullable=False),
-    sa.Column('value', sa.JSON().with_variant(postgresql.JSONB(astext_type=sa.Text()), 'postgresql'), nullable=True),
+    sa.Column('value', sa.JSON(none_as_null=True).with_variant(postgresql.JSONB(none_as_null=True, astext_type=sa.Text()), 'postgresql'), nullable=True),
     sa.Column('value_status', sa.String(length=10), nullable=False),
     sa.Column('claim_status', sa.String(length=20), nullable=False),
     sa.Column('evidence', sa.Text(), nullable=True),
+    sa.Column('curator_note', sa.Text(), nullable=True),
     sa.Column('source_id', sa.String(length=36), nullable=True),
     sa.Column('checked_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
@@ -180,6 +182,7 @@ def upgrade() -> None:
     sa.Column('is_current', sa.Boolean(), nullable=False),
     sa.Column('supersedes_id', sa.String(length=36), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("claim_status <> 'verified' OR evidence IS NOT NULL", name='ck_fact_verified_evidence'),
     sa.CheckConstraint("claim_status <> 'verified' OR expires_at IS NOT NULL", name='ck_fact_verified_expires'),
     sa.CheckConstraint("claim_status = 'unverified' OR source_id IS NOT NULL", name='ck_fact_sourced'),
     sa.CheckConstraint("claim_status IN ('verified', 'disputed', 'folklore', 'unverified')", name='ck_fact_claim'),
@@ -194,7 +197,13 @@ def upgrade() -> None:
     )
     with op.batch_alter_table('place_facts', schema=None) as batch_op:
         batch_op.create_index(batch_op.f('ix_place_facts_place_id'), ['place_id'], unique=False)
-        batch_op.create_index('uq_place_fact_current_per_source', ['place_id', 'fact_key', 'language', 'source_id'], unique=True, sqlite_where=sa.text('is_current'), postgresql_where=sa.text('is_current'))
+    # Expression index (not reflected by autogenerate on SQLite): one current fact per (place, key, language,
+    # source), with NULL sources coalesced so unsourced facts are covered too.
+    op.create_index(
+        'uq_place_fact_current_per_source', 'place_facts',
+        ['place_id', 'fact_key', 'language', sa.text("coalesce(source_id, '')")], unique=True,
+        sqlite_where=sa.text('is_current'), postgresql_where=sa.text('is_current'),
+    )
 
     op.create_table('place_relationships',
     sa.Column('id', sa.String(length=36), nullable=False),
@@ -204,6 +213,11 @@ def upgrade() -> None:
     sa.Column('claim_status', sa.String(length=20), nullable=False),
     sa.Column('source_id', sa.String(length=36), nullable=True),
     sa.Column('evidence', sa.Text(), nullable=True),
+    sa.Column('curator_note', sa.Text(), nullable=True),
+    sa.Column('confidence', sa.Float(), nullable=False),
+    sa.Column('checked_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('expires_at', sa.DateTime(timezone=True), nullable=True),
+    sa.CheckConstraint("claim_status <> 'verified' OR (evidence IS NOT NULL AND expires_at IS NOT NULL)", name='ck_relationship_verified_evidence'),
     sa.CheckConstraint("claim_status = 'unverified' OR source_id IS NOT NULL", name='ck_relationship_sourced'),
     sa.CheckConstraint("claim_status IN ('verified', 'disputed', 'folklore', 'unverified')", name='ck_relationship_claim'),
     sa.CheckConstraint("relation IN ('located_in', 'part_of', 'near', 'access_point_for', 'parking_for', 'serves')", name='ck_relation'),
@@ -258,8 +272,8 @@ def upgrade() -> None:
     sa.Column('linked_place_id', sa.String(length=36), nullable=True),
     sa.Column('candidate_id', sa.String(length=36), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['candidate_id'], ['place_candidates.id'], ),
-    sa.ForeignKeyConstraint(['linked_place_id'], ['places.id'], ),
+    sa.ForeignKeyConstraint(['candidate_id'], ['place_candidates.id'], ondelete='SET NULL'),
+    sa.ForeignKeyConstraint(['linked_place_id'], ['places.id'], ondelete='SET NULL'),
     sa.ForeignKeyConstraint(['owner_id'], ['users.id'], ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['trip_id'], ['trips.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
@@ -304,8 +318,8 @@ def downgrade() -> None:
         batch_op.drop_index(batch_op.f('ix_place_relationships_object_id'))
 
     op.drop_table('place_relationships')
+    op.drop_index('uq_place_fact_current_per_source', table_name='place_facts')
     with op.batch_alter_table('place_facts', schema=None) as batch_op:
-        batch_op.drop_index('uq_place_fact_current_per_source', sqlite_where=sa.text('is_current'), postgresql_where=sa.text('is_current'))
         batch_op.drop_index(batch_op.f('ix_place_facts_place_id'))
 
     op.drop_table('place_facts')

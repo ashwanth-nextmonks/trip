@@ -93,7 +93,7 @@ class Place(Base):
     slug: Mapped[str | None] = mapped_column(String(120), unique=True, nullable=True)
     place_type: Mapped[str] = mapped_column(String(30), index=True)
     canonical_name: Mapped[str] = mapped_column(String(300))
-    normalized_name: Mapped[str] = mapped_column(String(300), index=True)
+    normalized_name: Mapped[str] = mapped_column(Text, index=True)  # expansion can lengthen names
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="candidate")
     verification_status: Mapped[str] = mapped_column(String(20), default="unverified")
@@ -116,7 +116,7 @@ class PlaceAlias(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     place_id: Mapped[str] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), index=True)
     alias: Mapped[str] = mapped_column(String(300))
-    normalized_alias: Mapped[str] = mapped_column(String(300), index=True)
+    normalized_alias: Mapped[str] = mapped_column(Text, index=True)
     alias_type: Mapped[str] = mapped_column(String(20))
     language: Mapped[str | None] = mapped_column(String(20), nullable=True)
     source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
@@ -132,6 +132,7 @@ class PlaceExternalId(Base):
     provider_id: Mapped[str] = mapped_column(ForeignKey("data_providers.id"))
     external_id: Mapped[str] = mapped_column(String(200))
     source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
     refresh_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -143,6 +144,10 @@ class PlaceRelationship(Base):
         CheckConstraint(_in("relation", RELATIONS), name="ck_relation"),
         CheckConstraint(_in("claim_status", CLAIM_STATUSES), name="ck_relationship_claim"),
         CheckConstraint("claim_status = 'unverified' OR source_id IS NOT NULL", name="ck_relationship_sourced"),
+        CheckConstraint(
+            "claim_status <> 'verified' OR (evidence IS NOT NULL AND expires_at IS NOT NULL)",
+            name="ck_relationship_verified_evidence",
+        ),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     subject_id: Mapped[str] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), index=True)
@@ -150,7 +155,11 @@ class PlaceRelationship(Base):
     object_id: Mapped[str] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), index=True)
     claim_status: Mapped[str] = mapped_column(String(20))
     source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
-    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)  # verbatim quote from the source
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)  # verbatim text from the source only
+    curator_note: Mapped[str | None] = mapped_column(Text, nullable=True)  # context; never shown as a quote
+    confidence: Mapped[float] = mapped_column(Float, default=0.0)
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class PlaceFact(Base):
@@ -164,10 +173,12 @@ class PlaceFact(Base):
         CheckConstraint("value_status = 'known' OR value IS NULL", name="ck_fact_unknown_has_no_value"),
         CheckConstraint("claim_status = 'unverified' OR source_id IS NOT NULL", name="ck_fact_sourced"),
         CheckConstraint("claim_status <> 'verified' OR expires_at IS NOT NULL", name="ck_fact_verified_expires"),
+        CheckConstraint("claim_status <> 'verified' OR evidence IS NOT NULL", name="ck_fact_verified_evidence"),
         CheckConstraint("expires_at IS NULL OR expires_at > checked_at", name="ck_fact_expiry_order"),
         Index(
             "uq_place_fact_current_per_source",
-            "place_id", "fact_key", "language", "source_id",
+            # coalesce: NULLs are distinct in unique indexes, which would allow several current unsourced facts.
+            "place_id", "fact_key", "language", text("coalesce(source_id, '')"),
             unique=True, sqlite_where=text("is_current"), postgresql_where=text("is_current"),
         ),
     )  # fmt: skip
@@ -179,7 +190,8 @@ class PlaceFact(Base):
     value: Mapped[Any] = mapped_column(JSONNullable, nullable=True)
     value_status: Mapped[str] = mapped_column(String(10))
     claim_status: Mapped[str] = mapped_column(String(20))
-    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)  # verbatim text from the source only
+    curator_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
     checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -272,12 +284,12 @@ class PlaceCandidate(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(300))
-    normalized_name: Mapped[str] = mapped_column(String(300))
+    normalized_name: Mapped[str] = mapped_column(Text)
     place_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
     locality_hint: Mapped[str | None] = mapped_column(String(200), nullable=True)
     origin: Mapped[str] = mapped_column(String(30))  # reservation_import | trip_stop
     status: Mapped[str] = mapped_column(String(20), default="pending")
-    promoted_place_id: Mapped[str | None] = mapped_column(ForeignKey("places.id"), nullable=True)
+    promoted_place_id: Mapped[str | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -298,8 +310,10 @@ class ReservationImport(Base):
     check_out_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     confirmation_masked: Mapped[str | None] = mapped_column(String(20), nullable=True)  # e.g. ****1234
     status: Mapped[str] = mapped_column(String(20), default="unmatched")  # unmatched|linked|candidate
-    linked_place_id: Mapped[str | None] = mapped_column(ForeignKey("places.id"), nullable=True)
-    candidate_id: Mapped[str | None] = mapped_column(ForeignKey("place_candidates.id"), nullable=True)
+    linked_place_id: Mapped[str | None] = mapped_column(ForeignKey("places.id", ondelete="SET NULL"), nullable=True)
+    candidate_id: Mapped[str | None] = mapped_column(
+        ForeignKey("place_candidates.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

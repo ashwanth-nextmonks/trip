@@ -34,19 +34,6 @@ from tests.test_api_m1 import T, stop_key
 NOW = datetime(2026, 10, 12, 23, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def db(database):
-    with database.sessionmaker() as s:
-        load_fixture(s)
-        yield s
-
-
-@pytest.fixture
-def seeded(database):
-    with database.sessionmaker() as s:
-        load_fixture(s)
-
-
 def pid(db, slug):
     return db.scalars(select(Place.id).where(Place.slug == slug)).one()
 
@@ -114,6 +101,7 @@ def test_duplicate_place_detected_but_same_name_elsewhere_allowed(db):
             parent_ids={pid(db, "us-ut")},
         )
     assert err.value.code == "DUPLICATE_PLACE"
+    # Hypothetical: a different city with the same name in another region is not a duplicate.
     ps.create_place(db, name="Page", place_type="city", created_from="test", parent_ids={pid(db, "us-ut")})
 
 
@@ -170,9 +158,9 @@ def test_ambiguous_hotel_names_and_locality_disambiguation(db):
 
 
 def test_candidates_hidden_unless_requested_and_labelled(db):
-    assert all(s.status != "candidate" for s in rank("Rodeway Inn", ps.load_catalog(db)).suggestions)
+    assert all(s.record_status != "candidate" for s in rank("Rodeway Inn", ps.load_catalog(db)).suggestions)
     m = rank("Rodeway Inn", ps.load_catalog(db), include_candidates=True)
-    assert m.suggestions[0].status == "candidate" and "unverified catalog candidate" in m.suggestions[0].reasons
+    assert m.suggestions[0].record_status == "candidate" and "unverified catalog candidate" in m.suggestions[0].reasons
 
 
 def test_merged_places_never_suggested(db):
@@ -426,10 +414,30 @@ def test_narration_must_be_grounded_labelled_and_fresh(db):
     clock = db.scalars(select(PlaceFact).where(PlaceFact.place_id == place, PlaceFact.fact_key == "local_clock")).one()
     ungrounded = NarrationScript(place_id=place, variant="short", text="x", cited_fact_ids=[], origin="generated")
     unknown = NarrationScript(place_id=place, variant="short", text="x", cited_fact_ids=[clock.id], origin="generated")
-    good = NarrationScript(place_id=place, variant="cultural", text="x", cited_fact_ids=[etym.id], origin="authored")
-    db.add_all([ungrounded, unknown, good])
+    # The published etymology has an apparent source typo, so its confidence is below the narration threshold.
+    low = NarrationScript(place_id=place, variant="cultural", text="x", cited_fact_ids=[etym.id], origin="authored")
+    synthetic = ps.add_fact(
+        db,
+        place,
+        "synthetic_history",
+        value="Synthetic",
+        claim_status="verified",
+        checked_at=NOW,
+        expires_at=NOW + timedelta(days=30),
+        confidence=0.9,
+        source_id=synthetic_source(db),
+        evidence="Synthetic",
+    )
+    good = NarrationScript(
+        place_id=place, variant="cultural", text="x", cited_fact_ids=[synthetic.id], origin="authored"
+    )
+    db.add_all([ungrounded, unknown, low, good])
     db.flush()
-    for script, code in ((ungrounded, "NARRATION_UNGROUNDED"), (unknown, "NARRATION_FACT_UNUSABLE")):
+    for script, code in (
+        (ungrounded, "NARRATION_UNGROUNDED"),
+        (unknown, "NARRATION_FACT_UNUSABLE"),
+        (low, "NARRATION_FACT_LOW_CONFIDENCE"),
+    ):
         with pytest.raises(ps.CatalogError) as err:
             ps.approve_narration(db, script, "curator", NOW)
         assert err.value.code == code
@@ -449,7 +457,7 @@ def test_folklore_must_be_labelled(db):
         claim_status="folklore",
         checked_at=NOW,
         expires_at=NOW + timedelta(days=5),
-        confidence=0.5,
+        confidence=0.8,
         source_id=synthetic_source(db),
         evidence="x",
     )
@@ -558,7 +566,7 @@ def test_reservation_matching_is_private_and_never_publishes(api, other_api, imp
     r = api.post(
         f"{T(imported)}/reservations",
         json={
-            "property_name": "Rodeway Inn Lake Powell",
+            "property_name": "Rodeway Inn Lake Powell",  # hypothetical user input in the trip's own wording
             "locality": "Page",
             "region_code": "AZ",
             "confirmation_number": "SYNTH12345678",

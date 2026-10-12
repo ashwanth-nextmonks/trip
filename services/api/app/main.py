@@ -8,7 +8,9 @@ from datetime import date
 from typing import Any
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import api_v1
@@ -44,6 +46,12 @@ def create_app(
         app.state.model_client = model_client
     else:
         app.state.model_client = MockModelClient() if settings.edit_proposer_ai == "mock" else None
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = [{k: v for k, v in e.items() if k not in ("input", "ctx", "url")} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
+
     _legacy_routes(app)  # before /v1/trips/{trip_id} so /v1/trips/pilot is not shadowed
     app.include_router(api_v1.router)
     app.include_router(places_api.router)

@@ -30,10 +30,16 @@ AMBIGUITY_MARGIN = 0.05
 
 
 def normalize_name(name: str) -> str:
-    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
-    text = text.replace("&", " & ")
-    text = re.sub(r"[’'`´]", "", text)
-    text = re.sub(r"[^a-z0-9&]+", " ", text)
+    """Script-independent: casefold, drop combining marks (é -> e), keep letters of every script
+    (東京, Αθήνα, ł). Returns "" only when the input has no letters or digits at all."""
+    # Apostrophes (incl. the Hawaiian ʻokina and acute/grave used as apostrophes) join the word; remove them
+    # from the raw input: NFKC/NFKD would turn ´ into a space plus a combining mark.
+    text = unicodedata.normalize("NFKC", re.sub(r"[’‘'`´ʼʻ]", "", name))
+    # NFKC first so compatibility forms (𝐇, ℌ, full-width) casefold like ordinary letters.
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    text = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    text = unicodedata.normalize("NFKC", text).replace("&", " & ")
+    text = re.sub(r"[^\w&]+|_", " ", text)
     tokens = [_EXPAND.get(t, t) for t in text.split() if t not in _STOP]
     return " ".join(" ".join(tokens).split())
 
@@ -54,7 +60,7 @@ class Suggestion:
     place_id: str
     canonical_name: str
     place_type: str
-    status: str
+    record_status: str  # catalog lifecycle (active/candidate); says nothing about whether a place is open
     score: float
     reasons: list[str] = field(default_factory=list)
 
@@ -94,6 +100,8 @@ def rank(
     Merged/retired entries are never suggested; candidates only when asked and always labelled.
     """
     nq = normalize_name(query)
+    if not nq:
+        return MatchResult(query, nq, [], "none", "The query contains no letters or digits.")
     out: list[Suggestion] = []
     for e in catalog:
         if e.status in ("merged", "retired") or (e.status == "candidate" and not include_candidates):
@@ -130,11 +138,13 @@ def rank(
                 Suggestion(e.place_id, e.canonical_name, e.place_type, e.status, round(min(score, 1.0), 3), reasons)
             )
     out.sort(key=lambda s: (-s.score, s.canonical_name, s.place_id))
-    out = out[:limit]
     if not out:
         return MatchResult(query, nq, [], "none", "No catalog place matches this name.")
     top = out[0]
-    close = [s for s in out[1:] if top.score - s.score < AMBIGUITY_MARGIN]
+    # Ambiguity is judged on the full list (a small `limit` must not hide a tie); scores are rounded so the
+    # margin is applied the same way at every boundary.
+    close = [s for s in out[1:] if round(top.score - s.score, 6) < AMBIGUITY_MARGIN]
+    out = out[:limit]
     if close:
         names = ", ".join(s.canonical_name for s in [top, *close])
         return MatchResult(query, nq, out, "ambiguous", f"Several places match equally well: {names}.")
@@ -147,6 +157,8 @@ def find_duplicates(name: str, place_type: str, parent_ids: set[str], catalog: l
     """Existing places that would duplicate a new one: same normalized name/alias, compatible type,
     and (when a parent is known) the same containing area."""
     nq = normalize_name(name)
+    if not nq:
+        return []
     dups = []
     for e in catalog:
         if e.status in ("merged", "retired") or nq not in e.names or e.place_type != place_type:

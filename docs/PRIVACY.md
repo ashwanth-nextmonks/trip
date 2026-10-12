@@ -12,6 +12,9 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 | Text typed into change requests | Server `edit_proposals.input_text` | Show what was asked | Redacted 30 days after the proposal is decided |
 | Stored write responses (idempotency) | Server | Safe retries | 24 hours; deleted with the trip or traveler |
 | Audit log (ids, actions, field names; no profile contents) | Server | Accountability | 400 days, or until the trip or account is deleted |
+| Imported reservations (property name, address, dates, provider ref, **masked** confirmation number) | Server `reservation_imports`, `reservation_matches` (private to the trip) | Match a booking to a catalog property | Until the trip or account is deleted |
+| Private place candidates (names the user submitted that are not in the catalog) | Server `place_candidates` | Keep unresolved user places without publishing them | Until the trip or account is deleted; never published without curator verification |
+| Shared place catalog (CR-005) | Server `places`, `place_facts`, … | Destination knowledge | Contains **no** user, trip or reservation data |
 | Offline itinerary copy (itinerary, fixed times; no profiles, no location) | Device, app-private expo-sqlite kv-store | Read-only offline view | Deleted with the trip or account, when the server reports the trip gone, or 30 days after the trip ends |
 
 **Not collected in M1:** location (no location permission or API is used), contacts, photos, microphone, background activity, or analytics.
