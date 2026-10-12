@@ -1,0 +1,769 @@
+"""/v1 HTTP API for M1: import, travelers, consent, versions, proposals, validation, approval."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Callable, Iterator
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from . import services as svc
+from .config import FIXTURE_PATH
+from .engine.content import Itinerary, canonical_json, content_hash
+from .engine.diff import diff_itineraries
+from .engine.ops import EditOpList
+from .engine.timezones import is_valid_zone
+from .live_intel.contracts import LIVE_INTEL_MODELS, RoutingProvider
+from .models import (
+    AIConsent,
+    AuditEvent,
+    Booking,
+    EditProposal,
+    IdempotencyRecord,
+    RawImport,
+    TravelerProfile,
+    Trip,
+    TripVersion,
+    User,
+    utcnow,
+)
+from .proposers import ai, rule_parser
+
+router = APIRouter(prefix="/v1")
+
+
+# --- dependencies -------------------------------------------------------------------------------
+def get_db(request: Request) -> Iterator[Session]:
+    yield from request.app.state.db.session()
+
+
+def get_routing(request: Request) -> RoutingProvider:
+    return request.app.state.routing  # type: ignore[no-any-return]
+
+
+def current_user(x_dev_user: Annotated[str | None, Header(pattern=r"^[A-Za-z0-9_-]{1,64}$")] = None) -> str:
+    # Development-only authentication (config.load_settings refuses AUTH_MODE=dev outside dev/test).
+    if not x_dev_user:
+        raise svc.http(401, "UNAUTHENTICATED", "X-Dev-User header required (development auth)")
+    return x_dev_user
+
+
+DB = Annotated[Session, Depends(get_db)]
+UserId = Annotated[str, Depends(current_user)]
+Routing = Annotated[RoutingProvider, Depends(get_routing)]
+IdemKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_length=100)]
+
+
+def idempotent(
+    db: Session, user_id: str, key: str, endpoint: str, body: Any, fn: Callable[[], tuple[int, Any]]
+) -> JSONResponse:
+    """Run a write once per (user, key). Same key + same body replays; different body is rejected."""
+    request_sha = hashlib.sha256(canonical_json({"endpoint": endpoint, "body": body}).encode()).hexdigest()
+    prior = db.scalars(
+        select(IdempotencyRecord).where(IdempotencyRecord.user_id == user_id, IdempotencyRecord.key == key)
+    ).first()
+    if prior is not None:
+        if prior.request_sha256 != request_sha:
+            raise svc.http(422, "IDEMPOTENCY_KEY_REUSED", "Idempotency-Key was used for a different request")
+        return JSONResponse(prior.response, status_code=prior.status_code, headers={"Idempotent-Replay": "true"})
+    svc.ensure_user(db, user_id)
+    status, payload = fn()
+    db.add(
+        IdempotencyRecord(
+            user_id=user_id,
+            key=key,
+            endpoint=endpoint,
+            request_sha256=request_sha,
+            status_code=status,
+            response=payload,
+        )
+    )
+    try:
+        db.commit()
+    except IntegrityError as err:  # concurrent duplicate key
+        db.rollback()
+        raise svc.http(409, "IDEMPOTENCY_CONFLICT", "Concurrent request with the same Idempotency-Key") from err
+    return JSONResponse(payload, status_code=status)
+
+
+# --- serializers --------------------------------------------------------------------------------
+def trip_json(db: Session, t: Trip) -> dict[str, Any]:
+    versions = db.scalars(
+        select(TripVersion).where(TripVersion.trip_id == t.id).order_by(TripVersion.version_number)
+    ).all()
+    drafts = [v.id for v in versions if v.status == "draft"]
+    return {
+        "id": t.id,
+        "title": t.title,
+        "start_date": t.start_date.isoformat(),
+        "end_date": t.end_date.isoformat(),
+        "published_version_id": t.published_version_id,
+        "imported_version_id": versions[0].id if versions else None,
+        "open_draft_ids": drafts,
+    }
+
+
+def version_json(v: TripVersion, *, content: bool = True) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "id": v.id,
+        "trip_id": v.trip_id,
+        "version_number": v.version_number,
+        "status": v.status,
+        "revision": v.revision,
+        "origin": v.origin,
+        "parent_version_id": v.parent_version_id,
+        "content_sha256": v.content_sha256,
+        "created_by": v.created_by,
+        "created_at": v.created_at.isoformat(),
+        "published_at": v.published_at.isoformat() if v.published_at else None,
+        "approval": v.approval,
+    }
+    if content:
+        out["content"] = v.content
+    return out
+
+
+def booking_json(b: Booking) -> dict[str, Any]:
+    return {
+        "id": b.id,
+        "day_date": b.day_date.isoformat(),
+        "kind": b.kind,
+        "label": b.label,
+        "raw_text": b.raw_text,
+        "planned_local_time": b.planned_local_time,
+        "time_qualifier": b.time_qualifier,
+        "planned_tz": b.planned_tz,
+        "tz_status": b.tz_status,
+        "status": b.status,
+        "is_hard": b.is_hard,
+        "revision": b.revision,
+        "time_provenance": "user_provided" if b.planned_local_time else "none",
+    }
+
+
+def profile_json(p: TravelerProfile) -> dict[str, Any]:
+    return {
+        "id": p.id,
+        "label": p.label,
+        "age_years": p.age_years,
+        "is_pet": p.is_pet,
+        "pet_species": p.pet_species,
+        "mobility_needs": p.mobility_needs,
+        "allergies": p.allergies,
+        "diet": p.diet,
+        "pace": p.pace,
+        "revision": p.revision,
+    }
+
+
+def proposal_json(p: EditProposal) -> dict[str, Any]:
+    return {
+        "id": p.id,
+        "version_id": p.version_id,
+        "base_revision": p.base_revision,
+        "proposer": p.proposer,
+        "model_id": p.model_id,
+        "input_text": p.input_text,
+        "ops": p.ops,
+        "parse_status": p.parse_status,
+        "messages": p.parse_messages,
+        "preview": p.preview,
+        "status": p.status,
+        "requires_user_approval": True,
+    }
+
+
+# --- import & trips -----------------------------------------------------------------------------
+class ImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source_label: str = Field(min_length=1, max_length=300)
+    payload_text: str = Field(min_length=2, max_length=500_000, description="Exact original JSON text")
+
+
+@router.post("/trips/import", status_code=201)
+def import_trip(body: ImportRequest, db: DB, user: UserId, key: IdemKey) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.import_trip(db, user, body.payload_text, body.source_label, "screenshot_json")
+        db.flush()
+        return 201, trip_json(db, trip)
+
+    return idempotent(db, user, key, "import", body.model_dump(), run)
+
+
+@router.post("/trips/import-pilot-fixture", status_code=201)
+def import_fixture(db: DB, user: UserId, key: IdemKey) -> JSONResponse:
+    """Development helper: import fixtures/vegas_2026.json byte-for-byte."""
+    text = FIXTURE_PATH.read_bytes().decode("utf-8")
+
+    def run() -> tuple[int, Any]:
+        trip = svc.import_trip(db, user, text, "fixtures/vegas_2026.json (user screenshots)", "screenshot_json")
+        db.flush()
+        return 201, trip_json(db, trip)
+
+    return idempotent(db, user, key, "import-fixture", {}, run)
+
+
+@router.get("/trips")
+def list_trips(db: DB, user: UserId) -> list[dict[str, Any]]:
+    trips = db.scalars(select(Trip).where(Trip.owner_id == user).order_by(Trip.created_at)).all()
+    return [trip_json(db, t) for t in trips]
+
+
+@router.get("/trips/{trip_id}")
+def get_trip(trip_id: str, db: DB, user: UserId) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    bookings = db.scalars(select(Booking).where(Booking.trip_id == trip.id).order_by(Booking.day_date)).all()
+    return {**trip_json(db, trip), "bookings": [booking_json(b) for b in bookings]}
+
+
+@router.delete("/trips/{trip_id}", status_code=204)
+def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
+    """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents."""
+    trip = svc.get_trip(db, user, trip_id)
+    db.execute(sa_delete(AuditEvent).where(AuditEvent.trip_id == trip.id))
+    db.execute(sa_delete(Trip).where(Trip.id == trip.id))
+    svc.audit(db, user, None, "trip.deleted")
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/me", status_code=204)
+def delete_me(db: DB, user: UserId) -> Response:
+    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows)."""
+    db.execute(sa_delete(AuditEvent).where(AuditEvent.user_id == user))
+    db.execute(sa_delete(IdempotencyRecord).where(IdempotencyRecord.user_id == user))
+    db.execute(sa_delete(Trip).where(Trip.owner_id == user))
+    db.execute(sa_delete(User).where(User.id == user))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/trips/{trip_id}/raw-imports")
+def list_raw_imports(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
+    trip = svc.get_trip(db, user, trip_id)
+    rows = db.scalars(select(RawImport).where(RawImport.trip_id == trip.id)).all()
+    return [
+        {
+            "id": r.id,
+            "source_type": r.source_type,
+            "source_label": r.source_label,
+            "payload_sha256": r.payload_sha256,
+            "imported_at": r.imported_at.isoformat(),
+            "intact": svc.sha256_text(r.payload_text) == r.payload_sha256,
+            "payload_text": r.payload_text,
+        }
+        for r in rows
+    ]
+
+
+@router.get("/trips/{trip_id}/bookings")
+def list_bookings(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
+    trip = svc.get_trip(db, user, trip_id)
+    rows = db.scalars(select(Booking).where(Booking.trip_id == trip.id).order_by(Booking.day_date)).all()
+    return [booking_json(b) for b in rows]
+
+
+class BookingTimezoneRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    iana_zone: str
+    expected_revision: int
+    confirm: Literal[True] = Field(description="User confirms the booking's own clock uses this zone")
+
+
+@router.post("/trips/{trip_id}/bookings/{booking_id}/timezone")
+def confirm_booking_timezone(
+    trip_id: str, booking_id: str, body: BookingTimezoneRequest, db: DB, user: UserId, key: IdemKey
+) -> JSONResponse:
+    """Record which clock a user-provided booking time refers to. Time and date are never changed here."""
+
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        b = db.get(Booking, booking_id)
+        if b is None or b.trip_id != trip.id:
+            raise svc.http(404, "BOOKING_NOT_FOUND", "Booking not found")
+        if b.revision != body.expected_revision:
+            raise svc.http(409, "REVISION_CONFLICT", "Booking changed", current_revision=b.revision)
+        if not is_valid_zone(body.iana_zone):
+            raise svc.http(422, "INVALID_TIMEZONE", f"{body.iana_zone!r} is not an IANA timezone")
+        before = b.planned_tz
+        b.planned_tz, b.tz_status = body.iana_zone, "user_confirmed"
+        b.revision += 1
+        b.updated_at = utcnow()
+        svc.audit(db, user, trip.id, "booking.timezone_confirmed", booking_id=b.id, before=before, after=body.iana_zone)
+        db.flush()
+        return 200, booking_json(b)
+
+    return idempotent(db, user, key, f"booking-tz:{booking_id}", body.model_dump(), run)
+
+
+# --- travelers ----------------------------------------------------------------------------------
+Pace = Literal["relaxed", "moderate", "packed", "unknown"]
+
+
+class TravelerIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(min_length=1, max_length=100)
+    age_years: int | None = Field(default=None, ge=0, le=120)
+    is_pet: bool = False
+    pet_species: str | None = Field(default=None, max_length=50)
+    mobility_needs: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=10)
+    allergies: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=20)
+    diet: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=10)
+    pace: Pace = "unknown"
+
+
+class TravelerPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    label: str | None = Field(default=None, min_length=1, max_length=100)
+    age_years: int | None = Field(default=None, ge=0, le=120)
+    is_pet: bool | None = None
+    pet_species: str | None = Field(default=None, max_length=50)
+    mobility_needs: list[Annotated[str, Field(max_length=100)]] | None = Field(default=None, max_length=10)
+    allergies: list[Annotated[str, Field(max_length=100)]] | None = Field(default=None, max_length=20)
+    diet: list[Annotated[str, Field(max_length=100)]] | None = Field(default=None, max_length=10)
+    pace: Pace | None = None
+
+
+@router.get("/trips/{trip_id}/travelers")
+def list_travelers(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
+    trip = svc.get_trip(db, user, trip_id)
+    rows = db.scalars(
+        select(TravelerProfile).where(TravelerProfile.trip_id == trip.id).order_by(TravelerProfile.created_at)
+    ).all()
+    return [profile_json(p) for p in rows]
+
+
+@router.post("/trips/{trip_id}/travelers", status_code=201)
+def create_traveler(trip_id: str, body: TravelerIn, db: DB, user: UserId, key: IdemKey) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id)
+        p = TravelerProfile(trip_id=trip.id, **body.model_dump())
+        db.add(p)
+        db.flush()
+        svc.audit(db, user, trip.id, "traveler.created", traveler_id=p.id)  # no PII in audit payloads
+        return 201, profile_json(p)
+
+    return idempotent(db, user, key, f"traveler-create:{trip_id}", body.model_dump(), run)
+
+
+@router.patch("/trips/{trip_id}/travelers/{traveler_id}")
+def update_traveler(
+    trip_id: str, traveler_id: str, body: TravelerPatch, db: DB, user: UserId, key: IdemKey
+) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id)
+        p = db.get(TravelerProfile, traveler_id)
+        if p is None or p.trip_id != trip.id:
+            raise svc.http(404, "TRAVELER_NOT_FOUND", "Traveler not found")
+        if p.revision != body.expected_revision:
+            raise svc.http(409, "REVISION_CONFLICT", "Traveler changed", current_revision=p.revision)
+        changes = body.model_dump(exclude_unset=True, exclude={"expected_revision"})
+        for field, value in changes.items():
+            setattr(p, field, value)
+        p.revision += 1
+        p.updated_at = utcnow()
+        svc.audit(db, user, trip.id, "traveler.updated", traveler_id=p.id, fields=sorted(changes))
+        db.flush()
+        return 200, profile_json(p)
+
+    return idempotent(db, user, key, f"traveler-update:{traveler_id}", body.model_dump(), run)
+
+
+@router.delete("/trips/{trip_id}/travelers/{traveler_id}", status_code=204)
+def delete_traveler(trip_id: str, traveler_id: str, db: DB, user: UserId) -> Response:
+    trip = svc.get_trip(db, user, trip_id)
+    p = db.get(TravelerProfile, traveler_id)
+    if p is None or p.trip_id != trip.id:
+        raise svc.http(404, "TRAVELER_NOT_FOUND", "Traveler not found")
+    db.delete(p)  # hard delete
+    svc.audit(db, user, trip.id, "traveler.deleted", traveler_id=traveler_id)
+    db.commit()
+    return Response(status_code=204)
+
+
+# --- consent ------------------------------------------------------------------------------------
+ConsentScope = Literal["ai_edit_proposals", "share_profiles_with_ai"]
+
+
+class ConsentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scope: ConsentScope
+    policy_version: str
+    consent_text_sha256: str = Field(description="sha256 of the exact text shown to the user")
+
+
+@router.get("/meta/consent-texts")
+def consent_texts() -> dict[str, Any]:
+    return {
+        "policy_version": svc.CONSENT_POLICY_VERSION,
+        "scopes": {k: {"text": v, "sha256": svc.sha256_text(v)} for k, v in svc.CONSENT_TEXTS.items()},
+    }
+
+
+@router.get("/trips/{trip_id}/consents")
+def list_consents(trip_id: str, db: DB, user: UserId) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    return {scope: svc.has_consent(db, user, trip.id, scope) for scope in svc.CONSENT_TEXTS}
+
+
+@router.post("/trips/{trip_id}/consents", status_code=201)
+def grant_consent(trip_id: str, body: ConsentRequest, db: DB, user: UserId, key: IdemKey) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id)
+        if body.policy_version != svc.CONSENT_POLICY_VERSION:
+            raise svc.http(409, "CONSENT_POLICY_OUTDATED", "Consent text has changed; show the current text")
+        if body.consent_text_sha256 != svc.sha256_text(svc.CONSENT_TEXTS[body.scope]):
+            raise svc.http(422, "CONSENT_TEXT_MISMATCH", "Consent must reference the exact text shown")
+        if body.scope == "share_profiles_with_ai" and not svc.has_consent(db, user, trip.id, "ai_edit_proposals"):
+            raise svc.http(409, "CONSENT_PREREQUISITE", "Grant ai_edit_proposals first")
+        if not svc.has_consent(db, user, trip.id, body.scope):
+            db.add(
+                AIConsent(
+                    user_id=user,
+                    trip_id=trip.id,
+                    scope=body.scope,
+                    policy_version=body.policy_version,
+                    consent_text_sha256=body.consent_text_sha256,
+                )
+            )
+            svc.audit(db, user, trip.id, "consent.granted", scope=body.scope, policy_version=body.policy_version)
+        db.flush()
+        return 201, {"scope": body.scope, "granted": True}
+
+    return idempotent(db, user, key, f"consent:{trip_id}", body.model_dump(), run)
+
+
+@router.delete("/trips/{trip_id}/consents/{scope}")
+def revoke_consent(trip_id: str, scope: ConsentScope, db: DB, user: UserId) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    scopes = [scope] + (["share_profiles_with_ai"] if scope == "ai_edit_proposals" else [])
+    now = utcnow()
+    for row in db.scalars(
+        select(AIConsent).where(
+            AIConsent.user_id == user,
+            AIConsent.trip_id == trip.id,
+            AIConsent.scope.in_(scopes),
+            AIConsent.revoked_at.is_(None),
+        )
+    ):
+        row.revoked_at = now
+    svc.audit(db, user, trip.id, "consent.revoked", scopes=scopes)
+    db.commit()
+    return {"revoked": scopes}
+
+
+# --- versions -----------------------------------------------------------------------------------
+@router.get("/trips/{trip_id}/versions")
+def list_versions(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
+    trip = svc.get_trip(db, user, trip_id)
+    rows = db.scalars(
+        select(TripVersion).where(TripVersion.trip_id == trip.id).order_by(TripVersion.version_number)
+    ).all()
+    return [version_json(v, content=False) for v in rows]
+
+
+@router.get("/trips/{trip_id}/versions/{version_id}")
+def get_version(trip_id: str, version_id: str, db: DB, user: UserId) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    return version_json(svc.get_version(db, trip, version_id))
+
+
+class DraftRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    base_version_id: str
+
+
+@router.post("/trips/{trip_id}/versions", status_code=201)
+def create_draft(trip_id: str, body: DraftRequest, db: DB, user: UserId, key: IdemKey) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        base = svc.get_version(db, trip, body.base_version_id)
+        return 201, version_json(svc.create_draft(db, user, trip, base))
+
+    return idempotent(db, user, key, f"draft:{trip_id}", body.model_dump(), run)
+
+
+class OpsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+    ops: list[dict[str, Any]] = Field(min_length=1, max_length=50)
+
+
+@router.post("/trips/{trip_id}/versions/{version_id}/ops")
+def manual_ops(
+    trip_id: str, version_id: str, body: OpsRequest, db: DB, user: UserId, routing: Routing, key: IdemKey
+) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        v = svc.get_version(db, trip, version_id)
+        svc.require_draft(v, body.expected_revision)
+        svc.apply_to_draft(db, user, v, body.ops, "manual")
+        db.flush()
+        report = svc.run_validation(db, trip, v, routing, utcnow())
+        parent = svc.get_version(db, trip, v.parent_version_id) if v.parent_version_id else v
+        return 200, {
+            "version": version_json(v),
+            "diff": svc.diff_versions(db, trip, parent, v),
+            "validation": report.as_json(v.id, v.revision, v.content_sha256),
+        }
+
+    return idempotent(db, user, key, f"ops:{version_id}", body.model_dump(), run)
+
+
+@router.get("/trips/{trip_id}/versions/{version_id}/diff")
+def version_diff(trip_id: str, version_id: str, db: DB, user: UserId, against: str | None = None) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    v = svc.get_version(db, trip, version_id)
+    other_id = against or v.parent_version_id or v.id
+    other = svc.get_version(db, trip, other_id)
+    return {"before_version_id": other.id, "after_version_id": v.id, **svc.diff_versions(db, trip, other, v)}
+
+
+@router.get("/trips/{trip_id}/versions/{version_id}/validation")
+def version_validation(trip_id: str, version_id: str, db: DB, user: UserId, routing: Routing) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    v = svc.get_version(db, trip, version_id)
+    return svc.run_validation(db, trip, v, routing, utcnow()).as_json(v.id, v.revision, v.content_sha256)
+
+
+class AckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fingerprints: list[str] = Field(min_length=1, max_length=200)
+    resolution: str
+
+
+@router.post("/trips/{trip_id}/versions/{version_id}/acknowledgements")
+def acknowledge(
+    trip_id: str, version_id: str, body: AckRequest, db: DB, user: UserId, routing: Routing, key: IdemKey
+) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        v = svc.get_version(db, trip, version_id)
+        for fp in body.fingerprints:
+            svc.acknowledge(db, user, trip, v, fp, body.resolution, routing)
+            db.flush()
+        return 200, svc.run_validation(db, trip, v, routing, utcnow()).as_json(v.id, v.revision, v.content_sha256)
+
+    return idempotent(db, user, key, f"ack:{version_id}", body.model_dump(), run)
+
+
+class PublishRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    approve: Literal[True]
+    expected_revision: int
+    content_sha256: str
+
+
+@router.post("/trips/{trip_id}/versions/{version_id}/publish")
+def publish(
+    trip_id: str, version_id: str, body: PublishRequest, db: DB, user: UserId, routing: Routing, key: IdemKey
+) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        v = svc.get_version(db, trip, version_id)
+        validation = svc.publish(db, user, trip, v, body.expected_revision, body.content_sha256, routing)
+        db.flush()
+        return 200, {"version": version_json(v, content=False), "validation": validation}
+
+    return idempotent(db, user, key, f"publish:{version_id}", body.model_dump(), run)
+
+
+class RevisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int
+
+
+@router.post("/trips/{trip_id}/versions/{version_id}/reject")
+def reject_version(
+    trip_id: str, version_id: str, body: RevisionRequest, db: DB, user: UserId, key: IdemKey
+) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        v = svc.get_version(db, trip, version_id)
+        svc.require_draft(v, body.expected_revision)
+        v.status = "rejected"
+        svc.audit(db, user, trip.id, "version.rejected", version_id=v.id)
+        db.flush()
+        return 200, version_json(v, content=False)
+
+    return idempotent(db, user, key, f"reject:{version_id}", body.model_dump(), run)
+
+
+# --- natural-language proposals -----------------------------------------------------------------
+class ProposalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=2, max_length=2000)
+    proposer: Literal["rule", "ai"] = "rule"
+    expected_revision: int
+
+
+@router.post("/trips/{trip_id}/versions/{version_id}/proposals", status_code=201)
+def create_proposal(
+    trip_id: str,
+    version_id: str,
+    body: ProposalRequest,
+    request: Request,
+    db: DB,
+    user: UserId,
+    routing: Routing,
+    key: IdemKey,
+) -> JSONResponse:
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id)
+        v = svc.get_version(db, trip, version_id)
+        svc.require_draft(v, body.expected_revision)
+        current = Itinerary.model_validate(v.content)
+        clarification: str | None = None
+        if body.proposer == "ai":
+            if request.app.state.model_client is None:
+                raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", "AI proposals are disabled; use the rule parser")
+            if not svc.has_consent(db, user, trip.id, "ai_edit_proposals"):
+                raise svc.http(
+                    403,
+                    "CONSENT_REQUIRED",
+                    "Grant 'ai_edit_proposals' before using AI proposals",
+                    scope="ai_edit_proposals",
+                )
+            share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai")
+            profiles = (
+                [
+                    ai.ProfileSummary(
+                        label=p.label, is_pet=p.is_pet, mobility_needs=tuple(p.mobility_needs), pace=p.pace
+                    )
+                    for p in db.scalars(select(TravelerProfile).where(TravelerProfile.trip_id == trip.id))
+                ]
+                if share
+                else None
+            )
+            client: ai.ModelClient = request.app.state.model_client
+            try:
+                result = ai.propose(client, current, body.text, profiles)
+                raw_ops, origin, model_id = result.ops, "mock_ai", client.model_id
+                clarification = result.clarification
+                parse_status = "parsed" if raw_ops else "unparsed"
+                messages = [clarification] if clarification else []
+            except ValueError as err:
+                raw_ops, origin, model_id = [], "mock_ai", client.model_id
+                parse_status, messages = "invalid", [f"Model output rejected: {err}"]
+        else:
+            parsed = rule_parser.parse(current, body.text)
+            raw_ops, origin, model_id = parsed.ops, "rule_parser", rule_parser.PARSER_VERSION
+            parse_status, messages = parsed.status, parsed.messages
+
+        preview: dict[str, Any] = {"diff": None, "validation": None, "error": None}
+        status = "pending"
+        if raw_ops:
+            new, code, msg = svc.preview_ops(v, raw_ops, origin)
+            if new is None:
+                status, parse_status = "invalid", "invalid"
+                preview["error"] = {"code": code, "message": msg}
+            else:
+                report = svc.validate_itinerary(db, trip, new, routing, utcnow())
+                preview["diff"] = diff_itineraries(current, new, svc.booking_views(db, trip.id))
+                preview["validation"] = report.as_json(v.id, v.revision, content_hash(new))
+        else:
+            status = "invalid" if parse_status == "invalid" else "no_changes"
+        p = EditProposal(
+            trip_id=trip.id,
+            version_id=v.id,
+            base_revision=v.revision,
+            proposer=origin,
+            model_id=model_id,
+            input_text=body.text,
+            ops=raw_ops if status == "pending" else [],
+            parse_status=parse_status,
+            parse_messages=messages,
+            preview=preview,
+            status=status,
+            created_by=user,
+        )
+        db.add(p)
+        db.flush()
+        svc.audit(db, user, trip.id, "proposal.created", proposal_id=p.id, proposer=origin, status=status)
+        return 201, proposal_json(p)
+
+    return idempotent(db, user, key, f"proposal:{version_id}", body.model_dump(), run)
+
+
+def _load_proposal(db: Session, trip: Trip, proposal_id: str) -> EditProposal:
+    p = db.get(EditProposal, proposal_id)
+    if p is None or p.trip_id != trip.id:
+        raise svc.http(404, "PROPOSAL_NOT_FOUND", "Proposal not found")
+    return p
+
+
+@router.post("/trips/{trip_id}/proposals/{proposal_id}/apply")
+def apply_proposal(
+    trip_id: str, proposal_id: str, body: RevisionRequest, db: DB, user: UserId, routing: Routing, key: IdemKey
+) -> JSONResponse:
+    """User accepts a proposal into the draft. The draft still needs explicit publish approval."""
+
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id, lock=True)
+        p = _load_proposal(db, trip, proposal_id)
+        if p.status != "pending":
+            raise svc.http(409, "PROPOSAL_NOT_PENDING", f"Proposal is {p.status}")
+        v = svc.get_version(db, trip, p.version_id)
+        svc.require_draft(v, body.expected_revision)
+        if v.revision != p.base_revision:
+            raise svc.http(409, "PROPOSAL_STALE", "The draft changed after this proposal was made; ask again")
+        svc.apply_to_draft(db, user, v, p.ops, p.proposer)
+        p.status, p.decided_at = "applied", utcnow()
+        svc.audit(db, user, trip.id, "proposal.applied", proposal_id=p.id, version_id=v.id)
+        db.flush()
+        return 200, {
+            "proposal": proposal_json(p),
+            "version": version_json(v),
+            "validation": svc.run_validation(db, trip, v, routing, utcnow()).as_json(
+                v.id, v.revision, v.content_sha256
+            ),
+        }
+
+    return idempotent(db, user, key, f"apply:{proposal_id}", body.model_dump(), run)
+
+
+@router.post("/trips/{trip_id}/proposals/{proposal_id}/reject")
+def reject_proposal(trip_id: str, proposal_id: str, db: DB, user: UserId) -> dict[str, Any]:
+    trip = svc.get_trip(db, user, trip_id)
+    p = _load_proposal(db, trip, proposal_id)
+    if p.status != "pending":
+        raise svc.http(409, "PROPOSAL_NOT_PENDING", f"Proposal is {p.status}")
+    p.status, p.decided_at = "rejected", utcnow()
+    svc.audit(db, user, trip.id, "proposal.rejected", proposal_id=p.id)
+    db.commit()
+    return proposal_json(p)
+
+
+@router.get("/trips/{trip_id}/audit")
+def audit_log(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
+    trip = svc.get_trip(db, user, trip_id)
+    rows = db.scalars(select(AuditEvent).where(AuditEvent.trip_id == trip.id).order_by(AuditEvent.at)).all()
+    return [{"action": r.action, "at": r.at.isoformat(), "user_id": r.user_id, "payload": r.payload} for r in rows]
+
+
+# --- meta ---------------------------------------------------------------------------------------
+@router.get("/meta/edit-ops-schema")
+def edit_ops_schema() -> dict[str, Any]:
+    return EditOpList.json_schema()
+
+
+@router.get("/meta/parser-commands")
+def parser_commands() -> dict[str, Any]:
+    return {"version": rule_parser.PARSER_VERSION, "commands": rule_parser.COMMANDS}
+
+
+@router.get("/meta/live-intel-schema")
+def live_intel_schema() -> dict[str, Any]:
+    return {
+        "cr": "CR-003",
+        "status": "contracts_only_no_integrations",
+        "models": {name: m.model_json_schema() for name, m in LIVE_INTEL_MODELS.items()},
+    }

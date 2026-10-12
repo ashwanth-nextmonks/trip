@@ -1,0 +1,32 @@
+[project]
+name = "trip-companion-api"
+version = "0.2.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --strict-markers"
+filterwarnings = [
+    # starlette.testclient deprecation of httpx is upstream; tracked in docs/SECURITY_DEPENDENCIES.md
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
+markers = ["postgres: requires a PostgreSQL DATABASE_URL"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "DTZ"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "DTZ", "E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["^tests/", "^alembic/"]

@@ -1,0 +1,229 @@
+"""ORM models. Itinerary versions are immutable JSON snapshots once they leave `draft`."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, date, datetime
+from typing import Any
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    event,
+    inspect,
+    text,
+)
+from sqlalchemy.orm import Mapped, Session, mapped_column
+
+from .db import Base, JSONType
+
+
+def new_id() -> str:
+    return str(uuid.uuid4())
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class ImmutableRecordError(RuntimeError):
+    pass
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Trip(Base):
+    __tablename__ = "trips"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date] = mapped_column(Date)
+    # No FK: avoids a circular constraint; integrity enforced in services.versions.
+    published_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RawImport(Base):
+    """Exact bytes the user supplied. Never updated; removed only by the trip's FK cascade."""
+
+    __tablename__ = "raw_imports"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    source_type: Mapped[str] = mapped_column(String(40))
+    source_label: Mapped[str] = mapped_column(String(300))
+    payload_text: Mapped[str] = mapped_column(Text)
+    payload_sha256: Mapped[str] = mapped_column(String(64))
+    imported_by: Mapped[str] = mapped_column(String(64))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Booking(Base):
+    """Hard constraint (flight, booked tour, lodging, event). Never changed by edit ops or proposers."""
+
+    __tablename__ = "bookings"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    day_date: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(String(20))
+    label: Mapped[str] = mapped_column(String(300))
+    raw_text: Mapped[str] = mapped_column(Text)
+    planned_local_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    time_qualifier: Mapped[str] = mapped_column(String(10))
+    planned_tz: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    tz_status: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(20))  # user_declared | verified | unknown
+    is_hard: Mapped[bool] = mapped_column(Boolean, default=True)
+    source_pointer: Mapped[str] = mapped_column(String(200))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TravelerProfile(Base):
+    __tablename__ = "traveler_profiles"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    label: Mapped[str] = mapped_column(String(100))
+    age_years: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_pet: Mapped[bool] = mapped_column(Boolean, default=False)
+    pet_species: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    mobility_needs: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    allergies: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    diet: Mapped[list[str]] = mapped_column(JSONType, default=list)
+    pace: Mapped[str] = mapped_column(String(20), default="unknown")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AIConsent(Base):
+    __tablename__ = "ai_consents"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    scope: Mapped[str] = mapped_column(String(40))
+    policy_version: Mapped[str] = mapped_column(String(20))
+    consent_text_sha256: Mapped[str] = mapped_column(String(64))
+    granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+PUBLISHED_WHERE = "status IN ('published_unverified','travel_ready')"
+
+
+class TripVersion(Base):
+    __tablename__ = "trip_versions"
+    __table_args__ = (
+        UniqueConstraint("trip_id", "version_number", name="uq_trip_version_number"),
+        Index(
+            "uq_one_published_version",
+            "trip_id",
+            unique=True,
+            sqlite_where=text(PUBLISHED_WHERE),
+            postgresql_where=text(PUBLISHED_WHERE),
+        ),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    version_number: Mapped[int] = mapped_column(Integer)
+    parent_version_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # imported | draft | published_unverified | travel_ready | rejected | superseded
+    status: Mapped[str] = mapped_column(String(30))
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    origin: Mapped[str] = mapped_column(String(20))
+    content: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    published_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approval: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    superseded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class EditProposal(Base):
+    __tablename__ = "edit_proposals"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    version_id: Mapped[str] = mapped_column(ForeignKey("trip_versions.id", ondelete="CASCADE"))
+    base_revision: Mapped[int] = mapped_column(Integer)
+    proposer: Mapped[str] = mapped_column(String(20))
+    model_id: Mapped[str] = mapped_column(String(80))
+    input_text: Mapped[str] = mapped_column(Text)
+    ops: Mapped[list[dict[str, Any]]] = mapped_column(JSONType)
+    parse_status: Mapped[str] = mapped_column(String(20))
+    parse_messages: Mapped[list[str]] = mapped_column(JSONType)
+    preview: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    status: Mapped[str] = mapped_column(String(20))  # pending | applied | rejected | invalid
+    created_by: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Acknowledgement(Base):
+    """User acknowledgement of a non-critical validation issue, keyed by stable fingerprint."""
+
+    __tablename__ = "acknowledgements"
+    __table_args__ = (UniqueConstraint("trip_id", "fingerprint", name="uq_ack_fingerprint"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    trip_id: Mapped[str] = mapped_column(ForeignKey("trips.id", ondelete="CASCADE"), index=True)
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    code: Mapped[str] = mapped_column(String(60))
+    resolution: Mapped[str] = mapped_column(String(60))
+    acknowledged_by: Mapped[str] = mapped_column(String(64))
+    acknowledged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    trip_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    action: Mapped[str] = mapped_column(String(60))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IdempotencyRecord(Base):
+    __tablename__ = "idempotency_records"
+    __table_args__ = (UniqueConstraint("user_id", "key", name="uq_idempotency_user_key"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(64))
+    key: Mapped[str] = mapped_column(String(100))
+    endpoint: Mapped[str] = mapped_column(String(200))
+    request_sha256: Mapped[str] = mapped_column(String(64))
+    status_code: Mapped[int] = mapped_column(Integer)
+    response: Mapped[Any] = mapped_column(JSONType)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --- immutability guards (application level; Postgres triggers are a follow-up) -------------
+FROZEN_VERSION_FIELDS = ("content", "content_sha256", "version_number", "trip_id", "parent_version_id")
+
+
+@event.listens_for(Session, "before_flush")
+def _guard_immutables(session: Session, _ctx: Any, _instances: Any) -> None:
+    for obj in session.dirty:
+        if isinstance(obj, RawImport) and session.is_modified(obj):
+            raise ImmutableRecordError("raw_imports rows are immutable")
+        if isinstance(obj, TripVersion):
+            state = inspect(obj)
+            status_hist = state.attrs.status.history
+            prior_status = status_hist.deleted[0] if status_hist.deleted else obj.status
+            for name in FROZEN_VERSION_FIELDS:
+                if state.attrs[name].history.has_changes() and prior_status != "draft":
+                    raise ImmutableRecordError(f"version {obj.id} is {prior_status}; '{name}' is frozen")
+    for obj in session.deleted:
+        if isinstance(obj, RawImport):
+            raise ImmutableRecordError("raw_imports rows can only be removed by deleting the trip")

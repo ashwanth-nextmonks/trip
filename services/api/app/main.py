@@ -1,73 +1,148 @@
-"""M0/M1 prototype: fixture-backed API, no authentication or live external data."""
+"""AI Trip Companion API. M1: persisted trips, versions, validation gate, proposals. Dev auth only."""
+
 from __future__ import annotations
+
 import copy
 import json
-from datetime import date, datetime, timezone
-from pathlib import Path
+from datetime import date
+from typing import Any
 from uuid import uuid4
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-ROOT = Path(__file__).resolve().parents[3]
-SOURCE = json.loads((ROOT / "fixtures" / "vegas_2026.json").read_text())
-app = FastAPI(title="AI Trip Companion Pilot API", version="0.1.0")
-proposals: dict[str, dict] = {}  # demo-only, reset on process restart
-revisions: list[dict] = []
+from . import api_v1
+from .config import FIXTURE_PATH, Settings, load_settings
+from .db import Database
+from .live_intel.contracts import NullRoutingProvider, RoutingProvider
+from .proposers.ai import MockModelClient, ModelClient
 
+SOURCE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+
+
+def create_app(
+    settings: Settings | None = None,
+    *,
+    routing: RoutingProvider | None = None,
+    model_client: ModelClient | None = None,
+    database: Database | None = None,
+) -> FastAPI:
+    settings = settings or load_settings()
+    app = FastAPI(
+        title="AI Trip Companion API",
+        version="0.2.0",
+        docs_url="/docs" if settings.dev_auth_allowed else None,
+        redoc_url=None,
+    )
+    app.state.settings = settings
+    app.state.db = database or Database(settings.database_url)
+    app.state.routing = routing or NullRoutingProvider()
+    if model_client is not None:
+        app.state.model_client = model_client
+    else:
+        app.state.model_client = MockModelClient() if settings.edit_proposer_ai == "mock" else None
+    _legacy_routes(app)  # before /v1/trips/{trip_id} so /v1/trips/pilot is not shadowed
+    app.include_router(api_v1.router)
+
+    @app.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "mode": "fixture_only",
+            "live_services": False,
+            "auth": "dev_stub" if settings.auth_mode == "dev" else settings.auth_mode,
+            "routing_provider": app.state.routing.name,
+            "ai_proposer": getattr(app.state.model_client, "model_id", "disabled"),
+        }
+
+    return app
+
+
+# --- legacy fixture-only pilot endpoints (kept until the mobile app has migrated) -------------------
 class ProposalRequest(BaseModel):
     date: date
     instruction: str = Field(min_length=3, max_length=1000)
     proposed_places: list[str] = Field(min_length=1, max_length=30)
 
+
 class ApprovalRequest(BaseModel):
     approved: bool
 
-@app.get('/health')
-def health():
-    return {'status':'ok','mode':'fixture_only','live_services':False}
 
-@app.get('/v1/trips/pilot')
-def pilot():
-    return copy.deepcopy(SOURCE)
+def _legacy_routes(app: FastAPI) -> None:
+    proposals: dict[str, dict[str, Any]] = {}  # demo-only, reset on process restart
 
-@app.get('/v1/trips/pilot/validation')
-def validate():
-    issues=[]
-    for day in SOURCE['days']:
-        actual=date.fromisoformat(day['date']).strftime('%A')
-        if day['screenshot_weekday'] != actual:
-            issues.append({'code':'WEEKDAY_MISMATCH','date':day['date'], 'provided':day['screenshot_weekday'], 'actual':actual,'severity':'warning'})
-    return {'issues':issues,'routing_status':'unknown','trail_access_status':'unknown','bookings_verified':False}
+    @app.get("/v1/trips/pilot", deprecated=True)
+    def pilot() -> dict[str, Any]:
+        return copy.deepcopy(SOURCE)
 
-@app.post('/v1/trips/pilot/replan/preview')
-def preview(request: ProposalRequest):
-    day=next((d for d in SOURCE['days'] if d['date']==request.date.isoformat()),None)
-    if day is None: raise HTTPException(404,'Trip day not found')
-    # Fixed events are not edited by this endpoint. Proposals are NOT feasible until independently validated.
-    proposal_id=str(uuid4())
-    proposal={'proposal_id':proposal_id,'date':request.date.isoformat(), 'instruction':request.instruction,
-              'before':list(day['places']),'after':request.proposed_places,
-              'removed':[p for p in day['places'] if p not in request.proposed_places],
-              'added':[p for p in request.proposed_places if p not in day['places']],
-              'protected_events':day.get('fixed',[]), 'feasibility':'unverified',
-              'requires_user_approval':True,'status':'draft'}
-    proposals[proposal_id]=proposal
-    return proposal
+    @app.get("/v1/trips/pilot/validation", deprecated=True)
+    def validate() -> dict[str, Any]:
+        issues = []
+        for day in SOURCE["days"]:
+            actual = date.fromisoformat(day["date"]).strftime("%A")
+            if day["screenshot_weekday"] != actual:
+                issues.append(
+                    {
+                        "code": "WEEKDAY_MISMATCH",
+                        "date": day["date"],
+                        "provided": day["screenshot_weekday"],
+                        "actual": actual,
+                        "severity": "warning",
+                    }
+                )
+        return {
+            "issues": issues,
+            "routing_status": "unknown",
+            "trail_access_status": "unknown",
+            "bookings_verified": False,
+        }
 
-@app.post('/v1/trips/pilot/replan/{proposal_id}/decision')
-def decide(proposal_id: str, request: ApprovalRequest):
-    proposal=proposals.get(proposal_id)
-    if not proposal: raise HTTPException(404,'Proposal not found')
-    if proposal['status']!='draft': raise HTTPException(409,'Already decided')
-    if request.approved:
-        # No commit when route/safety feasibility is unknown.
-        raise HTTPException(409,'Cannot commit: routing and safety feasibility are unverified')
-    proposal['status']='rejected'
-    return {'proposal_id':proposal_id,'status':'rejected'}
+    @app.post("/v1/trips/pilot/replan/preview", deprecated=True)
+    def preview(request: ProposalRequest) -> dict[str, Any]:
+        day = next((d for d in SOURCE["days"] if d["date"] == request.date.isoformat()), None)
+        if day is None:
+            raise HTTPException(404, "Trip day not found")
+        proposal_id = str(uuid4())
+        proposal = {
+            "proposal_id": proposal_id,
+            "date": request.date.isoformat(),
+            "instruction": request.instruction,
+            "before": list(day["places"]),
+            "after": request.proposed_places,
+            "removed": [p for p in day["places"] if p not in request.proposed_places],
+            "added": [p for p in request.proposed_places if p not in day["places"]],
+            "protected_events": day.get("fixed", []),
+            "feasibility": "unverified",
+            "requires_user_approval": True,
+            "status": "draft",
+        }
+        proposals[proposal_id] = proposal
+        return proposal
 
-@app.get('/v1/emergency/us')
-def emergency_info():
-    return {'emergency_number':'911','call_action':'native_dialer_user_initiated',
-            'automatic_dispatch':False,'text_to_911':'availability_unknown',
-            'last_known_location':None,'location_status':'not_collected',
-            'message':'Call 911 when possible. Text-to-911 is not available everywhere. No message has been sent.'}
+    @app.post("/v1/trips/pilot/replan/{proposal_id}/decision", deprecated=True)
+    def decide(proposal_id: str, request: ApprovalRequest) -> dict[str, Any]:
+        proposal = proposals.get(proposal_id)
+        if not proposal:
+            raise HTTPException(404, "Proposal not found")
+        if proposal["status"] != "draft":
+            raise HTTPException(409, "Already decided")
+        if request.approved:
+            raise HTTPException(409, "Cannot commit: routing and safety feasibility are unverified")
+        proposal["status"] = "rejected"
+        return {"proposal_id": proposal_id, "status": "rejected"}
+
+    @app.get("/v1/emergency/us")
+    def emergency_info() -> dict[str, Any]:
+        return {
+            "emergency_number": "911",
+            "call_action": "native_dialer_user_initiated",
+            "automatic_dispatch": False,
+            "text_to_911": "availability_unknown",
+            "last_known_location": None,
+            "location_status": "not_collected",
+            "message": "Call 911 when possible. Text-to-911 is not available everywhere. No message has been sent.",
+        }
+
+
+app = create_app()
