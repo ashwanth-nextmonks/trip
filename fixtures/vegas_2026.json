@@ -1,0 +1,17 @@
+{
+  "trip_id": "vegas-pilot-2026",
+  "start_date": "2026-10-21",
+  "end_date": "2026-10-27",
+  "source": "user screenshots; planned times only, not verified",
+  "days": [
+    {"date":"2026-10-21","screenshot_weekday":"Wednesday","places":["Harry Reid International Airport","Las Vegas Strip"],"fixed":["15:00 arrival flight (user-provided)"]},
+    {"date":"2026-10-22","screenshot_weekday":"Thursday","places":["Seven Magic Mountains","Hoover Dam","Valley of Fire State Park","St. George"],"overnight":"St. George"},
+    {"date":"2026-10-23","screenshot_weekday":"Friday","places":["Zion National Park","Riverside Walk","The Narrows"],"notes":"Equipment pickup; return to hotel; hotel location needs confirmation"},
+    {"date":"2026-10-24","screenshot_weekday":"Saturday","places":["Las Vegas","Bellagio"],"fixed":["20:00 Bellagio event (user-provided)"],"overnight":"Alexis"},
+    {"date":"2026-10-25","screenshot_weekday":"Sunday","places":["Arizona Hot Springs Trailhead","St. George"],"overnight":"St. George"},
+    {"date":"2026-10-26","screenshot_weekday":"Monday","places":["Bryce Canyon National Park","Coral Pink Sand Dunes","Kanab Sand Caves","Shell Cave near Page","Wahweap Overlook"],"overnight":"Rodeway Inn Lake Powell"},
+    {"date":"2026-10-27","screenshot_weekday":"Monday","places":["Horseshoe Bend","Lower Antelope Canyon","Las Vegas airport"],"fixed":["08:30 tour reporting time (user-provided)","~09:00 Lower Antelope Canyon tour (user-provided)","22:00 flight (user-provided)"]}
+  ],
+  "verification_status":"unverified",
+  "notes":["Screenshots may include contradictory weekday labels; preserve raw data", "No exact tour operator, flight confirmation, route ETA or closures verified", "Arizona DST and Navajo Nation boundaries need zone-aware validation"]
+}

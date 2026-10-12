@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "AI Trip Companion",
+    "slug": "ai-trip-companion",
+    "scheme": "tripcompanion",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.aitripcompanion"
+    },
+    "android": {
+      "package": "com.example.aitripcompanion"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}
