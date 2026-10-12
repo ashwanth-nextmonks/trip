@@ -1,0 +1,1341 @@
+{
+  "ClosureAlertFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "effective_from": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Effective From"
+      },
+      "effective_to": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Effective To"
+      },
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "place_ref": {
+        "title": "Place Ref",
+        "type": "string"
+      },
+      "reason": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Reason"
+      },
+      "status": {
+        "default": "unknown",
+        "enum": [
+          "open",
+          "partially_closed",
+          "closed",
+          "unknown"
+        ],
+        "title": "Status",
+        "type": "string"
+      }
+    },
+    "required": [
+      "envelope",
+      "place_ref"
+    ],
+    "title": "ClosureAlertFact",
+    "type": "object"
+  },
+  "FactEnvelope": {
+    "additionalProperties": false,
+    "properties": {
+      "checked_at": {
+        "format": "date-time",
+        "title": "Checked At",
+        "type": "string"
+      },
+      "confidence": {
+        "maximum": 1,
+        "minimum": 0,
+        "title": "Confidence",
+        "type": "number"
+      },
+      "expires_at": {
+        "format": "date-time",
+        "title": "Expires At",
+        "type": "string"
+      },
+      "fact_id": {
+        "title": "Fact Id",
+        "type": "string"
+      },
+      "jurisdiction": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "e.g. US-UT, US-AZ, Navajo Nation",
+        "title": "Jurisdiction"
+      },
+      "provider": {
+        "description": "Licensed provider or authority identifier",
+        "title": "Provider",
+        "type": "string"
+      },
+      "source_type": {
+        "enum": [
+          "routing_provider",
+          "weather_provider",
+          "government_agency",
+          "park_service",
+          "tribal_authority",
+          "tour_operator",
+          "airline",
+          "lodging",
+          "user_provided"
+        ],
+        "title": "Source Type",
+        "type": "string"
+      },
+      "source_url": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Required for verified non-user facts",
+        "title": "Source Url"
+      },
+      "timezone": {
+        "description": "IANA zone the fact's local times are expressed in",
+        "title": "Timezone",
+        "type": "string"
+      },
+      "value_status": {
+        "enum": [
+          "known",
+          "unknown"
+        ],
+        "title": "Value Status",
+        "type": "string"
+      },
+      "verification_status": {
+        "enum": [
+          "verified",
+          "unverified",
+          "expired",
+          "conflicting"
+        ],
+        "title": "Verification Status",
+        "type": "string"
+      }
+    },
+    "required": [
+      "fact_id",
+      "provider",
+      "source_type",
+      "checked_at",
+      "expires_at",
+      "timezone",
+      "confidence",
+      "verification_status",
+      "value_status"
+    ],
+    "title": "FactEnvelope",
+    "type": "object"
+  },
+  "OperatingHoursFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "closes_local": {
+        "anyOf": [
+          {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Closes Local"
+      },
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "on_date": {
+        "format": "date",
+        "title": "On Date",
+        "type": "string"
+      },
+      "opens_local": {
+        "anyOf": [
+          {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Opens Local"
+      },
+      "place_ref": {
+        "title": "Place Ref",
+        "type": "string"
+      }
+    },
+    "required": [
+      "envelope",
+      "place_ref",
+      "on_date"
+    ],
+    "title": "OperatingHoursFact",
+    "type": "object"
+  },
+  "PermitRequirementFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "applies_on": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Applies On"
+      },
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "permit_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Permit Name"
+      },
+      "permit_required": {
+        "default": "unknown",
+        "enum": [
+          "yes",
+          "no",
+          "unknown"
+        ],
+        "title": "Permit Required",
+        "type": "string"
+      },
+      "place_ref": {
+        "title": "Place Ref",
+        "type": "string"
+      }
+    },
+    "required": [
+      "envelope",
+      "place_ref"
+    ],
+    "title": "PermitRequirementFact",
+    "type": "object"
+  },
+  "PlaceSuitabilityFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "description": "Pets / accessibility / restrooms etc. Used by profile-conflict validators.",
+    "properties": {
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "fact_key": {
+        "enum": [
+          "pets_allowed",
+          "wheelchair_accessible",
+          "restrooms",
+          "allergen_info"
+        ],
+        "title": "Fact Key",
+        "type": "string"
+      },
+      "place_ref": {
+        "title": "Place Ref",
+        "type": "string"
+      },
+      "value": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Value"
+      }
+    },
+    "required": [
+      "envelope",
+      "place_ref",
+      "fact_key"
+    ],
+    "title": "PlaceSuitabilityFact",
+    "type": "object"
+  },
+  "RoadConditionFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "condition": {
+        "default": "unknown",
+        "enum": [
+          "normal",
+          "restricted",
+          "closed",
+          "unknown"
+        ],
+        "title": "Condition",
+        "type": "string"
+      },
+      "detail": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Detail"
+      },
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "segment_ref": {
+        "title": "Segment Ref",
+        "type": "string"
+      }
+    },
+    "required": [
+      "envelope",
+      "segment_ref"
+    ],
+    "title": "RoadConditionFact",
+    "type": "object"
+  },
+  "RouteLegFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "depart_at": {
+        "anyOf": [
+          {
+            "format": "date-time",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Depart At"
+      },
+      "destination_ref": {
+        "title": "Destination Ref",
+        "type": "string"
+      },
+      "distance_m": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Distance M"
+      },
+      "duration_s": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Duration S"
+      },
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "origin_ref": {
+        "title": "Origin Ref",
+        "type": "string"
+      }
+    },
+    "required": [
+      "envelope",
+      "origin_ref",
+      "destination_ref"
+    ],
+    "title": "RouteLegFact",
+    "type": "object"
+  },
+  "TravelAlert": {
+    "additionalProperties": false,
+    "description": "A change in live intelligence that may affect a published itinerary. Never auto-applies.",
+    "properties": {
+      "affected_refs": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Affected Refs",
+        "type": "array"
+      },
+      "alert_id": {
+        "title": "Alert Id",
+        "type": "string"
+      },
+      "created_at": {
+        "format": "date-time",
+        "title": "Created At",
+        "type": "string"
+      },
+      "facts": {
+        "description": "fact_ids that triggered the alert",
+        "items": {
+          "type": "string"
+        },
+        "title": "Facts",
+        "type": "array"
+      },
+      "requires_user_decision": {
+        "const": true,
+        "default": true,
+        "title": "Requires User Decision",
+        "type": "boolean"
+      },
+      "severity": {
+        "enum": [
+          "info",
+          "warning",
+          "critical"
+        ],
+        "title": "Severity",
+        "type": "string"
+      },
+      "trip_id": {
+        "title": "Trip Id",
+        "type": "string"
+      },
+      "version_id": {
+        "title": "Version Id",
+        "type": "string"
+      }
+    },
+    "required": [
+      "alert_id",
+      "trip_id",
+      "version_id",
+      "created_at",
+      "severity",
+      "affected_refs",
+      "facts"
+    ],
+    "title": "TravelAlert",
+    "type": "object"
+  },
+  "WeatherForecastFact": {
+    "$defs": {
+      "FactEnvelope": {
+        "additionalProperties": false,
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "confidence": {
+            "maximum": 1,
+            "minimum": 0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "fact_id": {
+            "title": "Fact Id",
+            "type": "string"
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "e.g. US-UT, US-AZ, Navajo Nation",
+            "title": "Jurisdiction"
+          },
+          "provider": {
+            "description": "Licensed provider or authority identifier",
+            "title": "Provider",
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "routing_provider",
+              "weather_provider",
+              "government_agency",
+              "park_service",
+              "tribal_authority",
+              "tour_operator",
+              "airline",
+              "lodging",
+              "user_provided"
+            ],
+            "title": "Source Type",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Required for verified non-user facts",
+            "title": "Source Url"
+          },
+          "timezone": {
+            "description": "IANA zone the fact's local times are expressed in",
+            "title": "Timezone",
+            "type": "string"
+          },
+          "value_status": {
+            "enum": [
+              "known",
+              "unknown"
+            ],
+            "title": "Value Status",
+            "type": "string"
+          },
+          "verification_status": {
+            "enum": [
+              "verified",
+              "unverified",
+              "expired",
+              "conflicting"
+            ],
+            "title": "Verification Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact_id",
+          "provider",
+          "source_type",
+          "checked_at",
+          "expires_at",
+          "timezone",
+          "confidence",
+          "verification_status",
+          "value_status"
+        ],
+        "title": "FactEnvelope",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "alerts": {
+        "items": {
+          "type": "string"
+        },
+        "title": "Alerts",
+        "type": "array"
+      },
+      "envelope": {
+        "$ref": "#/$defs/FactEnvelope"
+      },
+      "place_ref": {
+        "title": "Place Ref",
+        "type": "string"
+      },
+      "precip_probability": {
+        "anyOf": [
+          {
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Precip Probability"
+      },
+      "summary": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Summary"
+      },
+      "temp_max_c": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Temp Max C"
+      },
+      "temp_min_c": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Temp Min C"
+      },
+      "valid_from": {
+        "format": "date-time",
+        "title": "Valid From",
+        "type": "string"
+      },
+      "valid_to": {
+        "format": "date-time",
+        "title": "Valid To",
+        "type": "string"
+      }
+    },
+    "required": [
+      "envelope",
+      "place_ref",
+      "valid_from",
+      "valid_to"
+    ],
+    "title": "WeatherForecastFact",
+    "type": "object"
+  }
+}

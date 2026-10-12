@@ -26,7 +26,7 @@ class Settings:
 
 def load_settings() -> Settings:
     settings = Settings(
-        app_env=os.environ.get("APP_ENV", "development"),
+        app_env=os.environ.get("APP_ENV", "production"),
         database_url=os.environ.get("DATABASE_URL", "sqlite:///./trip_dev.db"),
         auth_mode=os.environ.get("AUTH_MODE", "dev"),
         edit_proposer_ai=os.environ.get("EDIT_PROPOSER_AI", "mock"),

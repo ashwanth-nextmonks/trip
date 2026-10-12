@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import itertools
 import os
+
+# Dev auth is refused unless APP_ENV is explicitly development/test (default is production).
+os.environ.setdefault("APP_ENV", "test")
 from collections.abc import Iterator
 from typing import Any
 

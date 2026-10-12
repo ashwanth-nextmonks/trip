@@ -11,7 +11,7 @@ import json
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
 
@@ -28,6 +28,8 @@ class Stop(Strict):
     stop_key: str = Field(min_length=1, max_length=120)
     place_name: str = Field(min_length=1, max_length=200)
     place_status: Literal["unverified", "verified"] = "unverified"
+    # A place may only be `verified` by reference to a sourced, unexpired fact (CR-003).
+    verified_fact_id: str | None = None
     planned_local_time: str | None = Field(default=None, pattern=HHMM)
     time_qualifier: TimeQualifier = "unknown"
     planned_tz: str | None = None
@@ -37,6 +39,12 @@ class Stop(Strict):
     note: str | None = Field(default=None, max_length=1000)
     source_pointer: str | None = None
     added_by: Origin
+
+    @model_validator(mode="after")
+    def _verified_needs_source(self) -> Stop:
+        if self.place_status == "verified" and not self.verified_fact_id:
+            raise ValueError("place_status=verified requires verified_fact_id")
+        return self
 
 
 class Overnight(Strict):

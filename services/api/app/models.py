@@ -204,6 +204,11 @@ class IdempotencyRecord(Base):
     endpoint: Mapped[str] = mapped_column(String(200))
     request_sha256: Mapped[str] = mapped_column(String(64))
     status_code: Mapped[int] = mapped_column(Integer)
+    trip_id: Mapped[str | None] = mapped_column(
+        ForeignKey("trips.id", ondelete="CASCADE", name="fk_idempotency_records_trip_id_trips"),
+        nullable=True,
+        index=True,
+    )
     response: Mapped[Any] = mapped_column(JSONType)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 

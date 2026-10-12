@@ -1,0 +1,373 @@
+{
+  "$defs": {
+    "AddStop": {
+      "additionalProperties": false,
+      "properties": {
+        "after_stop_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Stop Key"
+        },
+        "day_date": {
+          "format": "date",
+          "title": "Day Date",
+          "type": "string"
+        },
+        "op": {
+          "const": "add_stop",
+          "title": "Op",
+          "type": "string"
+        },
+        "place_name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Place Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "day_date",
+        "place_name"
+      ],
+      "title": "AddStop",
+      "type": "object"
+    },
+    "MoveStop": {
+      "additionalProperties": false,
+      "properties": {
+        "after_stop_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "After Stop Key"
+        },
+        "op": {
+          "const": "move_stop",
+          "title": "Op",
+          "type": "string"
+        },
+        "stop_key": {
+          "title": "Stop Key",
+          "type": "string"
+        },
+        "to_day_date": {
+          "format": "date",
+          "title": "To Day Date",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "stop_key",
+        "to_day_date"
+      ],
+      "title": "MoveStop",
+      "type": "object"
+    },
+    "RemoveStop": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "remove_stop",
+          "title": "Op",
+          "type": "string"
+        },
+        "stop_key": {
+          "title": "Stop Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "stop_key"
+      ],
+      "title": "RemoveStop",
+      "type": "object"
+    },
+    "ReorderDay": {
+      "additionalProperties": false,
+      "properties": {
+        "day_date": {
+          "format": "date",
+          "title": "Day Date",
+          "type": "string"
+        },
+        "op": {
+          "const": "reorder_day",
+          "title": "Op",
+          "type": "string"
+        },
+        "stop_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Stop Keys",
+          "type": "array"
+        }
+      },
+      "required": [
+        "op",
+        "day_date",
+        "stop_keys"
+      ],
+      "title": "ReorderDay",
+      "type": "object"
+    },
+    "SetDuration": {
+      "additionalProperties": false,
+      "properties": {
+        "minutes": {
+          "anyOf": [
+            {
+              "maximum": 1440,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Minutes"
+        },
+        "op": {
+          "const": "set_duration",
+          "title": "Op",
+          "type": "string"
+        },
+        "stop_key": {
+          "title": "Stop Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "stop_key"
+      ],
+      "title": "SetDuration",
+      "type": "object"
+    },
+    "SetNote": {
+      "additionalProperties": false,
+      "properties": {
+        "day_date": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Day Date"
+        },
+        "op": {
+          "const": "set_note",
+          "title": "Op",
+          "type": "string"
+        },
+        "stop_key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Key"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "SetNote",
+      "type": "object"
+    },
+    "SetOvernight": {
+      "additionalProperties": false,
+      "properties": {
+        "day_date": {
+          "format": "date",
+          "title": "Day Date",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "op": {
+          "const": "set_overnight",
+          "title": "Op",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "day_date"
+      ],
+      "title": "SetOvernight",
+      "type": "object"
+    },
+    "SetTime": {
+      "additionalProperties": false,
+      "properties": {
+        "op": {
+          "const": "set_time",
+          "title": "Op",
+          "type": "string"
+        },
+        "planned_local_time": {
+          "anyOf": [
+            {
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Planned Local Time"
+        },
+        "stop_key": {
+          "title": "Stop Key",
+          "type": "string"
+        },
+        "time_qualifier": {
+          "default": "exact",
+          "enum": [
+            "exact",
+            "approx",
+            "unknown"
+          ],
+          "title": "Time Qualifier",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "stop_key"
+      ],
+      "title": "SetTime",
+      "type": "object"
+    },
+    "SetTimezone": {
+      "additionalProperties": false,
+      "properties": {
+        "iana_zone": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Iana Zone"
+        },
+        "op": {
+          "const": "set_timezone",
+          "title": "Op",
+          "type": "string"
+        },
+        "stop_key": {
+          "title": "Stop Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op",
+        "stop_key",
+        "iana_zone"
+      ],
+      "title": "SetTimezone",
+      "type": "object"
+    }
+  },
+  "items": {
+    "discriminator": {
+      "mapping": {
+        "add_stop": "#/$defs/AddStop",
+        "move_stop": "#/$defs/MoveStop",
+        "remove_stop": "#/$defs/RemoveStop",
+        "reorder_day": "#/$defs/ReorderDay",
+        "set_duration": "#/$defs/SetDuration",
+        "set_note": "#/$defs/SetNote",
+        "set_overnight": "#/$defs/SetOvernight",
+        "set_time": "#/$defs/SetTime",
+        "set_timezone": "#/$defs/SetTimezone"
+      },
+      "propertyName": "op"
+    },
+    "oneOf": [
+      {
+        "$ref": "#/$defs/AddStop"
+      },
+      {
+        "$ref": "#/$defs/RemoveStop"
+      },
+      {
+        "$ref": "#/$defs/MoveStop"
+      },
+      {
+        "$ref": "#/$defs/ReorderDay"
+      },
+      {
+        "$ref": "#/$defs/SetTime"
+      },
+      {
+        "$ref": "#/$defs/SetTimezone"
+      },
+      {
+        "$ref": "#/$defs/SetDuration"
+      },
+      {
+        "$ref": "#/$defs/SetNote"
+      },
+      {
+        "$ref": "#/$defs/SetOvernight"
+      }
+    ]
+  },
+  "type": "array"
+}

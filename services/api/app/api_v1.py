@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, Request, Response
@@ -37,6 +38,11 @@ from .models import (
 from .proposers import ai, rule_parser
 
 router = APIRouter(prefix="/v1")
+AI_UNPARSED_MESSAGE = (
+    "The assistant could not turn this into supported edits. Try rephrasing, or use one of the "
+    "supported commands (GET /v1/meta/parser-commands)."
+)
+IDEMPOTENCY_TTL = timedelta(hours=24)
 
 
 # --- dependencies -------------------------------------------------------------------------------
@@ -62,9 +68,22 @@ IdemKey = Annotated[str, Header(alias="Idempotency-Key", min_length=8, max_lengt
 
 
 def idempotent(
-    db: Session, user_id: str, key: str, endpoint: str, body: Any, fn: Callable[[], tuple[int, Any]]
+    db: Session,
+    user_id: str,
+    key: str,
+    endpoint: str,
+    body: Any,
+    fn: Callable[[], tuple[int, Any]],
+    trip_id: str | None = None,
 ) -> JSONResponse:
-    """Run a write once per (user, key). Same key + same body replays; different body is rejected."""
+    """Run a write once per (user, key) within IDEMPOTENCY_TTL. Same key + same body replays; a different
+    body is rejected. Records are tied to the trip so deleting the trip deletes the stored responses."""
+    now = utcnow()
+    db.execute(
+        sa_delete(IdempotencyRecord).where(
+            IdempotencyRecord.user_id == user_id, IdempotencyRecord.created_at < now - IDEMPOTENCY_TTL
+        )
+    )
     request_sha = hashlib.sha256(canonical_json({"endpoint": endpoint, "body": body}).encode()).hexdigest()
     prior = db.scalars(
         select(IdempotencyRecord).where(IdempotencyRecord.user_id == user_id, IdempotencyRecord.key == key)
@@ -83,6 +102,7 @@ def idempotent(
             request_sha256=request_sha,
             status_code=status,
             response=payload,
+            trip_id=trip_id or (payload.get("id") if endpoint.startswith("import") else None),
         )
     )
     try:
@@ -91,6 +111,13 @@ def idempotent(
         db.rollback()
         raise svc.http(409, "IDEMPOTENCY_CONFLICT", "Concurrent request with the same Idempotency-Key") from err
     return JSONResponse(payload, status_code=status)
+
+
+def iso(dt: datetime | None) -> str | None:
+    """ISO 8601 with offset. Stored values are UTC; SQLite returns them naive."""
+    if dt is None:
+        return None
+    return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).isoformat()
 
 
 # --- serializers --------------------------------------------------------------------------------
@@ -107,6 +134,9 @@ def trip_json(db: Session, t: Trip) -> dict[str, Any]:
         "published_version_id": t.published_version_id,
         "imported_version_id": versions[0].id if versions else None,
         "open_draft_ids": drafts,
+        # True when fixed times changed after the user approved the published version. The published
+        # version is then out of date and must be re-reviewed via a new draft; it is never auto-updated.
+        "published_version_stale": svc.published_is_stale(db, t),
     }
 
 
@@ -121,8 +151,8 @@ def version_json(v: TripVersion, *, content: bool = True) -> dict[str, Any]:
         "parent_version_id": v.parent_version_id,
         "content_sha256": v.content_sha256,
         "created_by": v.created_by,
-        "created_at": v.created_at.isoformat(),
-        "published_at": v.published_at.isoformat() if v.published_at else None,
+        "created_at": iso(v.created_at),
+        "published_at": iso(v.published_at),
         "approval": v.approval,
     }
     if content:
@@ -255,7 +285,7 @@ def list_raw_imports(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]
             "source_type": r.source_type,
             "source_label": r.source_label,
             "payload_sha256": r.payload_sha256,
-            "imported_at": r.imported_at.isoformat(),
+            "imported_at": iso(r.imported_at),
             "intact": svc.sha256_text(r.payload_text) == r.payload_sha256,
             "payload_text": r.payload_text,
         }
@@ -298,9 +328,9 @@ def confirm_booking_timezone(
         b.updated_at = utcnow()
         svc.audit(db, user, trip.id, "booking.timezone_confirmed", booking_id=b.id, before=before, after=body.iana_zone)
         db.flush()
-        return 200, booking_json(b)
+        return 200, {**booking_json(b), "published_version_stale": svc.published_is_stale(db, trip)}
 
-    return idempotent(db, user, key, f"booking-tz:{booking_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"booking-tz:{booking_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 # --- travelers ----------------------------------------------------------------------------------
@@ -351,7 +381,7 @@ def create_traveler(trip_id: str, body: TravelerIn, db: DB, user: UserId, key: I
         svc.audit(db, user, trip.id, "traveler.created", traveler_id=p.id)  # no PII in audit payloads
         return 201, profile_json(p)
 
-    return idempotent(db, user, key, f"traveler-create:{trip_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"traveler-create:{trip_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 @router.patch("/trips/{trip_id}/travelers/{traveler_id}")
@@ -374,7 +404,7 @@ def update_traveler(
         db.flush()
         return 200, profile_json(p)
 
-    return idempotent(db, user, key, f"traveler-update:{traveler_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"traveler-update:{traveler_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 @router.delete("/trips/{trip_id}/travelers/{traveler_id}", status_code=204)
@@ -383,7 +413,12 @@ def delete_traveler(trip_id: str, traveler_id: str, db: DB, user: UserId) -> Res
     p = db.get(TravelerProfile, traveler_id)
     if p is None or p.trip_id != trip.id:
         raise svc.http(404, "TRAVELER_NOT_FOUND", "Traveler not found")
-    db.delete(p)  # hard delete
+    db.delete(p)  # hard delete, including stored write responses that contained the profile
+    db.execute(
+        sa_delete(IdempotencyRecord).where(
+            IdempotencyRecord.trip_id == trip.id, IdempotencyRecord.endpoint.startswith("traveler-")
+        )
+    )
     svc.audit(db, user, trip.id, "traveler.deleted", traveler_id=traveler_id)
     db.commit()
     return Response(status_code=204)
@@ -438,7 +473,7 @@ def grant_consent(trip_id: str, body: ConsentRequest, db: DB, user: UserId, key:
         db.flush()
         return 201, {"scope": body.scope, "granted": True}
 
-    return idempotent(db, user, key, f"consent:{trip_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"consent:{trip_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 @router.delete("/trips/{trip_id}/consents/{scope}")
@@ -455,6 +490,13 @@ def revoke_consent(trip_id: str, scope: ConsentScope, db: DB, user: UserId) -> d
         )
     ):
         row.revoked_at = now
+    if scope == "ai_edit_proposals":
+        for prop in db.scalars(
+            select(EditProposal).where(
+                EditProposal.trip_id == trip.id, EditProposal.proposer == "mock_ai", EditProposal.status == "pending"
+            )
+        ):
+            prop.status, prop.decided_at = "rejected", now
     svc.audit(db, user, trip.id, "consent.revoked", scopes=scopes)
     db.commit()
     return {"revoked": scopes}
@@ -473,7 +515,8 @@ def list_versions(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
 @router.get("/trips/{trip_id}/versions/{version_id}")
 def get_version(trip_id: str, version_id: str, db: DB, user: UserId) -> dict[str, Any]:
     trip = svc.get_trip(db, user, trip_id)
-    return version_json(svc.get_version(db, trip, version_id))
+    v = svc.get_version(db, trip, version_id)
+    return {**version_json(v), "stale_since_approval": svc.version_is_stale(db, trip, v)}
 
 
 class DraftRequest(BaseModel):
@@ -488,7 +531,7 @@ def create_draft(trip_id: str, body: DraftRequest, db: DB, user: UserId, key: Id
         base = svc.get_version(db, trip, body.base_version_id)
         return 201, version_json(svc.create_draft(db, user, trip, base))
 
-    return idempotent(db, user, key, f"draft:{trip_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"draft:{trip_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 class OpsRequest(BaseModel):
@@ -515,7 +558,7 @@ def manual_ops(
             "validation": report.as_json(v.id, v.revision, v.content_sha256),
         }
 
-    return idempotent(db, user, key, f"ops:{version_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"ops:{version_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 @router.get("/trips/{trip_id}/versions/{version_id}/diff")
@@ -552,7 +595,7 @@ def acknowledge(
             db.flush()
         return 200, svc.run_validation(db, trip, v, routing, utcnow()).as_json(v.id, v.revision, v.content_sha256)
 
-    return idempotent(db, user, key, f"ack:{version_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"ack:{version_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 class PublishRequest(BaseModel):
@@ -573,7 +616,7 @@ def publish(
         db.flush()
         return 200, {"version": version_json(v, content=False), "validation": validation}
 
-    return idempotent(db, user, key, f"publish:{version_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"publish:{version_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 class RevisionRequest(BaseModel):
@@ -594,7 +637,7 @@ def reject_version(
         db.flush()
         return 200, version_json(v, content=False)
 
-    return idempotent(db, user, key, f"reject:{version_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"reject:{version_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 # --- natural-language proposals -----------------------------------------------------------------
@@ -621,7 +664,6 @@ def create_proposal(
         v = svc.get_version(db, trip, version_id)
         svc.require_draft(v, body.expected_revision)
         current = Itinerary.model_validate(v.content)
-        clarification: str | None = None
         if body.proposer == "ai":
             if request.app.state.model_client is None:
                 raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", "AI proposals are disabled; use the rule parser")
@@ -647,9 +689,9 @@ def create_proposal(
             try:
                 result = ai.propose(client, current, body.text, profiles)
                 raw_ops, origin, model_id = result.ops, "mock_ai", client.model_id
-                clarification = result.clarification
                 parse_status = "parsed" if raw_ops else "unparsed"
-                messages = [clarification] if clarification else []
+                # Never relay model free text to the user: it is unverified and may contain claims.
+                messages = [] if raw_ops else [AI_UNPARSED_MESSAGE]
             except ValueError as err:
                 raw_ops, origin, model_id = [], "mock_ai", client.model_id
                 parse_status, messages = "invalid", [f"Model output rejected: {err}"]
@@ -690,7 +732,7 @@ def create_proposal(
         svc.audit(db, user, trip.id, "proposal.created", proposal_id=p.id, proposer=origin, status=status)
         return 201, proposal_json(p)
 
-    return idempotent(db, user, key, f"proposal:{version_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"proposal:{version_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 def _load_proposal(db: Session, trip: Trip, proposal_id: str) -> EditProposal:
@@ -727,7 +769,7 @@ def apply_proposal(
             ),
         }
 
-    return idempotent(db, user, key, f"apply:{proposal_id}", body.model_dump(), run)
+    return idempotent(db, user, key, f"apply:{proposal_id}", body.model_dump(), run, trip_id=trip_id)
 
 
 @router.post("/trips/{trip_id}/proposals/{proposal_id}/reject")
@@ -746,7 +788,7 @@ def reject_proposal(trip_id: str, proposal_id: str, db: DB, user: UserId) -> dic
 def audit_log(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
     trip = svc.get_trip(db, user, trip_id)
     rows = db.scalars(select(AuditEvent).where(AuditEvent.trip_id == trip.id).order_by(AuditEvent.at)).all()
-    return [{"action": r.action, "at": r.at.isoformat(), "user_id": r.user_id, "payload": r.payload} for r in rows]
+    return [{"action": r.action, "at": iso(r.at), "user_id": r.user_id, "payload": r.payload} for r in rows]
 
 
 # --- meta ---------------------------------------------------------------------------------------

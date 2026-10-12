@@ -74,14 +74,15 @@ def diff_itineraries(before: Itinerary, after: Itinerary, bookings: list[Booking
             day_lines.append("day note changed")
         if d_before.booking_ids != d_after.booking_ids:
             changes.append({"type": "bookings_changed", "day": str(d_after.date)})
-            day_lines.append("HARD BOOKINGS CHANGED — this version cannot be published")
+            day_lines.append("FIXED TIMES CHANGED — this version cannot be published")
         if day_lines:
             for b in d_after.booking_ids:
                 if b in booking_by_id and b in d_before.booking_ids:
                     bk = booking_by_id[b]
                     approx = "~" if bk.time_qualifier == "approx" else ""
                     time = f"{approx}{bk.planned_local_time}" if bk.planned_local_time else "time unknown"
-                    day_lines.append(f"unchanged (locked booking): {time} {bk.label}")
+                    zone = bk.planned_tz or "zone unknown"
+                    day_lines.append(f"unchanged fixed time (user-declared): {time} ({zone}) {bk.label}")
             lines.append(f"{day}: " + "; ".join(day_lines))
     if not lines:
         lines.append("No changes.")

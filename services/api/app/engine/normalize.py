@@ -50,9 +50,10 @@ class NormalizedImport:
 
 
 def _kind(text: str) -> str:
+    """Keyword label for display only; it is never treated as a verified reservation type."""
     lower = text.lower()
     for word, kind in KIND_WORDS:
-        if word in lower:
+        if re.search(rf"\b{re.escape(word)}\b", lower):
             return kind
     return "other"
 
@@ -118,6 +119,9 @@ def normalize(raw: dict[str, Any], trip_id: str) -> NormalizedImport:
                 booking_ids=booking_ids,
             )
         )
+    top_extra = sorted(set(trip.model_extra or {}))
+    if top_extra:
+        unparsed.append(f"/: unmapped fields {top_extra} preserved in raw import only")
     title = trip.trip_id or f"Trip {trip.start_date.isoformat()}"
     itinerary = Itinerary(start_date=trip.start_date, end_date=trip.end_date, days=days)
     return NormalizedImport(title=title, itinerary=itinerary, bookings=bookings, unparsed=unparsed)

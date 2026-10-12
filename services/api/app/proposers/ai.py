@@ -43,7 +43,7 @@ def build_prompt(it: Itinerary, request: str, profiles: list[ProfileSummary] | N
     payload: dict[str, Any] = {
         "instructions": (
             'Return ONLY a JSON object {"ops": [...]} using ops add_stop, remove_stop, move_stop, '
-            "reorder_day, set_note. Do not include times, durations, travel times, opening hours, "
+            "reorder_day. Do not include times, durations, travel times, opening hours, "
             "coordinates, safety or permit claims. Hard bookings are not editable. If the request is "
             'unclear return {"ops": [], "clarification": "..."}.'
         ),

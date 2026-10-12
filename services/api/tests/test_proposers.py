@@ -23,12 +23,12 @@ def key(name):
         ("skip Horseshoe Bend", [{"op": "remove_stop", "stop_key": key("Horseshoe Bend")}]),
         ("remove hoover dam from day 2", [{"op": "remove_stop", "stop_key": key("Hoover Dam")}]),
         (
-            "add Lake Mead Overlook to day 2 after Hoover Dam",
+            "add Synthetic Viewpoint to day 2 after Hoover Dam",
             [
                 {
                     "op": "add_stop",
                     "day_date": "2026-10-22",
-                    "place_name": "Lake Mead Overlook",
+                    "place_name": "Synthetic Viewpoint",
                     "after_stop_key": key("Hoover Dam"),
                 }
             ],

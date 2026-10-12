@@ -16,18 +16,20 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
-from ..live_intel.contracts import NullRoutingProvider, PlaceSuitabilityFact, RoutingProvider
+from ..live_intel.contracts import NullRoutingProvider, PlaceSuitabilityFact, RouteLegFact, RoutingProvider
 from .content import BookingView, Itinerary, canonical_json
 from .timezones import (
     ARIZONA_NO_DST_ZONE,
     NAVAJO_NATION_ZONE,
+    behaves_like_arizona,
     format_offset,
     resolve_local,
     utc_offset_label,
 )
 
 Severity = Literal["critical", "high", "warning", "info"]
-VALIDATOR_SET_VERSION = "m1.1"
+VALIDATOR_SET_VERSION = "m1.2"
+MIN_CONFIDENCE = 0.7
 
 # Acknowledgement vocabulary per code; anything not listed cannot be acknowledged.
 ACK_RESOLUTIONS: dict[str, frozenset[str]] = {
@@ -37,6 +39,8 @@ ACK_RESOLUTIONS: dict[str, frozenset[str]] = {
     "TZ_ARIZONA_DST_ADVISORY": frozenset({"operator_clock_confirmed"}),
     "TIME_ORDER_INCONSISTENT": frozenset({"acknowledged"}),
     "TIME_OVERLAP": frozenset({"acknowledged"}),
+    "TIME_AFTER_BOOKING_UNKNOWN": frozenset({"acknowledged"}),
+    "AI_ADDED_PLACE_UNCONFIRMED": frozenset({"place_confirmed_by_user"}),
     "PROFILE_PET_CONFLICT": frozenset({"acknowledged"}),
     "PROFILE_MOBILITY_CONFLICT": frozenset({"acknowledged"}),
 }
@@ -195,8 +199,8 @@ def _check_bookings(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     "BOOKING_MOVED",
                     "critical",
                     bid,
-                    f"Hard booking '{known[bid].label}' was moved from {known[bid].day_date} to "
-                    f"{d.date}. Bookings are never moved by itinerary edits.",
+                    f"Fixed time '{known[bid].label}' was moved from {known[bid].day_date} to "
+                    f"{d.date}. Fixed times are never moved by itinerary edits.",
                     blocking=True,
                 )
     for b in ctx.bookings:
@@ -205,7 +209,7 @@ def _check_bookings(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                 "BOOKING_MISSING",
                 "critical",
                 b.id,
-                f"Hard booking '{b.label}' is missing from the itinerary.",
+                f"Fixed time '{b.label}' is missing from the itinerary.",
                 blocking=True,
             )
         if b.status != "verified":
@@ -213,14 +217,25 @@ def _check_bookings(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                 "BOOKING_UNVERIFIED",
                 "info",
                 b.id,
-                f"'{b.label}' is user-provided and not verified with the provider.",
+                f"'{b.label}' is a user-declared fixed time; no reservation has been verified with a provider.",
                 blocking=False,
             )
 
 
+@dataclass(frozen=True)
+class _Timed:
+    at: datetime
+    duration_min: int | None
+    name: str
+    hard: bool
+    key: str
+    zone: str
+    local: str
+
+
 def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
     days = {d.date: d for d in it.days}
-    timeline: dict[date, list[tuple[datetime, int | None, str, bool, str]]] = {}
+    timeline: dict[date, list[_Timed]] = {}
     for b in ctx.bookings:
         if b.day_date not in days:
             continue
@@ -251,9 +266,11 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                 zone=b.planned_tz,
             )
             continue
-        if b.planned_tz in (ARIZONA_NO_DST_ZONE, NAVAJO_NATION_ZONE) and b.kind in {"tour", "event"}:
-            yield _arizona_advisory(b.id, b.label, b.day_date, b.planned_local_time, b.planned_tz)
-        timeline.setdefault(b.day_date, []).append((wall, None, b.label, True, b.id))
+        if behaves_like_arizona(b.planned_tz, b.day_date):
+            yield _arizona_advisory(b.id, b.label, b.day_date, b.planned_local_time, b.planned_tz, hard=True)
+        timeline.setdefault(b.day_date, []).append(
+            _Timed(wall, None, b.label, True, b.id, b.planned_tz, b.planned_local_time)
+        )
 
     for d in it.days:
         prev: tuple[datetime, str] | None = None
@@ -282,6 +299,10 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     zone=s.planned_tz,
                 )
                 continue
+            if behaves_like_arizona(s.planned_tz, d.date):
+                yield _arizona_advisory(
+                    s.stop_key, s.place_name, d.date, s.planned_local_time, s.planned_tz, hard=False
+                )
             if prev is not None and wall < prev[0]:
                 yield _issue(
                     "TIME_ORDER_INCONSISTENT",
@@ -290,26 +311,21 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                     f"'{s.place_name}' is listed after '{prev[1]}' but is scheduled earlier.",
                     blocking=True,
                     ackable=True,
+                    at=wall.isoformat(),
+                    after=prev[0].isoformat(),
                 )
             prev = (wall, s.place_name)
-            timeline.setdefault(d.date, []).append((wall, s.duration_min, s.place_name, False, s.stop_key))
+            timeline.setdefault(d.date, []).append(
+                _Timed(wall, s.duration_min, s.place_name, False, s.stop_key, s.planned_tz, s.planned_local_time)
+            )
 
     for day_date, items in timeline.items():
-        items.sort(key=lambda x: x[0])
-        for (a_at, a_dur, a_name, a_hard, a_key), (b_at, _, b_name, b_hard, b_key) in zip(
-            items, items[1:], strict=False
-        ):
-            if a_dur is not None and a_at + timedelta(minutes=a_dur) > b_at:
-                hard = a_hard or b_hard
-                yield _issue(
-                    "TIME_OVERLAP",
-                    "high",
-                    f"{a_key}|{b_key}",
-                    f"'{a_name}' ({a_dur} min, user-provided) runs past the start of '{b_name}' on {day_date}.",
-                    blocking=True,
-                    ackable=not hard,
-                )
-        offsets = {format_offset(i[0]) for i in items}
+        items.sort(key=lambda x: (x.at, not x.hard))
+        # Every pair, not only neighbours: a long stop can run through several later items.
+        for i, first in enumerate(items):
+            for second in items[i + 1 :]:
+                yield from _pair_overlap(day_date, first, second)
+        offsets = {format_offset(i.at) for i in items}
         if len(offsets) > 1:
             yield _issue(
                 "TZ_CROSSING",
@@ -322,21 +338,77 @@ def _check_times(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
             )
 
 
-def _arizona_advisory(subject: str, label: str, day: date, hhmm: str, zone: str) -> Issue:
+def _pair_overlap(day_date: date, a: _Timed, b: _Timed) -> Iterable[Issue]:
+    """`a` starts at or before `b`. Details carry times/durations so acknowledgements lapse on change."""
+    a_slot = [a.local, a.zone, a.duration_min]
+    b_slot = [b.local, b.zone, b.duration_min]
+    hard = a.hard or b.hard
+    if a.at == b.at:
+        yield _issue(
+            "TIME_OVERLAP",
+            "high",
+            f"{a.key}|{b.key}",
+            f"'{a.name}' and '{b.name}' are both scheduled at {a.local} on {day_date}.",
+            blocking=True,
+            ackable=not hard,
+            a_slot=a_slot,
+            b_slot=b_slot,
+        )
+    elif a.duration_min is not None and a.at + timedelta(minutes=a.duration_min) > b.at:
+        yield _issue(
+            "TIME_OVERLAP",
+            "high",
+            f"{a.key}|{b.key}",
+            f"'{a.name}' ({a.duration_min} min, user-provided) runs past the start of '{b.name}' on {day_date}.",
+            blocking=True,
+            ackable=not hard,
+            a_slot=a_slot,
+            b_slot=b_slot,
+        )
+    elif a.duration_min is None and a.hard and not b.hard:
+        yield _issue(
+            "TIME_AFTER_BOOKING_UNKNOWN",
+            "warning",
+            f"{a.key}|{b.key}",
+            f"'{b.name}' at {b.local} follows the user-declared fixed time '{a.name}' at {a.local}, whose end "
+            "time is unknown. Cannot check that they do not conflict.",
+            blocking=True,
+            ackable=True,
+            a_slot=a_slot,
+            b_slot=b_slot,
+        )
+
+
+def _arizona_advisory(subject: str, label: str, day: date, hhmm: str, zone: str, *, hard: bool) -> Issue:
     az = utc_offset_label(day, hhmm, ARIZONA_NO_DST_ZONE)
     nn = utc_offset_label(day, hhmm, NAVAJO_NATION_ZONE)
     return _issue(
         "TZ_ARIZONA_DST_ADVISORY",
         "warning",
         subject,
-        f"'{label}' uses {zone}. Arizona ({ARIZONA_NO_DST_ZONE}, {az} on {day}) does not observe DST but "
-        f"the Navajo Nation ({NAVAJO_NATION_ZONE}, {nn}) does. Confirm with the operator which clock "
-        f"{hhmm} refers to.",
-        blocking=True,
-        ackable=True,
-        resolves_on_ack=True,
+        f"'{label}' is set to {zone}, which keeps {ARIZONA_NO_DST_ZONE} time (most of Arizona; no DST, "
+        f"{az} on {day}). The Navajo Nation and some other areas observe DST ({NAVAJO_NATION_ZONE}, {nn}). "
+        f"Confirm with the operator which clock {hhmm} refers to.",
+        blocking=hard,
+        ackable=hard,
+        resolves_on_ack=hard,
         zone=zone,
         local_time=hhmm,
+    )
+
+
+def _leg_usable(leg: RouteLegFact | None, origin: str, dest: str, now: datetime) -> bool:
+    if leg is None:
+        return False
+    e = leg.envelope
+    return (
+        e.value_status == "known"
+        and e.verification_status == "verified"
+        and e.source_type == "routing_provider"
+        and e.confidence >= MIN_CONFIDENCE
+        and e.checked_at <= now < e.expires_at
+        and leg.origin_ref == origin
+        and leg.destination_ref == dest
     )
 
 
@@ -351,21 +423,18 @@ def _check_routing(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
         for a, b in zip(seq, seq[1:], strict=False):
             if a.strip().lower() == b.strip().lower():
                 continue
-            leg = ctx.routing.get_leg(a, b, None)
-            fresh = (
-                leg is not None
-                and leg.envelope.value_status == "known"
-                and leg.envelope.verification_status == "verified"
-                and leg.envelope.expires_at > ctx.now
-            )
-            if not fresh:
+            try:
+                leg = ctx.routing.get_leg(a, b, None)
+                why = "unavailable" if leg is None else "not verified, stale or mismatched"
+            except Exception:  # noqa: BLE001 - a provider failure degrades to unknown, never to a guess
+                leg, why = None, "error"
+            if not _leg_usable(leg, a, b, ctx.now):
                 unknown_legs += 1
-                why = "expired" if leg is not None and leg.envelope.expires_at <= ctx.now else "unavailable"
                 yield _issue(
                     "ROUTING_UNKNOWN",
                     "warning",
                     f"{d.date.isoformat()}|{a}|{b}",
-                    f"Drive time {a} → {b} is unknown (routing provider {ctx.routing.name}: {why}).",
+                    f"Travel time {a} → {b} is unknown (routing provider {ctx.routing.name}: {why}).",
                     blocking=True,
                     ackable=True,
                     provider=ctx.routing.name,
@@ -375,8 +444,8 @@ def _check_routing(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
                 "BUFFER_BEFORE_BOOKING_UNKNOWN",
                 "warning",
                 d.date.isoformat(),
-                f"Cannot verify there is enough time to reach the timed bookings on {d.date}: "
-                f"{unknown_legs} drive time(s) unknown.",
+                f"Cannot verify there is enough time to reach the fixed times on {d.date}: "
+                f"{unknown_legs} travel time(s) unknown.",
                 blocking=True,
                 ackable=True,
                 unknown_legs=unknown_legs,
@@ -407,7 +476,13 @@ def _check_overnights(it: Itinerary) -> Iterable[Issue]:
 def _check_places_and_profiles(it: Itinerary, ctx: ValidationContext) -> Iterable[Issue]:
     def usable(f: PlaceSuitabilityFact) -> bool:
         e = f.envelope
-        return e.verification_status == "verified" and e.value_status == "known" and e.expires_at > ctx.now
+        # NOTE: facts are matched by place name until verified place identities exist (CR-003 follow-up).
+        return (
+            e.verification_status == "verified"
+            and e.value_status == "known"
+            and e.confidence >= MIN_CONFIDENCE
+            and e.checked_at <= ctx.now < e.expires_at
+        )
 
     facts: dict[tuple[str, str], PlaceSuitabilityFact] = {
         (f.place_ref.strip().lower(), f.fact_key): f for f in ctx.place_facts if usable(f)
@@ -418,6 +493,17 @@ def _check_places_and_profiles(it: Itinerary, ctx: ValidationContext) -> Iterabl
     unknown_suitability = 0
     for d in it.days:
         for s in d.stops:
+            if s.added_by == "mock_ai" and s.place_status != "verified":
+                yield _issue(
+                    "AI_ADDED_PLACE_UNCONFIRMED",
+                    "high",
+                    s.stop_key,
+                    f"'{s.place_name}' was suggested by the AI assistant and may not exist as named. Confirm "
+                    "it is a real place you intend to visit.",
+                    blocking=True,
+                    ackable=True,
+                    place=s.place_name,
+                )
             if s.place_status != "verified":
                 yield _issue(
                     "UNVERIFIED_PLACE",

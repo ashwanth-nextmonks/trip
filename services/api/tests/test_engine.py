@@ -37,7 +37,7 @@ def codes(issues):
 def test_normalize_fixture_golden():
     n = fixture_import()
     assert [d.date.isoformat() for d in n.itinerary.days] == [f"2026-10-{d}" for d in range(21, 28)]
-    assert n.unparsed == []
+    assert n.unparsed == ["/: unmapped fields ['notes', 'verification_status'] preserved in raw import only"]
     got = [
         (b.day_date.isoformat(), b.kind, b.planned_local_time, b.time_qualifier, b.planned_tz, b.status)
         for b in n.bookings
@@ -222,14 +222,19 @@ def test_overlap_with_hard_booking_is_not_ackable():
     assert overlap and overlap[0].blocking and not overlap[0].ackable
 
 
+# Synthetic test data only: provider, URL and places below are invented and describe nothing real.
+SYNTHETIC_PLACE = "Synthetic Place A"
+
+
 def _envelope(**kw):
     base = dict(
         fact_id="f1",
-        provider="test-provider",
-        source_type="park_service",
+        provider="SYNTHETIC-TEST-PROVIDER",
+        source_type="government_agency",
+        source_url="https://example.invalid/synthetic-fact",
         checked_at=NOW - timedelta(days=1),
         expires_at=NOW + timedelta(days=30),
-        timezone="America/Denver",
+        timezone="UTC",
         confidence=0.9,
         verification_status="verified",
         value_status="known",
@@ -238,7 +243,7 @@ def _envelope(**kw):
     return FactEnvelope(**base)
 
 
-def _one_stop_trip(place="Riverside Walk"):
+def _one_stop_trip(place=SYNTHETIC_PLACE):
     return Itinerary.model_validate(
         {
             "start_date": "2026-10-23",
@@ -259,7 +264,7 @@ def test_profile_conflict_only_with_verified_unexpired_fact():
 
     dog = ProfileView(id="p", label="Dog", is_pet=True, mobility_needs=(), allergies=(), diet=())
     no_pets = PlaceSuitabilityFact(
-        envelope=_envelope(), place_ref="Riverside Walk", fact_key="pets_allowed", value=False
+        envelope=_envelope(), place_ref=SYNTHETIC_PLACE, fact_key="pets_allowed", value=False
     )
     ctx = ValidationContext(bookings=[], now=NOW, profiles=[dog], place_facts=[no_pets])
     assert "PROFILE_PET_CONFLICT" in codes(validate(_one_stop_trip(), ctx))
@@ -267,7 +272,7 @@ def test_profile_conflict_only_with_verified_unexpired_fact():
         _envelope(verification_status="unverified"),
         _envelope(checked_at=NOW - timedelta(days=60), expires_at=NOW - timedelta(days=1)),
     ):
-        fact = PlaceSuitabilityFact(envelope=stale, place_ref="Riverside Walk", fact_key="pets_allowed", value=False)
+        fact = PlaceSuitabilityFact(envelope=stale, place_ref=SYNTHETIC_PLACE, fact_key="pets_allowed", value=False)
         c = codes(
             validate(_one_stop_trip(), ValidationContext(bookings=[], now=NOW, profiles=[dog], place_facts=[fact]))
         )
@@ -286,10 +291,12 @@ class FakeRouting:
     def get_leg(self, origin_ref, destination_ref, depart_at):
         if not self.known:
             return None
-        env = _envelope(
-            source_type="routing_provider",
-            **({"checked_at": NOW - timedelta(days=3), "expires_at": NOW - timedelta(days=1)} if self.expired else {}),
+        window = (
+            {"checked_at": NOW - timedelta(hours=30), "expires_at": NOW - timedelta(hours=10)}
+            if self.expired
+            else {"checked_at": NOW - timedelta(hours=1), "expires_at": NOW + timedelta(hours=6)}
         )
+        env = _envelope(source_type="routing_provider", **window)
         return RouteLegFact(envelope=env, origin_ref=origin_ref, destination_ref=destination_ref, duration_s=1800)
 
 
@@ -322,6 +329,7 @@ def test_routing_unknown_or_expired_is_flagged_known_is_not():
 def test_travel_ready_requires_every_unknown_resolved():
     it = _one_stop_trip()
     it.days[0].stops[0].place_status = "verified"
+    it.days[0].stops[0].verified_fact_id = "synthetic-fact-1"
     full = ValidationContext(bookings=[], now=NOW, routing=FakeRouting(True), live_intel_connected=True)
     assert travel_ready_blockers(validate(it, full), set()) == []
     # In M1 live intel is never connected, so Travel-Ready is unreachable
@@ -429,7 +437,9 @@ def test_diff_is_human_readable_and_names_locked_bookings():
     after = apply_ops(it, parse_ops([{"op": "remove_stop", "stop_key": hb.stop_key}]), "manual")
     d = diff_itineraries(it, after, n.bookings)
     assert d["lines"] == [
-        "Day 7 (2026-10-27): removed Horseshoe Bend; unchanged (locked booking): 08:30 tour reporting time; "
-        "unchanged (locked booking): ~09:00 Lower Antelope Canyon tour; unchanged (locked booking): 22:00 flight"
+        "Day 7 (2026-10-27): removed Horseshoe Bend; "
+        "unchanged fixed time (user-declared): 08:30 (zone unknown) tour reporting time; "
+        "unchanged fixed time (user-declared): ~09:00 (zone unknown) Lower Antelope Canyon tour; "
+        "unchanged fixed time (user-declared): 22:00 (zone unknown) flight"
     ]
     assert diff_itineraries(it, it, n.bookings)["lines"] == ["No changes."]

@@ -15,6 +15,21 @@ ARIZONA_NO_DST_ZONE = "America/Phoenix"
 NAVAJO_NATION_ZONE = "America/Denver"
 
 
+@lru_cache(maxsize=512)
+def behaves_like_arizona(zone: str, on: date) -> bool:
+    """True for any zone (US/Arizona, MST, America/Creston, ...) that keeps America/Phoenix time year-round.
+
+    Compared by behaviour because zoneinfo exposes no alias/link targets.
+    """
+    tz, az = ZoneInfo(zone), ZoneInfo(ARIZONA_NO_DST_ZONE)
+    probes = [
+        datetime(on.year, 1, 15, 12, tzinfo=UTC),
+        datetime(on.year, 7, 15, 12, tzinfo=UTC),
+        datetime.combine(on, time(12), tzinfo=UTC),
+    ]
+    return all(x.astimezone(tz).utcoffset() == x.astimezone(az).utcoffset() for x in probes)
+
+
 @lru_cache(maxsize=1)
 def _zones() -> frozenset[str]:
     return frozenset(available_timezones())

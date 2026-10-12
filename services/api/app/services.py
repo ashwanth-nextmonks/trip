@@ -43,16 +43,18 @@ from .models import (
 )
 
 PUBLISHED_STATUSES = ("published_unverified", "travel_ready")
-CONSENT_POLICY_VERSION = "2026-10-12"
+CONSENT_POLICY_VERSION = "2026-10-12.2"
 CONSENT_TEXTS: dict[str, str] = {
     "ai_edit_proposals": (
-        "Allow the AI assistant to read this trip's itinerary (dates, place names, notes) on our server and "
-        "propose edits. Proposals are never applied or published without your explicit approval. You can "
-        "revoke this at any time."
+        "Allow the AI assistant to process this trip's dates, day numbers, place names and the change you type, "
+        "in order to propose itinerary edits. In this version the assistant runs on our server; if a third-party "
+        "model provider is added you will be asked again. Proposals are never applied or published without your "
+        "explicit approval. You can revoke this at any time."
     ),
     "share_profiles_with_ai": (
-        "Also share traveler labels, pet status, mobility needs and pace with the AI assistant when it drafts "
-        "proposals. Ages, allergies and diet are never shared. You can revoke this at any time."
+        "Also share each traveler's label, pet status, mobility needs and pace with the AI assistant. Ages, "
+        "allergies and diet are never shared. Avoid putting other personal details in traveler labels. You can "
+        "revoke this at any time."
     ),
 }
 
@@ -414,6 +416,20 @@ def acknowledge(
         version_id=v.id,
     )
     return ack
+
+
+def version_is_stale(db: Session, trip: Trip, v: TripVersion) -> bool:
+    """A published version whose fixed times (bookings) changed after approval."""
+    if v.status not in PUBLISHED_STATUSES or not v.approval:
+        return False
+    return bool(v.approval.get("bookings_sha256") != bookings_hash(booking_views(db, trip.id)))
+
+
+def published_is_stale(db: Session, trip: Trip) -> bool:
+    if not trip.published_version_id:
+        return False
+    v = db.get(TripVersion, trip.published_version_id)
+    return v is not None and version_is_stale(db, trip, v)
 
 
 # --- consent ------------------------------------------------------------------------------------

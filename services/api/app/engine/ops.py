@@ -96,7 +96,8 @@ ALL_OPS = frozenset(
 ALLOWED_OPS: dict[str, frozenset[str]] = {
     "manual": ALL_OPS,
     "rule_parser": ALL_OPS - {"set_timezone", "set_duration"},
-    "mock_ai": frozenset({"add_stop", "remove_stop", "move_stop", "reorder_day", "set_note"}),
+    # No free-text ops for models: notes could smuggle unverified claims into a published plan.
+    "mock_ai": frozenset({"add_stop", "remove_stop", "move_stop", "reorder_day"}),
 }
 
 

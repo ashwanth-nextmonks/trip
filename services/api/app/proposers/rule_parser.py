@@ -107,6 +107,8 @@ def _one(it: Itinerary, text: str) -> list[dict[str, Any]]:
             stop = _find(it, g["p"])
             home = next(d for d in it.days if any(s.stop_key == stop.stop_key for s in d.stops))
             anchor = _find(it, g["a"], home.date.isoformat())
+            if anchor.stop_key == stop.stop_key:
+                raise _Stop("unparsed", "A stop cannot be moved relative to itself.")
             keys = [s.stop_key for s in home.stops if s.stop_key != stop.stop_key]
             pos = keys.index(anchor.stop_key) + (1 if g["w"].lower() == "after" else 0)
             keys.insert(pos, stop.stop_key)

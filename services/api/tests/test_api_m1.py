@@ -187,7 +187,7 @@ def test_proposal_preview_does_not_mutate_and_apply_requires_fresh_revision(api,
     p = api.post(url, json={"text": "skip Horseshoe Bend", "expected_revision": 1}).json()
     assert p["requires_user_approval"] is True
     assert p["preview"]["diff"]["lines"][0].startswith("Day 7 (2026-10-27): removed Horseshoe Bend")
-    assert "22:00 flight" in p["preview"]["diff"]["lines"][0]
+    assert "22:00 (zone unknown) flight" in p["preview"]["diff"]["lines"][0]
     v = api.get(f"{T(imported)}/versions/{draft['id']}").json()
     assert v["revision"] == 1 and stop_key(v, "Horseshoe Bend")  # unchanged
     # a manual edit makes the proposal stale
@@ -396,7 +396,7 @@ def test_routing_ack_does_not_carry_to_new_leg(api, imported, draft):
         f"{T(imported)}/versions/{draft['id']}/ops",
         json={
             "expected_revision": v["revision"],
-            "ops": [{"op": "add_stop", "day_date": "2026-10-22", "place_name": "Lake Mead Overlook"}],
+            "ops": [{"op": "add_stop", "day_date": "2026-10-22", "place_name": "Synthetic Viewpoint"}],
         },
     )
     r = publish(api, imported, draft["id"])
