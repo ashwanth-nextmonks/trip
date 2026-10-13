@@ -12,11 +12,13 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import DataError
 
 from . import api_v1
 from .config import FIXTURE_PATH, Settings, load_settings
 from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
+from .middleware import RejectNulMiddleware
 from .places import api as places_api
 from .proposers.ai import MockModelClient, ModelClient
 
@@ -52,6 +54,12 @@ def create_app(
         errors = [{k: v for k, v in e.items() if k not in ("input", "ctx", "url")} for e in exc.errors()]
         return JSONResponse({"detail": errors}, status_code=422)
 
+    @app.exception_handler(DataError)
+    async def _data_error(_request: Request, _exc: DataError) -> JSONResponse:
+        # Backstop: input the database cannot store (e.g. invalid bytes) is a client error, not a 500.
+        return JSONResponse({"detail": {"code": "INVALID_INPUT", "message": "Input could not be stored"}}, 422)
+
+    app.add_middleware(RejectNulMiddleware)
     _legacy_routes(app)  # before /v1/trips/{trip_id} so /v1/trips/pilot is not shadowed
     app.include_router(api_v1.router)
     app.include_router(places_api.router)

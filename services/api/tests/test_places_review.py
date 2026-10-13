@@ -287,3 +287,15 @@ def test_access_and_safety_facts_have_short_freshness(db):
     # 7 days from 2026-10-12: unknown again by the trip, so it must be re-checked rather than trusted.
     assert ps.freshness(f, datetime(2026, 10, 21, tzinfo=UTC)) == "stale"
     assert date(2026, 10, 21) > ps.aware(f.expires_at).date()
+
+
+# --- found only on PostgreSQL: NUL characters ----------------------------------------------------------------
+@pytest.mark.parametrize("path", ["/v1/places/%00", "/v1/places/search?q=a%00b", "/v1/trips/%00"])
+def test_nul_in_path_or_query_is_a_client_error(api, path):
+    assert api.get(path).status_code == 422
+
+
+def test_nul_in_json_body_is_a_client_error(api, imported):
+    r = api.post(f"{T(imported)}/travelers", json={"label": "Synthetic\u0000Name"})
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "INVALID_CHARACTERS"
+    assert api.get(f"{T(imported)}/travelers").json() == []

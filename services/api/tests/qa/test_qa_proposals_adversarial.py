@@ -82,6 +82,9 @@ def test_property_hostile_text_yields_no_or_valid_ops(shared, text, proposer):
     if not 2 <= len(text) <= 2000:
         assert r.status_code == 422, r.text
         return
+    if "\x00" in text:  # NUL is rejected at the edge (PostgreSQL text cannot store it); nothing is stored
+        assert r.status_code == 422 and r.json()["detail"]["code"] == "INVALID_CHARACTERS", r.text
+        return
     assert r.status_code == 201, r.text
     p = r.json()
     assert p["requires_user_approval"] is True

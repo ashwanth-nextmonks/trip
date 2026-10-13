@@ -9,6 +9,8 @@ Android + iOS Expo app and FastAPI backend. The pilot is an immutable Oct 21–2
 - `fixtures/vegas_2026.json` — the user's original itinerary (never edited).
 - `docs/` — PRD (incl. CR-003), architecture, milestones, ADRs, status, dependency register.
 
+**Windows (VS Code, emulator / phone, LAN setup):** see [docs/RUN_WINDOWS.md](docs/RUN_WINDOWS.md).
+
 ## Backend
 ```bash
 cd services/api

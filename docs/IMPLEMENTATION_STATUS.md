@@ -1,4 +1,6 @@
-# Implementation status (2026-10-12, branch `feat/m0-m1`)
+# Implementation status (updated 2026-10-13, branch `feat/m0-m1`)
+
+**Latest acceptance report:** [acceptance/M1_ACCEPTANCE_REPORT.md](acceptance/M1_ACCEPTANCE_REPORT.md) (end-to-end demo on a real API, full gate on SQLite **and PostgreSQL 16.2**, blocked items, risks, next ticket).
 
 **Milestone:** M1 (conversational itinerary planning) is implemented and has been independently reviewed. **It is awaiting human sign-off.** M0 items that need credentials or infrastructure are listed under *Blocked*.
 
@@ -46,7 +48,7 @@
   - Curated pilot catalog; migration 0003; read-only catalog API.
   - Minimal CR-006 `/v1/me/dashboard`. CR-007 is design only.
 - **Pilot catalog:**
-  - Contents: 28 places, 27 relationships (15 verified), 8 facts, from 11 official/listing pages fetched 2026-10-12.
+  - Contents: 28 places, 27 relationships (16 verified), 8 facts, from 11 official/listing pages fetched 2026-10-12.
   - Evidence rules: verified claims store verbatim page text; everything else is `unverified`, with a curator note. No coordinates, hours, prices or status are seeded.
   - Not proven: no page snapshots or content hashes were stored, so the verbatim quotes cannot be re-proven from the repo. Re-check them before expiry (7 days for access and safety facts, 30 days otherwise).
 - **Reviews:**
@@ -75,7 +77,7 @@ Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engine
 ## Blocked — NOT verified
 - **Android and iOS native builds:** no Android SDK or Java on this machine, iOS needs macOS or EAS, and there is no `EXPO_TOKEN` or Apple Developer account. The CI `native-builds` job is reported as blocked.
 - **CI has never run:** the repository has no remote. The workflow is untested on GitHub Actions.
-- **PostgreSQL/PostGIS:** never exercised (no Docker or Postgres locally). Not yet proven: row locking under concurrent publish, JSONB behaviour, PostGIS columns (deferred).
+- **PostgreSQL:** full suite (509 passed), migrations and seed verified on PostgreSQL 16.2 via a local `pgserver` instance (2026-10-13). **Not verified:** PostGIS and `pg_trgm` (not in that build), row locking under concurrent load, the CI Postgres job (never run).
 - **Physical devices:** no testing of SOS `tel:` handoff, touch targets, offline storage, or Alert dialogs.
 - **Real LLM:** none wired. Only a deterministic mock and a scripted adversarial client have been tested.
 - **Retention job scheduling and production authentication:** not configured.
