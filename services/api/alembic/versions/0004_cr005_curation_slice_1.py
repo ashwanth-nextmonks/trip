@@ -110,7 +110,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    with op.batch_alter_table('sources', schema=None) as batch_op:
+    # recreate='never': plain ALTER TABLE DROP COLUMN (SQLite >= 3.35). Recreating `sources` would fail while
+    # place_facts/aliases reference it with foreign keys enforced.
+    with op.batch_alter_table('sources', schema=None, recreate='never') as batch_op:
         batch_op.drop_column('registered_at')
         batch_op.drop_column('registered_by')
         batch_op.drop_column('content_sha256')

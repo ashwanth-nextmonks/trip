@@ -36,3 +36,20 @@ def test_upgrade_matches_models_and_downgrades(tmp_path):
     command.downgrade(_cfg(url), "base")
     assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
     engine.dispose()
+
+
+def test_downgrade_with_catalog_data(tmp_path):
+    """Downgrades must also work on a populated database (SQLite table recreation trips foreign keys)."""
+    from sqlalchemy.orm import Session
+
+    from app.places.seed import load_fixture
+
+    url = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(tmp_path / 'mig_data.db').as_posix()}"
+    engine = make_engine(url)
+    Base.metadata.drop_all(engine)
+    command.upgrade(_cfg(url), "head")
+    with Session(engine) as s:
+        assert load_fixture(s)["facts"] == 8
+    command.downgrade(_cfg(url), "base")
+    assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
+    engine.dispose()
