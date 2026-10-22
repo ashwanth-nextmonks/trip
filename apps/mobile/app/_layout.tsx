@@ -38,6 +38,7 @@ export default function Layout() {
       <Stack.Screen name="trip/[tripId]/consent" options={{ title: 'AI permissions' }} />
       <Stack.Screen name="trip/[tripId]/history" options={{ title: 'History' }} />
       <Stack.Screen name="trip/[tripId]/source" options={{ title: 'Original import' }} />
+      <Stack.Screen name="search" options={{ title: 'Search places' }} />
       <Stack.Screen name="sos" options={{ title: 'Emergency', headerRight: () => null }} />
     </Stack>
   );

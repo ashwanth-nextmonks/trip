@@ -67,6 +67,11 @@ def _bodies(s: dict[str, Any]) -> dict[tuple[str, str], Any]:
             "expected_revision": s["rev"],
         },
         ("POST", f"{base}/proposals/{{proposal_id}}/apply"): {"expected_revision": s["rev"]},
+        ("POST", f"{base}/assist"): {
+            "text": "remove Hoover Dam",
+            "version_id": s["version_id"],
+            "expected_revision": s["rev"],
+        },
         ("POST", f"{base}/reservations"): {"property_name": "Synthetic Inn"},
         ("POST", f"{base}/reservations/{{reservation_id}}/link"): {"place_id": "x", "confirm": True},
         ("POST", f"{base}/reservations/{{reservation_id}}/candidate"): {},

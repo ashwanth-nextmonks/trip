@@ -9,6 +9,23 @@ Status: **proposal for review, not implemented.** Scope comes from the "Search &
 
 ## 1. Indexed place search (PostgreSQL/PostGIS only)
 
+**Status (2026-10-21): a minimal version is implemented** (`app/places/search.py`, `search_index.py`, migration 0005, `GET /v1/places/search`, `GET /v1/places/search/capabilities`). It differs from the sketch below in these ways:
+- **Prefilter:** the local PostgreSQL 16.2 build has neither `pg_trgm` nor PostGIS. So the prefilter is a plain btree table of pg_trgm-style trigrams (`place_name_grams`) that runs identically on PostgreSQL and SQLite.
+  - Candidates are exact name/alias hits (never cut off), plus up to 200 by trigram Jaccard similarity, plus a separate typed pass. Then the unchanged `rank()` runs.
+  - If the cut-off was reached, `index.truncated` is reported and disambiguation is forced.
+- **Capabilities:** PostGIS and pg_trgm are probed at runtime: installed / available / absent, and PostGIS is exercised with `ST_MakePoint`. There is no spatial search, because no place has sourced coordinates.
+- **Containment:** containing areas are walked only for the candidates, in SQL, and each area is marked `verified` only through verified, unexpired relationships.
+- **Not done:**
+  - `place_ancestors` closure table and the `geog` column.
+  - The 1M-row p95 benchmark: untested. The reviewer measured about 1 s per search at 20k places on SQLite before containment was limited to candidates.
+  - Common trigrams still scan large parts of the table.
+  - The unified box is `POST /v1/trips/{id}/assist` with deterministic routing to the existing proposal flow or to search. The "question about a place" branch is **not** implemented.
+- **Known gaps:**
+  - `normalize_name` strips Devanagari vowel signs (it predates this work, and limits recall for such names).
+  - `/assist` returns 200 even when it creates a proposal (`/proposals` returns 201).
+  - "Las Vegas airport" ranks North Las Vegas Airport first because no source gives Harry Reid that name. It is flagged for disambiguation with an airport-code check and is never selected.
+
+
 ### Why
 `rank()` currently loads the whole catalog into Python for each request. That's fine for 28 places but not for regional data (thousands to millions of rows). The fix is a **database prefilter**: SQL finds a bounded candidate set using indexes, and the existing deterministic `rank()` scores only that set. Scoring and ambiguity rules stay in one tested place.
 

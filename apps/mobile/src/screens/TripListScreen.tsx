@@ -62,6 +62,7 @@ export function TripListScreen() {
           <Text style={s.buttonText}>Emergency help / SOS</Text>
         </Pressable>
       </Link>
+      <Button label="Search places" tone="secondary" onPress={() => router.push('/search')} />
       {trips.loading && <Loading />}
       {!!trips.error && <ErrorText>{trips.error}</ErrorText>}
       {trips.data?.map((t) => (

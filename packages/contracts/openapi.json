@@ -66,6 +66,65 @@
         "title": "ApproveIn",
         "type": "object"
       },
+      "AssistIn": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
+          "mode": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "search",
+              "change"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "proposer": {
+            "default": "rule",
+            "description": "Only for mode=change; AI needs consent",
+            "enum": [
+              "rule",
+              "ai"
+            ],
+            "title": "Proposer",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 2,
+            "title": "Text",
+            "type": "string"
+          },
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A draft version; required for change requests",
+            "title": "Version Id"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "AssistIn",
+        "type": "object"
+      },
       "BookingTimezoneRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1738,6 +1797,7 @@
     },
     "/v1/places/search": {
       "get": {
+        "description": "Ranked catalog places, aliases, landmarks and accommodations with confidence and sources. Nothing is ever\nselected: `selected_place_id` is always null and hotels/airports always need explicit disambiguation.",
         "operationId": "search_places_v1_places_search_get",
         "parameters": [
           {
@@ -1839,6 +1899,56 @@
           }
         },
         "summary": "Search Places"
+      }
+    },
+    "/v1/places/search/capabilities": {
+      "get": {
+        "description": "What the database can actually do (extensions probed and exercised, never assumed). Curation roles only:\nthe database type and extension inventory are operational details, not traveller data.",
+        "operationId": "search_capabilities_v1_places_search_capabilities_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Search Capabilities V1 Places Search Capabilities Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Capabilities"
       }
     },
     "/v1/places/{place_id}": {
@@ -2375,6 +2485,84 @@
           }
         },
         "summary": "Get Trip"
+      }
+    },
+    "/v1/trips/{trip_id}/assist": {
+      "post": {
+        "description": "One text box. Deterministic routing, no model needed:\n- a change request (rule parser understands it, or mode=change) becomes the *existing* proposal flow: typed edit\n  ops, diff and validation preview, `requires_user_approval: true`; applying/publishing use the existing gates;\n- anything else is a place search; linking a stop is the existing manual `resolve_place` op, offered, never applied.\nSearch text is not echoed (so it is not kept in the idempotency record); change text follows the proposal\nretention rule.",
+        "operationId": "assist_v1_trips__trip_id__assist_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 8,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Assist V1 Trips  Trip Id  Assist Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Assist"
       }
     },
     "/v1/trips/{trip_id}/audit": {

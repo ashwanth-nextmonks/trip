@@ -141,6 +141,17 @@ class PlaceAlias(Base):
     source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
 
 
+class PlaceNameGram(Base):
+    """Search prefilter: pg_trgm-style trigrams of every normalized canonical name and alias, in a plain btree
+    table so the same SQL works on PostgreSQL (no extension needed) and SQLite. Derived data: rebuilt from
+    places/aliases by `search.index_place` on every name write."""
+
+    __tablename__ = "place_name_grams"
+    place_id: Mapped[str] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), primary_key=True)
+    gram: Mapped[str] = mapped_column(String(3), primary_key=True)
+    __table_args__ = (Index("ix_place_name_grams_gram", "gram", "place_id"),)
+
+
 class PlaceExternalId(Base):
     """Provider identifiers. One provider id maps to exactly one canonical place."""
 

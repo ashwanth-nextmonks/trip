@@ -661,6 +661,96 @@ class ProposalRequest(BaseModel):
     expected_revision: int
 
 
+def build_proposal(
+    db: Session,
+    request: Request,
+    routing: RoutingProvider,
+    user: str,
+    trip_id: str,
+    version_id: str,
+    body: ProposalRequest,
+) -> tuple[int, Any]:
+    """Parse text into typed edit ops and store a pending proposal with diff and validation preview. Never applies
+    anything: applying and publishing stay separate, explicitly approved steps. Shared by /proposals and /assist."""
+    trip = svc.get_trip(db, user, trip_id)
+    v = svc.get_version(db, trip, version_id)
+    svc.require_draft(v, body.expected_revision)
+    current = Itinerary.model_validate(v.content)
+    if body.proposer == "ai":
+        if request.app.state.model_client is None:
+            raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", "AI proposals are disabled; use the rule parser")
+        if not svc.has_consent(db, user, trip.id, "ai_edit_proposals"):
+            raise svc.http(
+                403,
+                "CONSENT_REQUIRED",
+                "Grant 'ai_edit_proposals' before using AI proposals",
+                scope="ai_edit_proposals",
+            )
+        share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai")
+        profiles = (
+            [
+                ai.ProfileSummary(label=p.label, is_pet=p.is_pet, mobility_needs=tuple(p.mobility_needs), pace=p.pace)
+                for p in db.scalars(select(TravelerProfile).where(TravelerProfile.trip_id == trip.id))
+            ]
+            if share
+            else None
+        )
+        client: ai.ModelClient = request.app.state.model_client
+        try:
+            result = ai.propose(client, current, body.text, profiles)
+            raw_ops, origin, model_id = result.ops, "mock_ai", client.model_id
+            parse_status = "parsed" if raw_ops else "unparsed"
+            # Never relay model free text to the user: it is unverified and may contain claims.
+            messages = [] if raw_ops else [AI_UNPARSED_MESSAGE]
+        except ai.ProviderUnavailableError as err:
+            raise svc.http(
+                503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
+            ) from err
+        except ValueError as err:
+            raw_ops, origin, model_id = [], "mock_ai", client.model_id
+            parse_status, messages = "invalid", [f"Model output rejected: {err}"]
+        except Exception as err:  # noqa: BLE001 - provider outage must not become a 500 or a guess
+            raise svc.http(
+                503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
+            ) from err
+    else:
+        parsed = rule_parser.parse(current, body.text)
+        raw_ops, origin, model_id = parsed.ops, "rule_parser", rule_parser.PARSER_VERSION
+        parse_status, messages = parsed.status, parsed.messages
+
+    preview: dict[str, Any] = {"diff": None, "validation": None, "error": None}
+    status = "pending"
+    if raw_ops:
+        new, code, msg = svc.preview_ops(v, raw_ops, origin)
+        if new is None:
+            status, parse_status = "invalid", "invalid"
+            preview["error"] = {"code": code, "message": msg}
+        else:
+            report = svc.validate_itinerary(db, trip, new, routing, utcnow())
+            preview["diff"] = diff_itineraries(current, new, svc.booking_views(db, trip.id))
+            preview["validation"] = report.as_json(v.id, v.revision, content_hash(new))
+    else:
+        status = "invalid" if parse_status == "invalid" else "no_changes"
+    p = EditProposal(
+        trip_id=trip.id,
+        version_id=v.id,
+        base_revision=v.revision,
+        proposer=origin,
+        model_id=model_id,
+        input_text=body.text,
+        ops=raw_ops if status == "pending" else [],
+        parse_status=parse_status,
+        parse_messages=messages,
+        preview=preview,
+        status=status,
+        created_by=user,
+    )
+    db.add(p)
+    db.flush()
+    svc.audit(db, user, trip.id, "proposal.created", proposal_id=p.id, proposer=origin, status=status)
+    return 201, proposal_json(p)
+
+
 @router.post("/trips/{trip_id}/versions/{version_id}/proposals", status_code=201)
 def create_proposal(
     trip_id: str,
@@ -673,85 +763,7 @@ def create_proposal(
     key: IdemKey,
 ) -> JSONResponse:
     def run() -> tuple[int, Any]:
-        trip = svc.get_trip(db, user, trip_id)
-        v = svc.get_version(db, trip, version_id)
-        svc.require_draft(v, body.expected_revision)
-        current = Itinerary.model_validate(v.content)
-        if body.proposer == "ai":
-            if request.app.state.model_client is None:
-                raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", "AI proposals are disabled; use the rule parser")
-            if not svc.has_consent(db, user, trip.id, "ai_edit_proposals"):
-                raise svc.http(
-                    403,
-                    "CONSENT_REQUIRED",
-                    "Grant 'ai_edit_proposals' before using AI proposals",
-                    scope="ai_edit_proposals",
-                )
-            share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai")
-            profiles = (
-                [
-                    ai.ProfileSummary(
-                        label=p.label, is_pet=p.is_pet, mobility_needs=tuple(p.mobility_needs), pace=p.pace
-                    )
-                    for p in db.scalars(select(TravelerProfile).where(TravelerProfile.trip_id == trip.id))
-                ]
-                if share
-                else None
-            )
-            client: ai.ModelClient = request.app.state.model_client
-            try:
-                result = ai.propose(client, current, body.text, profiles)
-                raw_ops, origin, model_id = result.ops, "mock_ai", client.model_id
-                parse_status = "parsed" if raw_ops else "unparsed"
-                # Never relay model free text to the user: it is unverified and may contain claims.
-                messages = [] if raw_ops else [AI_UNPARSED_MESSAGE]
-            except ai.ProviderUnavailableError as err:
-                raise svc.http(
-                    503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
-                ) from err
-            except ValueError as err:
-                raw_ops, origin, model_id = [], "mock_ai", client.model_id
-                parse_status, messages = "invalid", [f"Model output rejected: {err}"]
-            except Exception as err:  # noqa: BLE001 - provider outage must not become a 500 or a guess
-                raise svc.http(
-                    503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
-                ) from err
-        else:
-            parsed = rule_parser.parse(current, body.text)
-            raw_ops, origin, model_id = parsed.ops, "rule_parser", rule_parser.PARSER_VERSION
-            parse_status, messages = parsed.status, parsed.messages
-
-        preview: dict[str, Any] = {"diff": None, "validation": None, "error": None}
-        status = "pending"
-        if raw_ops:
-            new, code, msg = svc.preview_ops(v, raw_ops, origin)
-            if new is None:
-                status, parse_status = "invalid", "invalid"
-                preview["error"] = {"code": code, "message": msg}
-            else:
-                report = svc.validate_itinerary(db, trip, new, routing, utcnow())
-                preview["diff"] = diff_itineraries(current, new, svc.booking_views(db, trip.id))
-                preview["validation"] = report.as_json(v.id, v.revision, content_hash(new))
-        else:
-            status = "invalid" if parse_status == "invalid" else "no_changes"
-        p = EditProposal(
-            trip_id=trip.id,
-            version_id=v.id,
-            base_revision=v.revision,
-            proposer=origin,
-            model_id=model_id,
-            input_text=body.text,
-            ops=raw_ops if status == "pending" else [],
-            parse_status=parse_status,
-            parse_messages=messages,
-            preview=preview,
-            status=status,
-            created_by=user,
-        )
-        db.add(p)
-        db.flush()
-        svc.audit(db, user, trip.id, "proposal.created", proposal_id=p.id, proposer=origin, status=status)
-        return 201, proposal_json(p)
+        return build_proposal(db, request, routing, user, trip_id, version_id, body)
 
     return idempotent(db, user, key, f"proposal:{version_id}", body.model_dump(), run, trip_id=trip_id)
 

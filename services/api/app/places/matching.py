@@ -74,12 +74,31 @@ class MatchResult:
     reason: str
 
 
+TOKEN_MATCH = 0.8  # per-word similarity that counts as the same word misspelt ("powel" ~ "powell")
+CONTAINMENT_WEIGHT = 0.85  # a partial name ("harry reid") stays below an exact match and usually below "weak"
+
+
+def _token_containment(a: str, b: str) -> float:
+    """How completely the query's words appear (allowing misspellings) in a candidate name. Requires at least
+    two query words so a lone common word ("inn", "park") cannot match everything that contains it."""
+    qa, tb = a.split(), b.split()
+    if len(qa) < 2 or not tb:
+        return 0.0
+    scores = []
+    for w in qa:
+        best = max(SequenceMatcher(None, w, t).ratio() for t in tb)
+        if best < TOKEN_MATCH:
+            return 0.0
+        scores.append(best)
+    return sum(scores) / len(scores)
+
+
 def _similarity(a: str, b: str) -> float:
     if not a or not b:
         return 0.0
     ta, tb = set(a.split()), set(b.split())
     overlap = len(ta & tb) / max(len(ta | tb), 1)
-    return max(SequenceMatcher(None, a, b).ratio(), overlap)
+    return max(SequenceMatcher(None, a, b).ratio(), overlap, CONTAINMENT_WEIGHT * _token_containment(a, b))
 
 
 def rank(

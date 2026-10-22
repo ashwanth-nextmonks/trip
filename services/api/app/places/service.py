@@ -29,6 +29,7 @@ from .models import (
     ReservationMatch,
     Source,
 )
+from .search_index import index_place
 
 CONTAINMENT = ("located_in", "part_of")
 # Live, provider-licensed values that must never become permanent catalog attributes.
@@ -129,6 +130,7 @@ def create_place(
     )
     db.add(place)
     db.flush()
+    index_place(db, place.id)
     return place
 
 
@@ -169,6 +171,7 @@ def add_alias(
     )
     db.add(row)
     db.flush()
+    index_place(db, place_id)
     return row
 
 

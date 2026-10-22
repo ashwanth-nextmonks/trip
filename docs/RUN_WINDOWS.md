@@ -21,8 +21,9 @@ py -3.11 -m venv .venv                      # first time only
 
 $env:APP_ENV = "development"                # REQUIRED: dev header auth is refused otherwise
 $env:DATABASE_URL = "sqlite:///./trip_dev.db"
-.\.venv\Scripts\alembic upgrade head        # creates/updates the local database (revisions 0001-0003)
+.\.venv\Scripts\alembic upgrade head        # creates/updates the local database (revisions 0001-0005)
 .\.venv\Scripts\python scripts\seed_places.py   # pilot place catalog (idempotent)
+.\.venv\Scripts\python scripts\reindex_search.py --check   # search index consistent with the catalog (exit 0)
 .\.venv\Scripts\uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 - Check it from the PC: open `http://127.0.0.1:8000/health`. Interactive docs: `http://127.0.0.1:8000/docs` (development only).

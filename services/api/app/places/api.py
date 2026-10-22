@@ -7,16 +7,18 @@ from __future__ import annotations
 from datetime import date
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from .. import services as svc
-from ..api_v1 import DB, IdemKey, UserId, idempotent, iso, trip_json
+from ..api_v1 import DB, IdemKey, ProposalRequest, Routing, UserId, build_proposal, idempotent, iso, trip_json
 from ..engine.content import Itinerary
 from ..models import IdempotencyRecord, Trip, TripVersion, utcnow
+from ..proposers import rule_parser
+from . import search as place_search
 from . import service as ps
-from .matching import rank
+from .curation_api import Curator
 from .models import ACCOMMODATION_PLACE_TYPES, Place, PlaceCandidate, ReservationImport, ReservationMatch
 
 router = APIRouter(prefix="/v1")
@@ -32,15 +34,18 @@ def search_places(
     within: str | None = None,
     include_candidates: bool = False,
 ) -> dict[str, Any]:
-    m = rank(
-        q,
-        ps.load_catalog(db),
-        within=within,
-        allowed_types=set(types) if types else None,
-        include_candidates=include_candidates,
-        limit=10,
+    """Ranked catalog places, aliases, landmarks and accommodations with confidence and sources. Nothing is ever
+    selected: `selected_place_id` is always null and hotels/airports always need explicit disambiguation."""
+    return place_search.search(
+        db, q, types=set(types) if types else None, within=within, include_candidates=include_candidates, limit=10
     )
-    return {"query": q, **ps.match_json(m)}
+
+
+@router.get("/places/search/capabilities")
+def search_capabilities(db: DB, user: Curator) -> dict[str, Any]:
+    """What the database can actually do (extensions probed and exercised, never assumed). Curation roles only:
+    the database type and extension inventory are operational details, not traveller data."""
+    return place_search.capabilities(db)
 
 
 @router.get("/places/{place_id}")
@@ -275,3 +280,57 @@ def dashboard(db: DB, user: UserId) -> dict[str, Any]:
         "expenses": {"status": "not_available", "milestone": "CR-006"},
         "alerts": {"status": "not_available", "milestone": "CR-003"},
     }
+
+
+# --- unified search / change requests (T-CR005-A1 minimal; existing actions only) ------------------------------
+class AssistIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=2, max_length=2000)
+    mode: Literal["auto", "search", "change"] = "auto"
+    version_id: str | None = Field(default=None, description="A draft version; required for change requests")
+    expected_revision: int | None = None
+    proposer: Literal["rule", "ai"] = Field(default="rule", description="Only for mode=change; AI needs consent")
+
+
+@router.post("/trips/{trip_id}/assist")
+def assist(trip_id: str, body: AssistIn, request: Request, db: DB, user: UserId, routing: Routing, key: IdemKey) -> Any:
+    """One text box. Deterministic routing, no model needed:
+    - a change request (rule parser understands it, or mode=change) becomes the *existing* proposal flow: typed edit
+      ops, diff and validation preview, `requires_user_approval: true`; applying/publishing use the existing gates;
+    - anything else is a place search; linking a stop is the existing manual `resolve_place` op, offered, never applied.
+    Search text is not echoed (so it is not kept in the idempotency record); change text follows the proposal
+    retention rule."""
+
+    def run() -> tuple[int, Any]:
+        trip = svc.get_trip(db, user, trip_id)
+        draft = svc.get_version(db, trip, body.version_id) if body.version_id else None
+        parsed = None
+        if draft is not None and draft.status == "draft" and body.mode != "search" and body.proposer == "rule":
+            parsed = rule_parser.parse(Itinerary.model_validate(draft.content), body.text)
+        wants_change = body.mode == "change" or (parsed is not None and parsed.status == "parsed")
+        if wants_change:
+            if draft is None or body.expected_revision is None:
+                raise svc.http(
+                    422, "DRAFT_REQUIRED", "Change requests need version_id of a draft and expected_revision"
+                )
+            req = ProposalRequest(text=body.text, proposer=body.proposer, expected_revision=body.expected_revision)
+            _, proposal = build_proposal(db, request, routing, user, trip.id, draft.id, req)
+            return 200, {"kind": "proposal", "proposal": proposal, "search": None, "parser": None,
+                         "requires_user_approval": True, "auto_applied": False}  # fmt: skip
+        result = place_search.search(db, body.text, include_candidates=True, limit=10)
+        # The caller already has its text; not echoing it keeps it out of the stored idempotency response.
+        result.pop("query", None)
+        link = None
+        if draft is not None and draft.status == "draft" and result["suggestions"]:
+            link = {
+                "op": "resolve_place", "endpoint": f"/v1/trips/{trip.id}/versions/{draft.id}/ops",
+                "expected_revision": draft.revision, "stop_key": None,
+                "note": "Choose the stop and the place yourself; the link is shown in the diff before publishing.",
+            }  # fmt: skip
+        return 200, {
+            "kind": "search", "proposal": None, "search": result, "link_action": link,
+            "parser": None if parsed is None else {"status": parsed.status, "messages": parsed.messages},
+            "requires_user_approval": True, "auto_applied": False,
+        }  # fmt: skip
+
+    return idempotent(db, user, key, f"assist:{trip_id}", body.model_dump(), run, trip_id=trip_id)

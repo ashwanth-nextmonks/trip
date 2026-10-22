@@ -50,6 +50,13 @@ M1 is conditionally signed off. It is **not** approved for production or for use
 - **Workstream B (T-CR005-C1 minimal curation).** Migration 0004.
   - Contents: source registration with content hashes; licence-gated snapshots; fact proposals; an admin-only review queue; explicit four-eyes approval; revision history; freshness policy; conflict and value-change acknowledgement; curation audit log.
   - Runbook: [CURATION.md](CURATION.md).
+- **Workstream C (basic customer search).** Migration 0005.
+  - Search covers places, aliases, landmarks and accommodations, with spelling tolerance (including fuzzy word containment).
+  - Results are ranked, with name-match confidence, sources and verified/unverified containing areas.
+  - Hotels and airports are never auto-selected and always carry disambiguation guidance.
+  - The capabilities probe is limited to curation roles.
+  - `POST /v1/trips/{id}/assist` routes text to the *existing* proposal flow or to search; it never applies or links anything.
+  - Mobile adds a "Search places" screen. Operations: `scripts/reindex_search.py [--check]`.
 - **Not verified:** any native build or emulator run (JDK 17 is missing on the dev PC); PostGIS and pg_trgm (absent from the local PostgreSQL 16.2 build); CI (there is still no remote).
 
 ## CR-005 — canonical place registry (added to M1, 2026-10-12)

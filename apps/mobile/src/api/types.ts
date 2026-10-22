@@ -144,3 +144,47 @@ export type RawImport = {
   intact: boolean;
   payload_text: string;
 };
+
+export type PlaceSource = {
+  url: string | null;
+  title: string | null;
+  publisher: string | null;
+  retrieved_at: string;
+  content_sha256: string | null;
+  supports: string[];
+  attribution: string | null;
+  redistribution_allowed: boolean;
+};
+
+export type PlaceSuggestion = {
+  place_id: string;
+  canonical_name: string;
+  place_type: string;
+  record_status: string;
+  score: number;
+  reasons: string[];
+  confidence: 'high' | 'medium' | 'low';
+  confidence_basis: 'name_match_only';
+  verification_status: string;
+  within: { place_id: string; name: string; type: string; verified: boolean }[];
+  accommodation: {
+    brand: string | null;
+    street: string | null;
+    locality: string | null;
+    region_code: string | null;
+    verification_status: string;
+  } | null;
+  sources: PlaceSource[];
+  requires_confirmation: true;
+};
+
+export type PlaceSearchResult = {
+  query: string;
+  outcome: 'exact' | 'ambiguous' | 'weak' | 'none';
+  reason: string;
+  auto_link: false;
+  selected_place_id: null;
+  selection_required: boolean;
+  disambiguation: { required: boolean; reasons: string[]; check: string[] };
+  suggestions: PlaceSuggestion[];
+};
