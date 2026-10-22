@@ -36,3 +36,4 @@ Thumbs.db
 .vscode/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+.emulator-run/
