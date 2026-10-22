@@ -9,21 +9,29 @@ import HistoryRoute from '../../app/trip/[tripId]/history';
 import TripRoute from '../../app/trip/[tripId]/index';
 import SourceRoute from '../../app/trip/[tripId]/source';
 import TravelersRoute from '../../app/trip/[tripId]/travelers';
-import { routeId } from '../lib/routeParams';
+import { redirectSystemPath } from '../../app/+native-intent';
+import { MAX_LINK_LENGTH, routeId, safeSystemPath } from '../lib/routeParams';
 
 jest.unmock('expo-router');
 
 /* eslint-disable @typescript-eslint/no-require-imports */
+const path = require('path');
 const queryString: { parse: (q: string) => Record<string, unknown> } = require('query-string');
-const decode: (s: string) => string = require('decode-uri-component');
-const decoderPkg: { version: string } = require('decode-uri-component/package.json');
+// Resolve the copy query-string itself loads, not the top-level direct dependency.
+const fromQueryString = { paths: [path.dirname(require.resolve('query-string'))] };
+const decode: (s: string) => string = require(require.resolve('decode-uri-component', fromQueryString));
+const decoderPkg: { version: string } = require(require.resolve('decode-uri-component/package.json', fromQueryString));
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const TRIP = '3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b';
 const VERSION = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
 // GHSA-vcc3-ghjq-m6fr trigger: one long run of undecodable percent bytes. decode-uri-component 0.2.2 needs
-// ~30 s for 400 repetitions (measured 2026-10-21); the fixed decoder is linear.
-const HOSTILE = '%C2'.repeat(5000);
+// ~0.45 s for 100 and ~30 s for 400 repetitions (measured 2026-10-21); 0.5.0 handles 150 in ~1 ms. The count
+// is kept small so a regression to 0.2.x fails the time bound instead of hanging the test run.
+const HOSTILE = '%C2'.repeat(150);
+// 0.5.0 is still super-linear on many *distinct* malformed runs; links are capped at MAX_LINK_LENGTH for that.
+const distinctRuns = (n: number) =>
+  Array.from({ length: n }, (_, i) => `%C2%${(i >> 8).toString(16).padStart(2, '0')}%${(i & 255).toString(16).padStart(2, '0')}x`).join('');
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch as unknown as typeof fetch;
@@ -38,11 +46,18 @@ describe('decode-uri-component override', () => {
     expect(typeof decode).toBe('function'); // query-string 7 calls require(...) directly
   });
 
-  it('decodes hostile percent runs in linear time through query-string', () => {
+  it('decodes the advisory trigger quickly through query-string', () => {
     const started = Date.now();
-    const parsed = queryString.parse(`?a=${HOSTILE}&b=${'%E0%A4%A'.repeat(5000)}&c=${'%FF%FE'.repeat(5000)}`);
-    expect(Date.now() - started).toBeLessThan(2000);
+    const parsed = queryString.parse(`?a=${HOSTILE}&b=${'%E0%A4%A'.repeat(150)}&c=${'%FF%FE'.repeat(150)}`);
+    expect(Date.now() - started).toBeLessThan(250);
     expect(typeof parsed.a).toBe('string');
+  });
+
+  it('decodes a maximum-length link of distinct malformed runs quickly', () => {
+    const query = `?a=${distinctRuns(1000)}`.slice(0, MAX_LINK_LENGTH);
+    const started = Date.now();
+    queryString.parse(query);
+    expect(Date.now() - started).toBeLessThan(250);
   });
 
   it.each([
@@ -64,10 +79,23 @@ describe('decode-uri-component override', () => {
   });
 });
 
+describe('oversized system links', () => {
+  it('are redirected to the trip list before expo-router parses them', () => {
+    const long = `/trip/${TRIP}?a=${distinctRuns(20000)}`;
+    expect(long.length).toBeGreaterThan(MAX_LINK_LENGTH);
+    expect(redirectSystemPath({ path: long, initial: true })).toBe('/');
+    expect(safeSystemPath(`/trip/${TRIP}/draft/${VERSION}`)).toBe(`/trip/${TRIP}/draft/${VERSION}`);
+    expect(redirectSystemPath({ path: 'x'.repeat(MAX_LINK_LENGTH), initial: false })).toHaveLength(MAX_LINK_LENGTH);
+  });
+
+  it('never throws on non-string input', () => {
+    expect(redirectSystemPath({ path: undefined as unknown as string, initial: true })).toBe('/');
+  });
+});
+
 describe('routeId', () => {
   it('accepts server-issued ids only', () => {
     expect(routeId(TRIP)).toBe(TRIP);
-    expect(routeId(TRIP.toUpperCase())).toBe(TRIP.toUpperCase());
   });
 
   it.each([
@@ -84,6 +112,7 @@ describe('routeId', () => {
     [`${TRIP}%2F..`],
     ['pilot'],
     [HOSTILE],
+    [TRIP.toUpperCase()], // the server issues lowercase ids only
   ])('rejects %j', (value) => {
     expect(routeId(value as string | string[] | undefined)).toBeNull();
   });
@@ -126,7 +155,7 @@ describe('crafted deep links', () => {
 
   it('encoded dot segments are normalised by the router and never reach a trip screen', async () => {
     await open('/trip/%2E%2E');
-    expect(screen.getByText('Unmatched Route')).toBeTruthy();
+    expect(screen.queryByText('Link not recognised')).toBeNull(); // no trip screen mounted at all
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
@@ -134,7 +163,7 @@ describe('crafted deep links', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const started = Date.now();
     await open(`/trip/${TRIP}?x=${HOSTILE}&tripId=..%2F..%2Fme`);
-    expect(Date.now() - started).toBeLessThan(5000);
+    expect(Date.now() - started).toBeLessThan(1000);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("param 'tripId' was specified both in the path"));
     warn.mockRestore();
     expect(screen.queryByText('Link not recognised')).toBeNull();

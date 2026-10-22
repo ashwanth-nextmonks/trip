@@ -104,7 +104,7 @@ In the new terminal, check: `java -version` (must say 17), `adb --version`, `emu
    ```
    `10.0.2.2` is the emulator's address for your PC. Alternatively, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000`; that also works for a USB-connected phone. Then:
    ```powershell
-   cd C:\co-pilot	rippps\mobile
+   cd C:\co-pilot\trip\apps\mobile
    npx expo run:android             # first time: generates android/ (git-ignored), builds and installs the debug app
    ```
    The first build downloads Gradle 8.14.3 and the NDK and takes about 10–20 minutes. Later, when only JavaScript changed:

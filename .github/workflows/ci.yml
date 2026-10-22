@@ -92,6 +92,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
       - run: npm ci
+      - name: decode-uri-component resolves only to the patched vendored build (GHSA-vcc3-ghjq-m6fr)
+        run: |
+          npm ls decode-uri-component --all --parseable --long | tee duc.txt
+          test -s duc.txt && ! grep -v ":decode-uri-component@0.5.0-cjs.1:" duc.txt
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
