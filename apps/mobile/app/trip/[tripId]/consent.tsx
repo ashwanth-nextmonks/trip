@@ -1,8 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 
+import { InvalidLink } from '../../../src/components/InvalidLink';
+import { routeId } from '../../../src/lib/routeParams';
 import { ConsentScreen } from '../../../src/screens/ConsentScreen';
 
 export default function Route() {
-  const { tripId } = useLocalSearchParams<{ tripId: string }>();
-  return <ConsentScreen tripId={tripId} />;
+  const tripId = routeId(useLocalSearchParams<{ tripId: string }>().tripId);
+  return tripId ? <ConsentScreen tripId={tripId} /> : <InvalidLink />;
 }

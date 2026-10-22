@@ -67,14 +67,68 @@ After changing `.env`, restart Expo with a cleared cache: `npx expo start -c`.
 
 **Security:** only `EXPO_PUBLIC_*` values belong in `.env`, and they are bundled into the app. Never put API keys or database URLs there. Non-development builds refuse plain `http://` addresses by design.
 
-### 3a. Android emulator
-1. In Android Studio, open **Virtual Device Manager → Create virtual device** and choose a phone and a recent system image.
-2. Set the user environment variable `ANDROID_HOME` = `%LOCALAPPDATA%\Android\Sdk` and add `%LOCALAPPDATA%\Android\Sdk\platform-tools` to `Path`. Open a new terminal and check `adb --version`.
-3. Start the emulator (the ▶ button in Device Manager), then:
+### 3a. Android emulator with a development build (recommended)
+Toolchain this project needs (from Expo SDK 54 / React Native 0.81, checked 2026-10-21 in `node_modules` and the SDK 54 Android template):
+
+| Item | Required | Found on the dev PC (2026-10-21) |
+|---|---|---|
+| JDK | **17** (Gradle 8.14.3 runs on JDK 17–24) | Only Android Studio's bundled JDK **25**, which Gradle 8.14 cannot run on. **Install JDK 17** |
+| Android SDK Platform | 36 (`compileSdk`/`targetSdk` 36, `minSdk` 24) | android-36 installed |
+| Build-Tools | 36.0.0 | installed |
+| NDK | 27.1.12297006 (Gradle downloads it on the first build if missing) | only 28.2 installed |
+| System image / AVD | any x86_64 Google APIs image | `Pixel_9`, `Pixel_9_dev`, `Pixel_9_admin` (Android 37.1, x86_64, 16 KB pages) |
+
+**One-time setup (PowerShell, normal user):**
+```powershell
+winget install --id Microsoft.OpenJDK.17 -e        # or Azul Zulu 17; any JDK 17 works
+# Point the build at JDK 17 and the SDK (user scope; open a NEW terminal afterwards)
+$jdk = (Get-ChildItem "C:\Program Files\Microsoft" -Directory -Filter "jdk-17*" | Select-Object -First 1).FullName
+[Environment]::SetEnvironmentVariable("JAVA_HOME", $jdk, "User")
+[Environment]::SetEnvironmentVariable("ANDROID_HOME", "$env:LOCALAPPDATA\Android\Sdk", "User")
+$p = [Environment]::GetEnvironmentVariable("Path", "User")
+[Environment]::SetEnvironmentVariable("Path", "$p;$env:LOCALAPPDATA\Android\Sdk\platform-tools;$env:LOCALAPPDATA\Android\Sdk\emulator", "User")
+```
+In the new terminal, check: `java -version` (must say 17), `adb --version`, `emulator -list-avds`.
+
+**Every session (three terminals):**
+1. **Terminal 1, API:** run section 1 exactly, including `--host 0.0.0.0`.
+2. **Terminal 2, emulator:**
    ```powershell
-   npx expo start --go      # --go: use Expo Go (see section 4)
+   emulator -avd Pixel_9_dev        # or start it from Android Studio > Device Manager
+   adb devices                      # wait until it lists emulator-5554  device
    ```
-   Press **a**. Per Expo's docs, the CLI installs Expo Go on the emulator automatically and opens the app.
+3. **Terminal 3, app.** Set `apps\mobile\.env` to:
+   ```
+   EXPO_PUBLIC_API_URL=http://10.0.2.2:8000
+   EXPO_PUBLIC_DEV_USER=dev-traveler
+   ```
+   `10.0.2.2` is the emulator's address for your PC. Alternatively, run `adb reverse tcp:8000 tcp:8000` and use `http://127.0.0.1:8000`; that also works for a USB-connected phone. Then:
+   ```powershell
+   cd C:\co-pilot	rippps\mobile
+   npx expo run:android             # first time: generates android/ (git-ignored), builds and installs the debug app
+   ```
+   The first build downloads Gradle 8.14.3 and the NDK and takes about 10–20 minutes. Later, when only JavaScript changed:
+   ```powershell
+   npx expo start -c                # dev-client mode (the default here); press  a  to open on the emulator
+   ```
+   Rebuild with `npx expo run:android` after native changes: `app.json` plugins, a new native module, or an Expo SDK change.
+
+Plain `http://` works only because the **debug** build's manifest allows cleartext traffic (Expo SDK 54 template, `app/src/debug/AndroidManifest.xml`). Preview and production builds refuse non-https API URLs by design.
+
+**Smoke test on the emulator (record the results, don't assume them):**
+1. The trip list loads with no "Cannot reach the trip server" banner. Importing the pilot trip works.
+2. Opening a trip shows "Unknown" travel times and lists the publish blockers.
+3. **SOS** opens a confirmation, and **Open dialer** shows the dialer with 911 pre-filled. Do **not** place the call.
+4. A crafted deep link is refused:
+   ```powershell
+   adb shell am start -W -a android.intent.action.VIEW -d "tripcompanion://trip/..%2F..%2Fme%2Fdashboard"
+   ```
+   Expected: "Link not recognised", and no request appears in the API log.
+5. Turn on airplane mode in the emulator: the app shows the read-only offline copy.
+
+None of these steps had been run on this PC as of 2026-10-21 (JDK 17 was missing). Results from an emulator are not evidence for physical-device behaviour (GPS, background location, audio focus, notifications).
+
+**Fallback without a native build:** `npx expo start --go`, then press **a**. Expo CLI installs the Expo Go build that matches SDK 54 on the emulator. This is enough for the current screens, but not for future native modules.
 
 ### 3b. Physical Android phone
 ```powershell
@@ -87,7 +141,7 @@ Scan the QR code with the Expo Go app. **Caveat (see section 4):** the Play Stor
 - **Cloud (EAS):** `npx eas-cli build --profile development --platform android` (needs an Expo account). Install the resulting APK on the phone or emulator, then run `npx expo start` without `--go`.
 - **Local:** `npx expo run:android` (needs Android Studio's SDK and a JDK; produces a debug build).
 
-Neither has been run on this machine yet (no Android SDK, no Expo credentials).
+Neither had been run on this machine as of 2026-10-21. The Android SDK and AVDs are now installed, but JDK 17 is missing (see 3a), and there are no Expo credentials.
 
 ## 4. Expo Go vs development builds
 | | Expo Go | Development build |
@@ -118,3 +172,6 @@ npm run lint ; npm run typecheck ; npm test ; npx expo-doctor
 | Phone shows "Project is incompatible with this version of Expo Go" | SDK mismatch (project 54, store Expo Go 57). Use the emulator or a development build |
 | `.env` change has no effect | `npx expo start -c` |
 | `adb` not found | `ANDROID_HOME` and `Path` not set; open a new terminal after setting them |
+| Gradle: `Unsupported class file major version 69` or "incompatible Java" | `JAVA_HOME` points at JDK 25 (Android Studio's). Point it at JDK 17 and open a new terminal |
+| Build fails on a path longer than 260 characters | Enable long paths: Administrator PowerShell `New-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force`, then reboot |
+| App on emulator cannot reach API | `EXPO_PUBLIC_API_URL` must be `http://10.0.2.2:8000` (or use `adb reverse`). Restart Metro with `-c` after editing `.env` |
