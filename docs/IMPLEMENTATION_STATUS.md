@@ -57,7 +57,17 @@ M1 is conditionally signed off. It is **not** approved for production or for use
   - The capabilities probe is limited to curation roles.
   - `POST /v1/trips/{id}/assist` routes text to the *existing* proposal flow or to search; it never applies or links anything.
   - Mobile adds a "Search places" screen. Operations: `scripts/reindex_search.py [--check]`.
-- **Not verified:** any native build or emulator run (JDK 17 is missing on the dev PC); PostGIS and pg_trgm (absent from the local PostgreSQL 16.2 build); CI (there is still no remote).
+- **Android launch (2026-10-22):** JDK 17 installed. The Expo development build was built and installed on three Android 17 emulators. The smoke test of the existing features passes. Evidence: [acceptance/android/](acceptance/android/).
+- **Offline trip package (2026-10-22):**
+  - A user-controlled download of the itinerary, places and bookings: versioned manifest, per-part SHA-256, atomic activation, resumable downloads, storage checks, freshness warnings.
+  - Encrypted at rest with a per-trip key; crypto-shredding on removal; retention 30 days after the trip.
+  - Tested on emulators.
+  - Maps and audio are not included (blocked on a licensed provider and approved narration).
+  - Design: [OFFLINE_PACKAGE.md](OFFLINE_PACKAGE.md). Phone instructions: [PHONE_PILOT.md](PHONE_PILOT.md).
+- **Not verified:**
+  - Any physical phone; iOS (no Mac and no EAS account).
+  - PostGIS and pg_trgm (absent from the local PostgreSQL 16.2 build).
+  - CI (there is still no remote).
 
 ## CR-005 — canonical place registry (added to M1, 2026-10-12)
 - **Implemented:**

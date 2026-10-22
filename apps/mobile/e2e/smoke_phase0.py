@@ -73,14 +73,18 @@ def t_dashboard(d: Device) -> None:
 
 @check("itinerary shows all 7 days with unknowns as unknown")
 def t_itinerary(d: Device) -> None:
-    d.tap("^Open trip$", exact=False, scroll=False)
+    for _ in range(3):  # retry a tap lost during a re-render
+        d.tap("^Open trip$", exact=False, scroll=False)
+        if d.find("Day 1 ·") or not d.find("^Open trip$"):
+            break
     d.wait_for("Day 1 ·", timeout=60)
     d.screenshot("itinerary-top")
-    assert "Travel time: Unknown" in d.screen_text(), "travel time must be shown as Unknown"
     seen: set[int] = set()
     text = ""
+    all_text = ""
     for _ in range(40):
         text = d.screen_text()
+        all_text += text
         for n in range(1, 8):
             if f"Day {n} ·" in text:
                 seen.add(n)
@@ -89,6 +93,7 @@ def t_itinerary(d: Device) -> None:
         d.scroll()
     d.screenshot("itinerary-bottom")
     assert seen == set(range(1, 8)), f"days seen: {sorted(seen)}"
+    assert "Travel time: Unknown" in all_text, "travel time must be shown as Unknown"
     d.scroll_to_top()
 
 

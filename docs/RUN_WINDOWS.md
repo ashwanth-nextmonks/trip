@@ -24,10 +24,10 @@ $env:DATABASE_URL = "sqlite:///./trip_dev.db"
 .\.venv\Scripts\alembic upgrade head        # creates/updates the local database (revisions 0001-0005)
 .\.venv\Scripts\python scripts\seed_places.py   # pilot place catalog (idempotent)
 .\.venv\Scripts\python scripts\reindex_search.py --check   # search index consistent with the catalog (exit 0)
-.\.venv\Scripts\uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+.\.venv\Scripts\uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 - Check it from the PC: open `http://127.0.0.1:8000/health`. Interactive docs: `http://127.0.0.1:8000/docs` (development only).
-- `--host 0.0.0.0` is what makes the API reachable from a phone or emulator. `127.0.0.1` alone is not.
+- Keep `--host 127.0.0.1`: the API uses development header auth (anyone who can reach it can act as any user). The emulator still reaches it as `10.0.2.2` (the emulator's alias for the PC's loopback), and a USB phone reaches it through `adb reverse` (see docs/PHONE_PILOT.md). Binding `0.0.0.0` exposes it to your whole network; section 2 is the discouraged exception.
 - The `$env:` variables only last for that terminal session. Set them again in every new terminal.
 
 **Optional end-to-end check against the running API** (terminal 3, with the API running):
@@ -39,7 +39,8 @@ cd C:\co-pilot\trip\services\api
 ```
 This imports the pilot trip as the `e2e-demo-traveler` dev user. It publishes a demo version, using **demo inputs** for timezones and acknowledgements.
 
-## 2. Make the API reachable on your LAN (physical phone only)
+## 2. Make the API reachable on your LAN (discouraged: prefer USB, see docs/PHONE_PILOT.md)
+This exposes the development-auth API to every device on the network. Use it only on a trusted private network, and only if USB is not possible.
 1. **Find your PC's LAN IP:** run `ipconfig` and use the **IPv4 Address** of the Wi-Fi or Ethernet adapter you're connected through (for example `192.168.1.50`). Ignore `vEthernet (WSL/Hyper-V)` adapters.
 2. **Same network:** the phone and PC must be on the same Wi-Fi. Guest networks with client isolation block this.
 3. **Private network profile:** Windows **Settings → Network & internet → Wi-Fi → (network) → Network profile type: Private**.
@@ -73,10 +74,10 @@ Toolchain this project needs (from Expo SDK 54 / React Native 0.81, checked 2026
 
 | Item | Required | Found on the dev PC (2026-10-21) |
 |---|---|---|
-| JDK | **17** (Gradle 8.14.3 runs on JDK 17–24) | Only Android Studio's bundled JDK **25**, which Gradle 8.14 cannot run on. **Install JDK 17** |
+| JDK | **17** (Gradle 8.14.3 runs on JDK 17–24) | Microsoft OpenJDK **17.0.20** installed 2026-10-22 (`winget`), with `JAVA_HOME` set. Android Studio's bundled JDK 25 does not work |
 | Android SDK Platform | 36 (`compileSdk`/`targetSdk` 36, `minSdk` 24) | android-36 installed |
 | Build-Tools | 36.0.0 | installed |
-| NDK | 27.1.12297006 (Gradle downloads it on the first build if missing) | only 28.2 installed |
+| NDK | 27.1.12297006 (Gradle downloads it on the first build if missing) | downloaded by the first build (2026-10-22) |
 | System image / AVD | any x86_64 Google APIs image | `Pixel_9`, `Pixel_9_dev`, `Pixel_9_admin` (Android 37.1, x86_64, 16 KB pages) |
 
 **One-time setup (PowerShell, normal user):**
@@ -92,7 +93,7 @@ $p = [Environment]::GetEnvironmentVariable("Path", "User")
 In the new terminal, check: `java -version` (must say 17), `adb --version`, `emulator -list-avds`.
 
 **Every session (three terminals):**
-1. **Terminal 1, API:** run section 1 exactly, including `--host 0.0.0.0`.
+1. **Terminal 1, API:** run section 1 exactly (`--host 127.0.0.1`).
 2. **Terminal 2, emulator:**
    ```powershell
    emulator -avd Pixel_9_dev        # or start it from Android Studio > Device Manager
@@ -127,7 +128,25 @@ Plain `http://` works only because the **debug** build's manifest allows clearte
    Expected: "Link not recognised", and no request appears in the API log.
 5. Turn on airplane mode in the emulator: the app shows the read-only offline copy.
 
-None of these steps had been run on this PC as of 2026-10-21 (JDK 17 was missing). Results from an emulator are not evidence for physical-device behaviour (GPS, background location, audio focus, notifications).
+**Done on this PC on 2026-10-22:** first build 15 minutes (later builds under 1 minute); installed and tested on `Pixel_9`, `Pixel_9_dev` and `Pixel_9_admin` (Android 17). Results and screenshots are in `docs/acceptance/android/`. Results from an emulator are not evidence for physical-device behaviour (GPS, background location, audio focus, notifications, Keystore hardware).
+
+**Notes from the first run:**
+- `--device` takes the AVD name (`Pixel_9`), not the adb serial.
+- Use `npx expo start --dev-client --localhost` together with `adb reverse tcp:8081 tcp:8081`. Otherwise the development client looks for Metro on your LAN IP.
+- On the first launch, the Expo developer menu sheet covers the app. Close it with the × button.
+
+**Automated emulator tests** (API on 8002 behind the fault proxy on 8000; both loopback):
+```powershell
+cd C:\co-pilot\trip\services\api
+$env:APP_ENV="development"; $env:DATABASE_URL="sqlite:///C:/co-pilot/trip/.emulator-run/pilot_emu.db"
+.\.venv\Scripts\uvicorn app.main:app --host 127.0.0.1 --port 8002            # terminal 1
+cd C:\co-pilot\trip
+services\api\.venv\Scripts\python apps\mobile\e2e\fault_proxy.py --listen 8000 --upstream http://127.0.0.1:8002 --control .emulator-run\proxy-control.json   # terminal 2
+# terminal 3: Metro as above, then:
+services\api\.venv\Scripts\python apps\mobile\e2e\smoke_phase0.py --serial emulator-5554 --out .emulator-run\phase0
+services\api\.venv\Scripts\python apps\mobile\e2e\offline_phase3.py --serial emulator-5554 --out .emulator-run\phase3 --control .emulator-run\proxy-control.json
+```
+The offline test switches on airplane mode and briefly fills the emulator's storage. It refuses to run on a physical device.
 
 **Fallback without a native build:** `npx expo start --go`, then press **a**. Expo CLI installs the Expo Go build that matches SDK 54 on the emulator. This is enough for the current screens, but not for future native modules.
 
@@ -169,7 +188,7 @@ npm run lint ; npm run typecheck ; npm test ; npx expo-doctor
 | Symptom | Fix |
 |---|---|
 | `RuntimeError: AUTH_MODE=dev is only allowed when APP_ENV is development or test` | Set `$env:APP_ENV = "development"` in that terminal |
-| App shows "Cannot reach the trip server" | Wrong `EXPO_PUBLIC_API_URL`, API not started with `--host 0.0.0.0`, firewall, or network not Private. Test `/health` in the phone's browser first |
+| App shows "Cannot reach the trip server" | Wrong `EXPO_PUBLIC_API_URL` (emulator `http://10.0.2.2:8000`; USB phone `http://127.0.0.1:8000` with `adb reverse tcp:8000 tcp:8000`), or the API is not running. Restart Metro with `-c` after editing `.env` |
 | Phone shows "Project is incompatible with this version of Expo Go" | SDK mismatch (project 54, store Expo Go 57). Use the emulator or a development build |
 | `.env` change has no effect | `npx expo start -c` |
 | `adb` not found | `ANDROID_HOME` and `Path` not set; open a new terminal after setting them |

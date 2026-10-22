@@ -1,0 +1,9 @@
+PASS  1 download trip online (itinerary, places, bookings)
+PASS  2-3 airplane mode, force-close, reopen: offline copy listed
+PASS  4-5 navigate all days, read places and bookings offline
+PASS  6 SOS visible offline, no claim of contact
+PASS  8 restore connectivity and refresh safely
+PASS  9a interrupted download keeps the working copy, then resumes
+PASS  9b insufficient storage refuses download and keeps the copy
+PASS  10a remove offline copy deletes it from the device
+PASS  10b delete all my data removes offline copies and the key

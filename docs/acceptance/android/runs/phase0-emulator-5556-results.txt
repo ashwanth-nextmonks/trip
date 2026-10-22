@@ -1,0 +1,8 @@
+PASS  dashboard loads from the API
+PASS  itinerary shows all 7 days with unknowns as unknown
+PASS  version history opens
+PASS  draft change request: preview, apply, approval gate
+PASS  place search: misspelling and ambiguous hotel
+PASS  assist (API only; no mobile UI exists for it)
+PASS  SOS visible and opens the dialer without calling
+PASS  crafted deep link is refused

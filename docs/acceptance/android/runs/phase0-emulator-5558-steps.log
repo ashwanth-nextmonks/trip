@@ -1,0 +1,41 @@
+[05:24:50] == dashboard loads from the API
+[05:25:08] tap 'Import pilot itinerary'
+[05:25:38] screenshot 01-dashboard.png
+[05:25:38] == itinerary shows all 7 days with unknowns as unknown
+[05:25:40] tap '^Open trip$'
+[05:25:47] screenshot 02-itinerary-top.png
+[05:25:59] screenshot 03-itinerary-bottom.png
+[05:26:09] == version history opens
+[05:26:11] tap '^Version history$'
+[05:26:17] screenshot 04-history.png
+[05:26:18] == draft change request: preview, apply, approval gate
+[05:26:30] tap 'Edit itinerary \\(new draft\\)'
+[05:26:35] screenshot 05-draft.png
+[05:26:37] tap 'Describe the change you want'
+[05:26:42] tap '^Preview change$'
+[05:26:47] screenshot 06-proposal-preview.png
+[05:26:49] tap '^Apply to draft$'
+[05:26:54] screenshot 07-applied.png
+[05:27:31] screenshot 08-diff.png
+[05:27:50] screenshot 09-approval-gate-blocked.png
+[05:28:03] == place search: misspelling and ambiguous hotel
+[05:28:19] tap '^Search places$'
+[05:28:25] tap 'Place name to search'
+[05:28:29] tap '^Search$'
+[05:28:34] screenshot 10-search-misspelling.png
+[05:28:36] tap 'Place name to search'
+[05:28:41] tap '^Search$'
+[05:28:45] screenshot 11-search-hotel-disambiguation.png
+[05:28:46] == assist (API only; no mobile UI exists for it)
+[05:28:46] assist search -> Hoover Dam
+[05:28:46] == SOS visible and opens the dialer without calling
+[05:29:06] tap '^Emergency help$'
+[05:29:11] screenshot 12-sos.png
+[05:29:13] tap 'Open 911 dialer'
+[05:29:17] screenshot 13-sos-confirm.png
+[05:29:19] tap '^Open dialer$'
+[05:29:24] screenshot 14-dialer-prefilled-not-called.png
+[05:29:24] focus after dialer: mCurrentFocus=Window{c5e05c0 u0 com.google.android.dialer/com.android.dialer.main.impl.MainActivityDialAlias}
+[05:29:26] telecom call records: 0
+[05:29:26] == crafted deep link is refused
+[05:29:47] screenshot 15-deeplink-refused.png

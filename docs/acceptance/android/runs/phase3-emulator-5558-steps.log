@@ -1,0 +1,54 @@
+[05:12:24] trip d544ea52-415b-48a7-8ff5-62347f16cf86 published with a linked place and a private reservation
+[05:12:24] == 1 download trip online (itinerary, places, bookings)
+[05:12:42] tap '^Open trip$'
+[05:12:53] tap '^Download trip for offline use$'
+[05:12:59] screenshot 01-downloaded.png
+[05:12:59] plaintext hits in offline DB for 'Synthetic Canyon Lodge': 0
+[05:12:59] plaintext hits in offline DB for 'Hoover Dam': 0
+[05:12:59] plaintext hits in offline DB for '****1234': 0
+[05:12:59] plaintext hits in offline DB for 'vegas-pilot-2026': 0
+[05:12:59] == 2-3 airplane mode, force-close, reopen: offline copy listed
+[05:13:21] screenshot 02-offline-reopened-list.png
+[05:13:21] == 4-5 navigate all days, read places and bookings offline
+[05:13:23] tap 'Open offline copy: vegas-pilot-2026'
+[05:13:27] screenshot 03-offline-copy-top.png
+[05:14:20] screenshot 04-offline-copy-bottom.png
+[05:14:20] == 6 SOS visible offline, no claim of contact
+[05:14:32] tap '^Emergency help$'
+[05:14:37] screenshot 05-offline-sos.png
+[05:14:38] == 8 restore connectivity and refresh safely
+[05:15:00] tap '^Open trip$'
+[05:15:11] tap '^Refresh offline copy$'
+[05:15:14] screenshot 06-refresh-up-to-date.png
+[05:15:21] tap '^Refresh offline copy$'
+[05:15:27] stored parts per package after replacement: {'ee9a033f14630b698f759e171039b94aacbd01447a5b538aeaf07002e7fc8dd6': 3}
+[05:15:41] tap 'Open offline copy'
+[05:16:38] screenshot 07-refresh-new-content.png
+[05:16:39] == 9a interrupted download keeps the working copy, then resumes
+[05:16:58] tap '^Open trip$'
+[05:17:08] tap '^Refresh offline copy$'
+[05:17:13] screenshot 08-interrupted.png
+[05:17:28] tap 'Open offline copy'
+[05:18:31] tap '^Refresh offline copy$'
+[05:18:37] screenshot 09-resumed.png
+[05:18:51] tap 'Open offline copy'
+[05:19:48] == 9b insufficient storage refuses download and keeps the copy
+[05:20:08] tap '^Open trip$'
+[05:20:12] free 4879608 KB before filling
+[05:20:13] after fill: /dev/block/dm-6  10167132 10019676         0 100% /data/user/0
+[05:20:19] tap '^Refresh offline copy$'
+[05:20:23] screenshot 10-insufficient-storage.png
+[05:20:42] tap '^Open trip$'
+[05:21:00] tap 'Open offline copy'
+[05:21:58] == 10a remove offline copy deletes it from the device
+[05:22:17] tap '^Open trip$'
+[05:22:35] tap 'Open offline copy'
+[05:23:24] tap '^Remove offline copy$'
+[05:23:29] tap '^Remove$'
+[05:23:37] screenshot 11-removed.png
+[05:23:37] == 10b delete all my data removes offline copies and the key
+[05:23:55] tap '^Open trip$'
+[05:24:06] tap '^Download trip for offline use$'
+[05:24:32] tap '^Delete all my data$'
+[05:24:37] tap '^Delete everything$'
+[05:24:45] screenshot 12-deleted-all.png

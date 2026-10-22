@@ -1,0 +1,6 @@
+10-22 05:16:42.681 I/ReactNativeJS(22784): Running "main" with {"rootTag":1,"initialProps":{},"fabric":true}
+10-22 05:19:52.374 I/ReactNativeJS(24074): Running "main" with {"rootTag":1,"initialProps":{},"fabric":true}
+10-22 05:20:26.239 I/ReactNativeJS(24424): Running "main" with {"rootTag":1,"initialProps":{},"fabric":true}
+10-22 05:22:01.649 I/ReactNativeJS(25112): Running "main" with {"rootTag":1,"initialProps":{},"fabric":true}
+10-22 05:23:40.601 I/ReactNativeJS(25846): Running "main" with {"rootTag":1,"initialProps":{},"fabric":true}
+10-22 05:24:14.891 I/ReactNativeJS(26157): Running "main" with {"rootTag":1,"initialProps":{},"fabric":true}

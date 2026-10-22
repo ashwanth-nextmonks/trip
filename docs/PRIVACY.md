@@ -17,7 +17,8 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 | Imported reservations (property name, address, dates, provider ref, **masked** confirmation number) | Server `reservation_imports`, `reservation_matches` (private to the trip) | Match a booking to a catalog property | Until the trip or account is deleted |
 | Private place candidates (names the user submitted that are not in the catalog) | Server `place_candidates` | Keep unresolved user places without publishing them | Until the trip or account is deleted; never published without curator verification |
 | Shared place catalog (CR-005) | Server `places`, `place_facts`, … | Destination knowledge | Contains **no** user, trip or reservation data |
-| Offline itinerary copy (itinerary, fixed times; no profiles, no location) | Device, app-private expo-sqlite kv-store | Read-only offline view | Deleted with the trip or account, when the server reports the trip gone, or 30 days after the trip ends |
+| Offline trip package, downloaded only when the user taps **Download trip for offline use**: itinerary, saved place facts with sources, fixed times, the user's reservations (property name, locality, dates, **masked** confirmation; no street address); no profiles, no location | Device, app-private SQLite `offline-packages.db`. Everything is sealed with AES-256-GCM using a random **per-trip** key held by expo-secure-store (Android Keystore). Only ids, state, the trip end date and timestamps are in clear | Reading the trip without a connection | The user removes it, deletes the trip or the account, or the trip is gone from the server (checked whenever the trip list loads). It is also removed 30 days after the trip ends. Removal destroys that trip's key (crypto-shredding), with `secure_delete` and a WAL truncation |
+| Legacy automatic itinerary snapshot (earlier builds only) | Device kv-store | Retired | Deleted at app start; no longer written |
 
 **Not collected in M1:** location (no location permission or API is used), contacts, photos, microphone, background activity, or analytics.
 
@@ -32,13 +33,14 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 ## Deletion
 - `DELETE /v1/trips/{id}` removes the trip and everything under it (database cascades plus explicit audit cleanup).
 - `DELETE /v1/me` removes every trip, profile, consent, audit and idempotency row for the user. It also removes the user's curation roles. It does **not** remove curation audit events or the proposer/approver ids on fact proposals. Those record staff actions on shared catalog data (who published which fact) and are kept for 400 days for accountability. Curation endpoints never read or return trips, reservations, profiles or private place candidates.
-- The app offers "Delete trip" and "Delete all my data". Both also clear the device copy.
+- The app offers "Delete trip" and "Delete all my data". Both also remove the offline copy from this device and destroy its key(s). "Delete all my data" needs a connection, because it deletes server data. Two device-only actions work offline and leave the server unchanged: "Remove offline copy" (per trip) and "Remove all offline copies from this device".
+- **Backups:** Android backup and device-to-device transfer are disabled (`allowBackup=false`). The keys never leave the keystore anyway. If a copy is ever restored without its key, the app reports it as damaged and replaces it on the next refresh; it never shows partial data. iOS backup exclusion is not implemented yet (no iOS build exists).
 
 ## Retention job
 Run `python scripts/purge_expired.py` from `services/api` daily (`app/retention.py`). Scheduling it is a deployment task and is **not configured yet**.
 
-## Encryption decision (M1)
-The device copy is stored unencrypted in app-private storage. It holds no profiles and no location. **Before M3** offline trip packs (which may include richer data), use encrypted storage: a key in expo-secure-store and an encrypted database. Server data in transit must use HTTPS: non-development app builds refuse plain `http://` API URLs.
+## Encryption decision (updated 2026-10-22)
+Offline data on the device is encrypted (see the table above and `docs/OFFLINE_PACKAGE.md`). The earlier unencrypted automatic snapshot is retired and wiped at app start. Server data in transit must use HTTPS: non-development app builds refuse plain `http://` API URLs. Not yet done: screenshot and app-switcher protection for the bookings screen, and iOS backup exclusion.
 
 ## Authentication
 M1 uses development-only header authentication. The server refuses it unless `APP_ENV` is explicitly `development` or `test`, and checks this per request. Production authentication is a prerequisite for any real deployment.

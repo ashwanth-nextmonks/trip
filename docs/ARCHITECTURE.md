@@ -13,7 +13,7 @@
 
 ## Mobile
 - Expo Router navigation.
-- Read-only offline snapshot in expo-sqlite kv-store (encrypted storage before M3).
+- User-controlled offline trip package (`trip-offline-package/1`) in app-private SQLite, encrypted per trip; see docs/OFFLINE_PACKAGE.md. The earlier automatic kv-store snapshot is retired.
 - Accessible large controls; SOS on every screen.
 - Choose a map SDK only after proving Android/iOS compatibility, offline licensing and background requirements with pinned versions.
 
