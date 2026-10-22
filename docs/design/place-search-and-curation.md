@@ -65,6 +65,15 @@ SQLite lacks `pg_trgm` and PostGIS. The prefilter uses a portable fallback: exac
 - No query reads private tables.
 
 ## 2. Basic curation (no dashboard)
+
+**Status (2026-10-21): slice T-CR005-C1 is implemented** (`app/places/curation.py`, `curation_api.py`, migration 0004). It covers:
+- sources with `content_sha256`;
+- licence-gated snapshots;
+- fact proposals with `checked_at` taken from the source's retrieval time;
+- an admin-only queue;
+- explicit four-eyes approval, revision history, conflict acknowledgement and a curation audit log.
+
+The other write endpoints below (places, aliases, relationships, merge, promote) are **not** implemented yet. Operator runbook: [docs/CURATION.md](../CURATION.md).
 **Goal:** let an authorised curator perform the handful of actions the catalog review needs, through audited API endpoints. No UI beyond what exists.
 
 - **Role:** a `curator` role on users, checked server-side (`require_curator`). The dev header gets a curator flag only in development/test. **Production auth remains a prerequisite.**

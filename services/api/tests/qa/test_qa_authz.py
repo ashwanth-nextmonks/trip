@@ -135,6 +135,8 @@ def test_every_route_with_foreign_ids_returns_404(api, other_api, client):
     covered = 0
     for method, path in _routes(client):
         params = set(PARAM_RE.findall(path))
+        if path.startswith("/v1/curation/"):
+            continue  # role-gated shared-catalog routes, not owner-scoped: covered by tests/test_curation.py
         if not params & ID_PARAMS:
             continue
         unknown = params - ID_PARAMS - {"scope"}
@@ -220,7 +222,7 @@ def test_every_v1_route_requires_identity(client, api):
         if path.startswith("/v1/meta/") or path == "/v1/emergency/us":
             continue
         params = set(PARAM_RE.findall(path))
-        url = path.format(**{p: s[p] for p in params})
+        url = path.format(**{p: s.get(p, "00000000-0000-4000-8000-000000000000") for p in params})
         headers = {"Idempotency-Key": f"anon-{uuid.uuid4()}"}
         r = client.request(method, url, json=bodies.get((method, path)), headers=headers)
         assert r.status_code == 401, (method, path, r.status_code)

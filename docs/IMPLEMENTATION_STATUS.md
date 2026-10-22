@@ -39,6 +39,19 @@
 | `npm audit --audit-level=critical` | exit 0; 65 advisories (0 critical, 46 high, 19 moderate) — see SECURITY_DEPENDENCIES.md |
 | Live smoke test (uvicorn + migrated SQLite) | health OK; import OK; 29 publish blockers on import; 401 without auth |
 
+## Controlled sprint after conditional M1 sign-off (2026-10-21)
+M1 is conditionally signed off. It is **not** approved for production or for use on physical devices. No new product features were added.
+
+- **Workstream A (security and mobile readiness).** Commits `c1fb5d9` and `10ca744`.
+  - decode-uri-component DoS (GHSA-vcc3-ghjq-m6fr): a vendored CommonJS build of the fixed 0.5.0, plus an incoming-link length cap.
+  - Deep-link ids are validated before they reach API paths.
+  - CI guard on the override, and a Windows emulator guide.
+  - Details: [SECURITY_DEPENDENCIES.md](SECURITY_DEPENDENCIES.md), [RUN_WINDOWS.md](RUN_WINDOWS.md) §3a.
+- **Workstream B (T-CR005-C1 minimal curation).** Migration 0004.
+  - Contents: source registration with content hashes; licence-gated snapshots; fact proposals; an admin-only review queue; explicit four-eyes approval; revision history; freshness policy; conflict and value-change acknowledgement; curation audit log.
+  - Runbook: [CURATION.md](CURATION.md).
+- **Not verified:** any native build or emulator run (JDK 17 is missing on the dev PC); PostGIS and pg_trgm (absent from the local PostgreSQL 16.2 build); CI (there is still no remote).
+
 ## CR-005 — canonical place registry (added to M1, 2026-10-12)
 - **Implemented:**
   - Shared place graph: places, aliases, provider ids, typed relationships, versioned source-attributed facts, accommodations, place status events (CR-003), narration scripts.

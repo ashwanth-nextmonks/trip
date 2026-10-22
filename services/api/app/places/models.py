@@ -77,6 +77,25 @@ class Source(Base):
     publisher: Mapped[str | None] = mapped_column(String(200), nullable=True)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # SHA-256 of the exact bytes retrieved, declared at registration. NULL for pilot seeds (no hash was kept).
+    content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    registered_by: Mapped[str | None] = mapped_column(String(64), nullable=True)  # NULL = seed loader
+    registered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class SourceSnapshot(Base):
+    """Verbatim copy of a source document, stored only when the provider's licence allows storage and never
+    beyond its cache limit. Its hash must equal the source's declared content_sha256."""
+
+    __tablename__ = "source_snapshots"
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id", ondelete="CASCADE"), primary_key=True)
+    media_type: Mapped[str] = mapped_column(String(100))
+    content_text: Mapped[str] = mapped_column(Text)
+    content_sha256: Mapped[str] = mapped_column(String(64))
+    byte_length: Mapped[int] = mapped_column(Integer)
+    stored_by: Mapped[str] = mapped_column(String(64))
+    stored_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)  # None = no cap
 
 
 class Place(Base):
@@ -200,6 +219,75 @@ class PlaceFact(Base):
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)
     supersedes_id: Mapped[str | None] = mapped_column(ForeignKey("place_facts.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+PROPOSAL_STATUSES = ("pending", "approved", "rejected")
+EVIDENCE_CHECKS = ("matched_snapshot", "no_snapshot", "no_evidence")
+
+
+class FactProposal(Base):
+    """A curator's proposed fact version. Nothing reaches place_facts until a different curation admin
+    approves it; the same constraints as place_facts apply here so a bad proposal cannot even be queued."""
+
+    __tablename__ = "place_fact_proposals"
+    __table_args__ = (
+        CheckConstraint(_in("status", PROPOSAL_STATUSES), name="ck_proposal_status"),
+        CheckConstraint(_in("claim_status", CLAIM_STATUSES), name="ck_proposal_claim"),
+        CheckConstraint(_in("value_status", ("known", "unknown")), name="ck_proposal_value_status"),
+        CheckConstraint("value_status = 'known' OR value IS NULL", name="ck_proposal_unknown_has_no_value"),
+        CheckConstraint("claim_status = 'unverified' OR source_id IS NOT NULL", name="ck_proposal_sourced"),
+        CheckConstraint("claim_status <> 'verified' OR evidence IS NOT NULL", name="ck_proposal_verified_evidence"),
+        CheckConstraint("expires_at IS NULL OR expires_at > checked_at", name="ck_proposal_expiry_order"),
+        CheckConstraint(_in("evidence_check", EVIDENCE_CHECKS), name="ck_proposal_evidence_check"),
+        CheckConstraint("(status = 'pending') = (decided_by IS NULL)", name="ck_proposal_decided"),
+        CheckConstraint("(status = 'approved') = (published_fact_id IS NOT NULL)", name="ck_proposal_published"),
+        CheckConstraint("decided_by IS NULL OR decided_by <> proposed_by", name="ck_proposal_four_eyes"),
+        # One pending proposal per fact and source; closes the race in the application-level duplicate check.
+        Index(
+            "uq_pending_fact_proposal",
+            "place_id", "fact_key", "language", text("coalesce(source_id, '')"),
+            unique=True, sqlite_where=text("status = 'pending'"), postgresql_where=text("status = 'pending'"),
+        ),
+    )  # fmt: skip
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    place_id: Mapped[str] = mapped_column(ForeignKey("places.id", ondelete="CASCADE"), index=True)
+    fact_key: Mapped[str] = mapped_column(String(60))
+    language: Mapped[str] = mapped_column(String(20), default="en")
+    value: Mapped[Any] = mapped_column(JSONNullable, nullable=True)
+    value_status: Mapped[str] = mapped_column(String(10))
+    claim_status: Mapped[str] = mapped_column(String(20))
+    evidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    curator_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_id: Mapped[str | None] = mapped_column(ForeignKey("sources.id"), nullable=True)
+    checked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # server-derived, never client-set
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    confidence: Mapped[float] = mapped_column(Float)
+    evidence_check: Mapped[str] = mapped_column(String(20))
+    conflicts: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    proposed_by: Mapped[str] = mapped_column(String(64))
+    # Authentication mode the proposer and approver used. "dev" (header) identities are not attributable people.
+    auth_mode: Mapped[str] = mapped_column(String(20))
+    proposed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    conflicts_acknowledged: Mapped[bool] = mapped_column(Boolean, default=False)
+    published_fact_id: Mapped[str | None] = mapped_column(ForeignKey("place_facts.id"), nullable=True)
+
+
+class CurationAuditEvent(Base):
+    """Append-only record of every curation write (staff actions on shared catalog data). Kept apart from
+    per-user trip audit so that a curator deleting their own account does not erase who published a fact."""
+
+    __tablename__ = "curation_audit_events"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    actor: Mapped[str] = mapped_column(String(64), index=True)
+    action: Mapped[str] = mapped_column(String(60))
+    entity_type: Mapped[str] = mapped_column(String(30))
+    entity_id: Mapped[str] = mapped_column(String(64), index=True)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONType)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class Accommodation(Base):

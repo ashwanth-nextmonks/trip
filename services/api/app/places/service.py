@@ -191,6 +191,9 @@ def _licensed_expiry(
     return expires_at
 
 
+licensed_expiry = _licensed_expiry
+
+
 def add_external_id(
     db: Session,
     place_id: str,
@@ -276,9 +279,11 @@ def add_fact(
     evidence: str | None = None,
     curator_note: str | None = None,
     language: str = "en",
+    also_supersedes: list[PlaceFact] | None = None,
 ) -> PlaceFact:
     """Append a fact version. A newer fact from the same source supersedes the previous one; facts
-    from different sources coexist (and are reported as conflicting when they disagree)."""
+    from different sources coexist (and are reported as conflicting when they disagree).
+    `also_supersedes`: current facts from earlier retrievals of the same document (curation re-checks)."""
     if fact_key in FORBIDDEN_FACT_KEYS:
         raise CatalogError("FACT_KEY_FORBIDDEN", f"'{fact_key}' is live provider data and is never stored")
     expires_at = _licensed_expiry(db, source_id, checked_at, expires_at)
@@ -293,6 +298,10 @@ def add_fact(
             PlaceFact.source_id.is_(None) if source_id is None else PlaceFact.source_id == source_id,
         )
     ).first()
+    priors = [p for p in [prior, *(also_supersedes or [])] if p is not None]
+    if any((p.place_id, p.fact_key, p.language) != (place_id, fact_key, language) for p in priors):
+        raise CatalogError("FACT_SUPERSEDE_INVALID", "Only a version of the same fact can be superseded")
+    prior = max(priors, key=lambda p: p.version, default=None)
     version = (
         db.scalar(
             select(func.max(PlaceFact.version)).where(
@@ -301,8 +310,9 @@ def add_fact(
         )
         or 0
     ) + 1
-    if prior is not None:
-        prior.is_current = False
+    for p in priors:
+        p.is_current = False
+    if priors:
         db.flush()  # the partial unique index allows one current fact per (place, key, language, source)
     fact = PlaceFact(
         place_id=place_id,
@@ -348,7 +358,7 @@ def source_json(src: Source, providers: dict[str, DataProvider]) -> dict[str, An
     prov = providers.get(src.provider_id)
     return {
         "url": src.url, "title": src.title, "publisher": src.publisher,
-        "retrieved_at": aware(src.retrieved_at).isoformat(),
+        "retrieved_at": aware(src.retrieved_at).isoformat(), "content_sha256": src.content_sha256,
         "attribution": prov.attribution_text if prov and prov.attribution_required else None,
         "redistribution_allowed": bool(prov and prov.redistribution_allowed),
     }  # fmt: skip

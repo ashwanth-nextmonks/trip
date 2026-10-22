@@ -12,6 +12,8 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 | Text typed into change requests | Server `edit_proposals.input_text` | Show what was asked | Redacted 30 days after the proposal is decided |
 | Stored write responses (idempotency) | Server | Safe retries | 24 hours; deleted with the trip or traveler |
 | Audit log (ids, actions, field names; no profile contents) | Server | Accountability | 400 days, or until the trip or account is deleted |
+| Curation staff records: roles, curation audit log (actor id, action, catalog ids), proposer/approver ids on fact proposals | Server | Accountability for published shared facts | Audit: 400 days. Proposals: kept with the catalog. Roles: removed with the account |
+| Source snapshots (verbatim public pages, no user data) | Server | Re-proving quoted evidence | Only where the provider licence allows storage; deleted when the licence cache period ends |
 | Imported reservations (property name, address, dates, provider ref, **masked** confirmation number) | Server `reservation_imports`, `reservation_matches` (private to the trip) | Match a booking to a catalog property | Until the trip or account is deleted |
 | Private place candidates (names the user submitted that are not in the catalog) | Server `place_candidates` | Keep unresolved user places without publishing them | Until the trip or account is deleted; never published without curator verification |
 | Shared place catalog (CR-005) | Server `places`, `place_facts`, … | Destination knowledge | Contains **no** user, trip or reservation data |
@@ -29,7 +31,7 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 
 ## Deletion
 - `DELETE /v1/trips/{id}` removes the trip and everything under it (database cascades plus explicit audit cleanup).
-- `DELETE /v1/me` removes every trip, profile, consent, audit and idempotency row for the user.
+- `DELETE /v1/me` removes every trip, profile, consent, audit and idempotency row for the user. It also removes the user's curation roles. It does **not** remove curation audit events or the proposer/approver ids on fact proposals. Those record staff actions on shared catalog data (who published which fact) and are kept for 400 days for accountability. Curation endpoints never read or return trips, reservations, profiles or private place candidates.
 - The app offers "Delete trip" and "Delete all my data". Both also clear the device copy.
 
 ## Retention job

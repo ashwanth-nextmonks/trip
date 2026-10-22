@@ -3,7 +3,9 @@
 - idempotency records (may contain full responses incl. traveler profiles and reservation property names,
   addresses and dates; confirmation numbers are only ever stored masked): 24 hours
 - free text typed into change requests: redacted 30 days after the proposal is decided
-- audit events: 400 days (covers one trip-planning cycle plus a dispute window)
+- audit events (trip and curation): 400 days (covers one trip-planning cycle plus a dispute window)
+- source snapshots: deleted once the provider's current licence no longer allows keeping them (storage revoked or
+  cache period over)
 Trips, versions, profiles and raw imports are kept until the user deletes them.
 """
 
@@ -15,6 +17,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from .models import AuditEvent, EditProposal, IdempotencyRecord
+from .places.curation import snapshot_allowed
+from .places.models import CurationAuditEvent, SourceSnapshot
 
 IDEMPOTENCY_TTL = timedelta(hours=24)
 PROPOSAL_TEXT_TTL = timedelta(days=30)
@@ -35,9 +39,16 @@ def purge_expired(db: Session, now: datetime) -> dict[str, int]:
         p.input_text = REDACTED
         redacted += 1
     audit = db.execute(delete(AuditEvent).where(AuditEvent.at < now - AUDIT_TTL))
+    curation_audit = db.execute(delete(CurationAuditEvent).where(CurationAuditEvent.at < now - AUDIT_TTL))
+    # Judged against each provider's current licence: revoked storage or a newly added cap applies at once.
+    snapshots = [snap for snap in db.scalars(select(SourceSnapshot)) if not snapshot_allowed(db, snap, now)]
+    for snap in snapshots:
+        db.delete(snap)
     db.commit()
     return {
         "idempotency_deleted": idem.rowcount or 0,  # type: ignore[attr-defined]
         "proposal_text_redacted": redacted,
         "audit_deleted": audit.rowcount or 0,  # type: ignore[attr-defined]
+        "curation_audit_deleted": curation_audit.rowcount or 0,  # type: ignore[attr-defined]
+        "snapshots_deleted": len(snapshots),
     }

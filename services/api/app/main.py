@@ -20,6 +20,7 @@ from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
 from .middleware import RejectNulMiddleware
 from .places import api as places_api
+from .places import curation_api
 from .proposers.ai import MockModelClient, ModelClient
 
 SOURCE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
@@ -63,6 +64,7 @@ def create_app(
     _legacy_routes(app)  # before /v1/trips/{trip_id} so /v1/trips/pilot is not shadowed
     app.include_router(api_v1.router)
     app.include_router(places_api.router)
+    app.include_router(curation_api.router)
 
     @app.get("/health")
     def health() -> dict[str, Any]:
