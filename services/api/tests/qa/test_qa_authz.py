@@ -144,7 +144,7 @@ def test_every_route_with_foreign_ids_returns_404(api, other_api, client):
             continue  # role-gated shared-catalog routes, not owner-scoped: covered by tests/test_curation.py
         if not params & ID_PARAMS:
             continue
-        unknown = params - ID_PARAMS - {"scope"}
+        unknown = params - ID_PARAMS - {"scope", "part"}
         assert not unknown, f"QA table needs ids for {unknown} in {method} {path}"
         if (
             method in ("POST", "PATCH")
@@ -152,7 +152,10 @@ def test_every_route_with_foreign_ids_returns_404(api, other_api, client):
             and not path.endswith("/proposals/{proposal_id}/reject")
         ):
             pytest.fail(f"New write route {method} {path} is not covered by the QA authorization table")
-        url = path.format(**{p: s[p] for p in params})
+        # Offline package parts: a real part name and a well-formed package id, so only ownership can fail.
+        url = path.format(**{p: ("bookings" if p == "part" else s[p]) for p in params})
+        if path.endswith("/offline-package/parts/{part}"):
+            url += "?package_id=" + "0" * 64
         r = _call(other_api, method, url, bodies.get((method, path)))
         assert r.status_code == 404, (method, path, r.status_code, r.text)
         assert "peanut" not in r.text and s["trip_id"] not in r.text.replace(url, "")

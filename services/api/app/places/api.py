@@ -11,6 +11,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
+from .. import offline_package
 from .. import services as svc
 from ..api_v1 import DB, IdemKey, ProposalRequest, Routing, UserId, build_proposal, idempotent, iso, trip_json
 from ..engine.content import Itinerary
@@ -334,3 +335,31 @@ def assist(trip_id: str, body: AssistIn, request: Request, db: DB, user: UserId,
         }  # fmt: skip
 
     return idempotent(db, user, key, f"assist:{trip_id}", body.model_dump(), run, trip_id=trip_id)
+
+
+# --- offline trip package (format trip-offline-package/1) -------------------------------------------------------
+_NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+
+
+@router.get("/trips/{trip_id}/offline-package")
+def offline_manifest(trip_id: str, db: DB, user: UserId, routing: Routing) -> Response:
+    """Versioned manifest: part names, SHA-256 and sizes. Read-only; the client downloads parts separately so an
+    interrupted download can resume, verifies every hash, and activates the package only when complete."""
+    trip = svc.get_trip(db, user, trip_id)
+    manifest, _ = offline_package.build(db, trip, routing, utcnow())
+    return Response(offline_package.canonical_bytes(manifest), media_type="application/json", headers=_NO_STORE)
+
+
+@router.get("/trips/{trip_id}/offline-package/parts/{part}")
+def offline_part(
+    trip_id: str, part: str, db: DB, user: UserId, routing: Routing, package_id: Annotated[str, Query(max_length=64)]
+) -> Response:
+    """Exactly the bytes hashed in the manifest. 409 PACKAGE_CHANGED when the trip changed since the manifest:
+    the client must start over and never mix parts of two packages."""
+    if part not in offline_package.PART_NAMES:
+        raise svc.http(404, "PART_NOT_FOUND", "Unknown package part")
+    trip = svc.get_trip(db, user, trip_id)
+    manifest, parts = offline_package.build(db, trip, routing, utcnow())
+    if manifest["package_id"] != package_id:
+        raise svc.http(409, "PACKAGE_CHANGED", "The trip changed since this manifest; download a new manifest")
+    return Response(parts[part], media_type="application/json", headers=_NO_STORE)

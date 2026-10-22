@@ -416,11 +416,19 @@ def place_json(db: Session, p: Place, now: datetime, *, detail: bool = False) ->
     if detail:
         out["aliases"] = [
             {"alias": a.alias, "type": a.alias_type, "language": a.language}
-            for a in db.scalars(select(PlaceAlias).where(PlaceAlias.place_id == p.id))
+            for a in db.scalars(
+                select(PlaceAlias)
+                .where(PlaceAlias.place_id == p.id)
+                .order_by(PlaceAlias.normalized_alias, PlaceAlias.id)
+            )
         ]
         out["external_ids"] = [
             {"provider": x.provider_id, "id": x.external_id}
-            for x in db.scalars(select(PlaceExternalId).where(PlaceExternalId.place_id == p.id))
+            for x in db.scalars(
+                select(PlaceExternalId)
+                .where(PlaceExternalId.place_id == p.id)
+                .order_by(PlaceExternalId.provider_id, PlaceExternalId.external_id)
+            )
         ]
         names = {q.id: q.canonical_name for q in db.scalars(select(Place))}
         out["relationships"] = [
@@ -436,7 +444,11 @@ def place_json(db: Session, p: Place, now: datetime, *, detail: bool = False) ->
                 "evidence": r.evidence,
                 "curator_note": r.curator_note,
             }
-            for r in db.scalars(select(PlaceRelationship).where(PlaceRelationship.subject_id == p.id))
+            for r in db.scalars(
+                select(PlaceRelationship)
+                .where(PlaceRelationship.subject_id == p.id)
+                .order_by(PlaceRelationship.relation, PlaceRelationship.object_id, PlaceRelationship.id)
+            )
         ]
         out["facts"] = current_facts(db, p.id, now)
         acc = db.get(Accommodation, p.id)

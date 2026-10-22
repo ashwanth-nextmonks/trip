@@ -2974,6 +2974,135 @@
         "summary": "Revoke Consent"
       }
     },
+    "/v1/trips/{trip_id}/offline-package": {
+      "get": {
+        "description": "Versioned manifest: part names, SHA-256 and sizes. Read-only; the client downloads parts separately so an\ninterrupted download can resume, verifies every hash, and activates the package only when complete.",
+        "operationId": "offline_manifest_v1_trips__trip_id__offline_package_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Offline Manifest"
+      }
+    },
+    "/v1/trips/{trip_id}/offline-package/parts/{part}": {
+      "get": {
+        "description": "Exactly the bytes hashed in the manifest. 409 PACKAGE_CHANGED when the trip changed since the manifest:\nthe client must start over and never mix parts of two packages.",
+        "operationId": "offline_part_v1_trips__trip_id__offline_package_parts__part__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "part",
+            "required": true,
+            "schema": {
+              "title": "Part",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "package_id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Package Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Offline Part"
+      }
+    },
     "/v1/trips/{trip_id}/proposals/{proposal_id}/apply": {
       "post": {
         "description": "User accepts a proposal into the draft. The draft still needs explicit publish approval.",
