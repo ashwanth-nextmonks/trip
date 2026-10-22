@@ -2,7 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, Text } from 'react-native';
 
-import { sweepExpiredSnapshots } from '../src/storage/cache';
+import { startupHousekeeping } from '../src/offline';
 
 function SosHeaderButton() {
   const router = useRouter();
@@ -21,7 +21,7 @@ function SosHeaderButton() {
 
 export default function Layout() {
   useEffect(() => {
-    sweepExpiredSnapshots();
+    startupHousekeeping();
   }, []);
   return (
     <Stack
@@ -39,6 +39,7 @@ export default function Layout() {
       <Stack.Screen name="trip/[tripId]/history" options={{ title: 'History' }} />
       <Stack.Screen name="trip/[tripId]/source" options={{ title: 'Original import' }} />
       <Stack.Screen name="search" options={{ title: 'Search places' }} />
+      <Stack.Screen name="trip/[tripId]/offline" options={{ title: 'Offline copy' }} />
       <Stack.Screen name="sos" options={{ title: 'Emergency', headerRight: () => null }} />
     </Stack>
   );

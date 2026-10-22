@@ -1,0 +1,6 @@
+{
+ "generator": "services/api/app/offline_package.py canonical_bytes",
+ "text": "{\"a\":[1.5,null,true],\"note\":\"Café → Zion · 東京 · Αθήνα · emoji 🌵 ·   line sep\",\"quote\":\"Tour guides are mandatory in Antelope Canyon.\",\"tz\":\"America/Phoenix\",\"z\":1}",
+ "sha256": "963604229d74cb45a0a5f0d433cd42738598c9dc71f8a4792c1f68264acdc44a",
+ "bytes": 184
+}

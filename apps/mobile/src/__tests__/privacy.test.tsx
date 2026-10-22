@@ -59,13 +59,13 @@ describe('device copy retention', () => {
 });
 
 describe('trust is not carried by stale copies', () => {
-  it('shows a cached Travel-Ready plan as unverified', async () => {
+  it('never shows a legacy automatic copy, even a Travel-Ready one (offline copies downgrade it; see offlinePackage)', async () => {
     await saveSnapshot({ ...snapshot, version: { ...version, status: 'travel_ready' } });
     mockFetch.mockRejectedValue(new TypeError('Network request failed'));
     render(<TripOverviewScreen tripId="t1" />);
-    await waitFor(() => expect(screen.getByText(/Offline – showing the copy saved/)).toBeTruthy());
-    expect(screen.getByLabelText('Status: Published – Unverified')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/Cannot reach the trip server/)).toBeTruthy());
     expect(screen.queryByLabelText('Status: Travel-Ready')).toBeNull();
+    expect(screen.queryByText(/Offline – showing the copy saved/)).toBeNull();
   });
 });
 

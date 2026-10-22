@@ -29,7 +29,7 @@ export class OfflineError extends Error {}
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
-export async function request<T>(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<Response> {
   const configError = apiConfigError();
   if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
   const headers: Record<string, string> = { 'X-Dev-User': DEV_USER, Accept: 'application/json' };
@@ -41,18 +41,34 @@ export async function request<T>(method: Method, path: string, body?: unknown, i
   } catch (e) {
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
   if (!res.ok) {
+    const data = await res.json().catch(() => null);
     const detail = data && typeof data.detail === 'object' && data.detail !== null ? data.detail : {};
     const message = typeof detail.message === 'string' ? detail.message : `Request failed (${res.status})`;
     throw new ApiError(res.status, typeof detail.code === 'string' ? detail.code : 'HTTP_ERROR', message, detail);
   }
-  return data as T;
+  return res;
+}
+
+export async function request<T>(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
+  const res = await send(method, path, body, idempotencyKey);
+  if (res.status === 204) return undefined as T;
+  return (await res.json().catch(() => null)) as T;
+}
+
+/** Exact response text (no JSON round-trip), for content that is verified against a checksum. */
+async function requestText(path: string): Promise<string> {
+  const res = await send('GET', path);
+  try {
+    return await res.text();
+  } catch (e) {
+    throw new OfflineError(e instanceof Error ? e.message : String(e));
+  }
 }
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
+  getText: (path: string) => requestText(path),
   post: <T>(path: string, body?: unknown, key?: string) => request<T>('POST', path, body ?? {}, key),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   del: <T>(path: string) => request<T>('DELETE', path),

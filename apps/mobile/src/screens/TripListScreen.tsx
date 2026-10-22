@@ -1,11 +1,14 @@
 import { Link, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Pressable, Text } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { Trip } from '../api/types';
-import { Banner, Body, Button, Card, ErrorText, Loading, Screen, Title, s } from '../components/ui';
+import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
+import { localTime } from '../lib/format';
+import { offlineStore, reconcileWithServer, removeAllOfflineData } from '../offline';
+import { listCopies, type CopySummary } from '../offline/package';
 import { clearAllSnapshots } from '../storage/cache';
 
 export function TripListScreen() {
@@ -13,6 +16,42 @@ export function TripListScreen() {
   const trips = useLoad(() => api.get<Trip[]>('/v1/trips'), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [offlineCopies, setOfflineCopies] = useState<CopySummary[]>([]);
+  const [copiesError, setCopiesError] = useState<string | null>(null);
+  const loadOfflineCopies = useCallback(async () => {
+    try {
+      setOfflineCopies(await listCopies(offlineStore));
+      setCopiesError(null);
+    } catch (e) {
+      setCopiesError(`Offline copies on this device could not be read: ${describeError(e)}`);
+    }
+  }, []);
+  useEffect(() => {
+    (async () => {
+      // Only a fresh, successful online list (not an old list kept after a failed reload) is trusted to say which
+      // trips were deleted elsewhere.
+      if (trips.data && !trips.error && !trips.loading) await reconcileWithServer(trips.data.map((t) => t.id));
+      await loadOfflineCopies();
+    })();
+  }, [loadOfflineCopies, trips.data, trips.error, trips.loading]);
+
+  const removeLocalCopies = () =>
+    Alert.alert('Remove all offline copies?', 'Deletes every offline trip and saved booking from this device. Nothing on the server changes.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove all',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await removeAllOfflineData();
+          } catch (e) {
+            setError(describeError(e));
+          } finally {
+            await loadOfflineCopies();
+          }
+        },
+      },
+    ]);
 
   const importPilot = async () => {
     setBusy(true);
@@ -31,7 +70,7 @@ export function TripListScreen() {
     Alert.alert(
       'Delete all my data?',
       'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
-        + 'the server, and all copies on this device. This cannot be undone.',
+        + 'the server, and all copies on this device, including offline copies and bookings. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -41,7 +80,12 @@ export function TripListScreen() {
             setBusy(true);
             try {
               await api.del('/v1/me');
-              await clearAllSnapshots();
+              try {
+                await clearAllSnapshots();
+              } finally {
+                await removeAllOfflineData(); // runs even if the legacy cleanup fails
+              }
+              await loadOfflineCopies();
               await trips.reload();
             } catch (e) {
               setError(describeError(e));
@@ -75,6 +119,29 @@ export function TripListScreen() {
         </Card>
       ))}
       {trips.data?.length === 0 && <Body muted>No trips yet.</Body>}
+      {!!copiesError && <ErrorText>{copiesError}</ErrorText>}
+      {offlineCopies.length > 0 && (
+        <Card>
+          <Heading>Saved on this device</Heading>
+          {trips.offline && <Body muted>No connection. These offline copies can be read without a connection.</Body>}
+          {offlineCopies.map((c) => (
+            <View key={c.tripId} style={{ gap: 6 }}>
+              <Body>{c.title ?? 'Offline copy that cannot be read on this device'}</Body>
+              <Body muted>
+                {c.state === 'ok'
+                  ? `Last confirmed with the server ${localTime(c.lastCheckedAt ?? c.activatedAt ?? '')}`
+                  : c.state === 'interrupted'
+                    ? 'Download not finished'
+                    : 'Damaged: remove it and download again when online'}
+              </Body>
+              {c.state === 'ok' && (
+                <Button label={`Open offline copy: ${c.title}`} tone="secondary" onPress={() => router.push(`/trip/${c.tripId}/offline`)} />
+              )}
+            </View>
+          ))}
+          <Button label="Remove all offline copies from this device" tone="danger" onPress={removeLocalCopies} />
+        </Card>
+      )}
       <Button
         label="Import pilot itinerary (Oct 21–27, 2026)"
         hint="Imports the original screenshot itinerary exactly as provided"

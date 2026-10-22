@@ -66,3 +66,27 @@ export const ZONE_CHOICES = [
   { zone: 'America/Denver', label: 'Mountain, observes DST (Utah, Navajo Nation)' },
   { zone: 'America/Phoenix', label: 'Arizona time, no DST (most of Arizona)' },
 ] as const;
+
+/** A stored instant in the device's local time with its zone (e.g. "Oct 22, 2026, 12:04 AM PDT"); UTC fallback. */
+export function localTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return d.toLocaleString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    });
+  } catch {
+    return `${iso.replace('T', ' ').slice(0, 16)} UTC`;
+  }
+}
+
+/** A stored instant as a local calendar date (e.g. "Oct 22, 2026"); UTC fallback. */
+export function localDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  } catch {
+    return iso.slice(0, 10);
+  }
+}

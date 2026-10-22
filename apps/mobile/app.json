@@ -10,11 +10,13 @@
       "bundleIdentifier": "com.example.aitripcompanion"
     },
     "android": {
-      "package": "com.example.aitripcompanion"
+      "package": "com.example.aitripcompanion",
+      "allowBackup": false
     },
     "plugins": [
       "expo-router",
-      "expo-sqlite"
+      "expo-sqlite",
+      "expo-secure-store"
     ],
     "userInterfaceStyle": "automatic",
     "experiments": {
