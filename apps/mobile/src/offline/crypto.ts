@@ -41,9 +41,16 @@ export function fromBase64(s: string): Uint8Array {
 }
 
 export class KeyMissingError extends Error {}
+/** The ciphertext failed authentication: altered, moved to another slot, or sealed with a different key. */
+export class IntegrityError extends Error {}
 
 const keyName = (tripId: string) => `${PREFIX}${tripId}`;
 const cache = new Map<string, Promise<Uint8Array>>();
+
+/** Drops keys held in memory (they are re-read from the keystore on next use), e.g. to simulate an app restart. */
+export function forgetCachedKeys(): void {
+  cache.clear();
+}
 
 async function readIndex(): Promise<string[]> {
   try {
@@ -98,11 +105,19 @@ export async function seal(tripId: string, packageId: string, slot: string, plai
   return toBase64(out);
 }
 
-/** Throws when the payload was altered, moved to another slot, or the key is gone. */
+/**
+ * Definitive failures: KeyMissingError (no key on this device) and IntegrityError (altered, moved or foreign data).
+ * Anything else (e.g. the keystore being temporarily unavailable) propagates unchanged: it says nothing about the
+ * stored data and must never lead to deleting it.
+ */
 export async function open(tripId: string, packageId: string, slot: string, payload: string): Promise<string> {
-  const raw = fromBase64(payload);
   const key = await tripKey(tripId, false);
-  return bytesToUtf8(gcm(key, raw.slice(0, 12), aad(tripId, packageId, slot)).decrypt(raw.slice(12)));
+  try {
+    const raw = fromBase64(payload);
+    return bytesToUtf8(gcm(key, raw.slice(0, 12), aad(tripId, packageId, slot)).decrypt(raw.slice(12)));
+  } catch (e) {
+    throw new IntegrityError(e instanceof Error ? e.message : String(e));
+  }
 }
 
 export async function destroyKey(tripId: string): Promise<void> {

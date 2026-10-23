@@ -59,7 +59,20 @@ async function scrub(d: SQLite.SQLiteDatabase): Promise<void> {
   }
 }
 
-export const sqliteStore: PackageStore = {
+/**
+ * Every operation on the shared connection runs one at a time. expo-sqlite's shared connection has no isolation:
+ * two overlapping callers interleave inside each other's transactions (on 2026-10-22 two offline screens opening
+ * at once failed with "cannot start a transaction within a transaction" / "cannot rollback - no transaction is
+ * active"). Serialising here makes every store method atomic with respect to the others.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(op: () => Promise<T>): Promise<T> {
+  const run = queue.then(op, op);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+const impl: PackageStore = {
   async getPackages(tripId) {
     return (await db()).getAllAsync<PackageRow>(`SELECT * FROM ${PKGS} WHERE trip_id = ?`, tripId);
   },
@@ -87,20 +100,18 @@ export const sqliteStore: PackageStore = {
     return res.changes === 1;
   },
   async readActive(tripId) {
-    const d = await db();
-    let out: Awaited<ReturnType<PackageStore['readActive']>> = null;
-    await d.withTransactionAsync(async () => {
-      const row = await d.getFirstAsync<PackageRow>(`SELECT * FROM ${PKGS} WHERE trip_id = ? AND state = 'active'`, tripId);
-      if (!row) return;
-      const parts: Partial<Record<PartName, string>> = {};
-      for (const p of await d.getAllAsync<{ name: PartName; payload: string }>(
-        `SELECT name, payload FROM ${PARTS} WHERE trip_id = ? AND package_id = ?`, tripId, row.package_id,
-      )) {
-        parts[p.name] = p.payload;
-      }
-      out = { row, parts };
-    });
-    return out;
+    // One statement: SQLite reads it from a single consistent snapshot, so no explicit transaction is needed.
+    const rows = await (await db()).getAllAsync<PackageRow & { part_name: PartName | null; part_payload: string | null }>(
+      `SELECT p.*, x.name AS part_name, x.payload AS part_payload
+         FROM ${PKGS} p LEFT JOIN ${PARTS} x ON x.trip_id = p.trip_id AND x.package_id = p.package_id
+        WHERE p.trip_id = ? AND p.state = 'active'`,
+      tripId,
+    );
+    if (rows.length === 0) return null;
+    const { part_name: _n, part_payload: _p, ...row } = rows[0];
+    const parts: Partial<Record<PartName, string>> = {};
+    for (const r of rows) if (r.part_name && r.part_payload !== null) parts[r.part_name] = r.part_payload;
+    return { row: row as PackageRow, parts };
   },
   async deletePackage(tripId, packageId) {
     const d = await db();
@@ -156,3 +167,9 @@ export const sqliteStore: PackageStore = {
     }
   },
 };
+
+const wrapped = Object.fromEntries(
+  Object.entries(impl).map(([name, fn]) => [name, (...args: unknown[]) => serial(() => (fn as (...a: unknown[]) => Promise<unknown>)(...args))]),
+) as unknown as PackageStore;
+
+export const sqliteStore: PackageStore = wrapped;

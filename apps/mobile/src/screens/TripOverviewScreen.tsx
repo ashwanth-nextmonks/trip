@@ -8,6 +8,7 @@ import { DayCard } from '../components/DayCard';
 import { OfflinePanel } from '../components/OfflinePanel';
 import { Badge, Banner, Body, Button, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
+import { usePushOnce } from '../hooks/usePushOnce';
 import { STATUS_HINT, STATUS_LABEL } from '../lib/format';
 import { removeTripOffline } from '../offline';
 import { clearSnapshot } from '../storage/cache';
@@ -36,6 +37,7 @@ export async function loadTripView(tripId: string): Promise<Loaded> {
 
 export function TripOverviewScreen({ tripId }: { tripId: string }) {
   const router = useRouter();
+  const pushOnce = usePushOnce();
   const view = useLoad(() => loadTripView(tripId), [tripId]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function TripOverviewScreen({ tripId }: { tripId: string }) {
         {view.offline && (
           <>
             <Body muted>If you downloaded this trip for offline use, you can read that copy now.</Body>
-            <Button label="Open offline copy" tone="secondary" onPress={() => router.push(`/trip/${tripId}/offline`)} />
+            <Button label="Open offline copy" tone="secondary" onPress={() => pushOnce(`/trip/${tripId}/offline`)} />
           </>
         )}
       </Screen>

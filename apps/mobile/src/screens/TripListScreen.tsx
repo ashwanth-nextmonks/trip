@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import type { Trip } from '../api/types';
 import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
+import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
 import { offlineStore, reconcileWithServer, removeAllOfflineData } from '../offline';
 import { listCopies, type CopySummary } from '../offline/package';
@@ -13,6 +14,7 @@ import { clearAllSnapshots } from '../storage/cache';
 
 export function TripListScreen() {
   const router = useRouter();
+  const pushOnce = usePushOnce();
   const trips = useLoad(() => api.get<Trip[]>('/v1/trips'), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +121,15 @@ export function TripListScreen() {
         </Card>
       ))}
       {trips.data?.length === 0 && <Body muted>No trips yet.</Body>}
-      {!!copiesError && <ErrorText>{copiesError}</ErrorText>}
+      {!!copiesError && (
+        <>
+          <ErrorText>{copiesError}</ErrorText>
+          {/* Copies that cannot be listed must still be deletable from the device without a connection. */}
+          {offlineCopies.length === 0 && (
+            <Button label="Remove all offline copies from this device" tone="danger" onPress={removeLocalCopies} />
+          )}
+        </>
+      )}
       {offlineCopies.length > 0 && (
         <Card>
           <Heading>Saved on this device</Heading>
@@ -135,7 +145,7 @@ export function TripListScreen() {
                     : 'Damaged: remove it and download again when online'}
               </Body>
               {c.state === 'ok' && (
-                <Button label={`Open offline copy: ${c.title}`} tone="secondary" onPress={() => router.push(`/trip/${c.tripId}/offline`)} />
+                <Button label={`Open offline copy: ${c.title}`} tone="secondary" onPress={() => pushOnce(`/trip/${c.tripId}/offline`)} />
               )}
             </View>
           ))}

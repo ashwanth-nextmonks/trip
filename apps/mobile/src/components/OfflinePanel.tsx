@@ -1,9 +1,9 @@
-import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 
 import { OfflineError } from '../api/client';
 import { describeError } from '../hooks/useLoad';
+import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
 import { downloadTrip, offlineStore, removeTripOffline } from '../offline';
 import { OfflinePackageError, copyAge, copyFor, type CopySummary } from '../offline/package';
@@ -11,8 +11,9 @@ import { Body, Button, Card, ErrorText, Heading } from './ui';
 
 /** User-controlled offline copy of one trip: download, refresh, open and remove. Nothing downloads on its own. */
 export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: string; online: boolean; currentVersionId?: string }) {
-  const router = useRouter();
+  const pushOnce = usePushOnce();
   const [copy, setCopy] = useState<CopySummary | null | undefined>(undefined);
+  const [unreadable, setUnreadable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -21,8 +22,10 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
   const refresh = useCallback(async () => {
     try {
       setCopy(await copyFor(offlineStore, tripId));
+      setUnreadable(false);
     } catch (e) {
       setCopy(null);
+      setUnreadable(true); // there may be a copy we cannot read: keep "Remove" available
       setError(`This device's offline copies could not be read: ${describeError(e)}`);
     }
   }, [tripId]);
@@ -81,6 +84,8 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
       <Heading>Offline copy</Heading>
       {copy === undefined ? (
         <Body muted>Checking this device…</Body>
+      ) : unreadable ? (
+        <Body muted>Whether this trip is saved on this device is unknown right now (see the error below).</Body>
       ) : ok ? (
         <Body muted>
           {`Saved on this device (version ${copy.versionNumber}, ${Math.ceil((copy.totalBytes ?? 0) / 1024)} KB). ` +
@@ -103,8 +108,8 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
         onPress={download}
         disabled={busy || !online}
       />
-      {ok && <Button label="Open offline copy" tone="secondary" onPress={() => router.push(`/trip/${tripId}/offline`)} />}
-      {copy && <Button label="Remove offline copy" tone="danger" onPress={remove} disabled={busy} />}
+      {ok && <Button label="Open offline copy" tone="secondary" onPress={() => pushOnce(`/trip/${tripId}/offline`)} />}
+      {(copy || unreadable) && <Button label="Remove offline copy" tone="danger" onPress={remove} disabled={busy} />}
     </Card>
   );
 }

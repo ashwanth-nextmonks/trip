@@ -1,5 +1,5 @@
 import { ApiError, api } from '../api/client';
-import { KeyMissingError, destroyAllKeys, destroyKey, open, seal, sha256Hex, utf8Length } from './crypto';
+import { IntegrityError, KeyMissingError, destroyAllKeys, destroyKey, open, seal, sha256Hex, utf8Length } from './crypto';
 import {
   PACKAGE_FORMAT,
   PART_NAMES,
@@ -107,24 +107,31 @@ export function validateManifest(m: unknown, tripId: string): Manifest {
   return x;
 }
 
+/** True only for failures that prove the stored data unreadable; transient errors are not "damage". */
+const definitive = (e: unknown) => e instanceof KeyMissingError || e instanceof IntegrityError || e instanceof SyntaxError;
+
+/** null when the manifest is definitively unreadable; transient failures propagate. */
 async function openManifest(row: PackageRow): Promise<Manifest | null> {
   try {
     return JSON.parse(await open(row.trip_id, row.package_id, 'manifest', row.manifest_sealed)) as Manifest;
-  } catch {
-    return null;
+  } catch (e) {
+    if (definitive(e)) return null;
+    throw e;
   }
 }
 
-/** Decrypt and re-hash a stored part; null when missing, unreadable or altered. */
+/** Decrypt and re-hash a stored part; null when missing, unreadable or altered. Transient failures propagate. */
 async function verifyPart(row: PackageRow, manifest: Manifest, name: PartName, payload: string | null | undefined): Promise<string | null> {
   const entry = manifest.parts.find((p) => p.name === name);
   if (!entry || payload == null) return null;
+  let text: string;
   try {
-    const text = await open(row.trip_id, row.package_id, name, payload);
-    return (await sha256Hex(text)) === entry.sha256 ? text : null;
-  } catch {
-    return null;
+    text = await open(row.trip_id, row.package_id, name, payload);
+  } catch (e) {
+    if (definitive(e)) return null;
+    throw e;
   }
+  return (await sha256Hex(text)) === entry.sha256 ? text : null;
 }
 
 /** True when the active copy can be fully decrypted and verified (used before declaring it "up to date"). */
@@ -302,20 +309,23 @@ export type LoadResult =
 
 /** Reads the active package for display. Any failed check returns `corrupt`: partial data is never shown. */
 export async function loadOfflineTrip(store: PackageStore, tripId: string): Promise<LoadResult> {
+  // Any failure that does not PROVE the copy unreadable (database busy, keystore unavailable…) is reported as an
+  // error to retry; only definitive failures are "corrupt". Nothing here ever deletes data.
   let active;
+  let manifest: Manifest | null;
+  const texts: Partial<Record<PartName, string>> = {};
   try {
     active = await store.readActive(tripId);
+    if (!active) return { status: 'none' };
+    manifest = await openManifest(active.row);
+    if (!manifest) return { status: 'corrupt' };
+    for (const name of PART_NAMES) {
+      const text = await verifyPart(active.row, manifest, name, active.parts[name]);
+      if (text === null) return { status: 'corrupt' };
+      texts[name] = text;
+    }
   } catch (e) {
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };
-  }
-  if (!active) return { status: 'none' };
-  const manifest = await openManifest(active.row);
-  if (!manifest) return { status: 'corrupt' };
-  const texts: Partial<Record<PartName, string>> = {};
-  for (const name of PART_NAMES) {
-    const text = await verifyPart(active.row, manifest, name, active.parts[name]);
-    if (text === null) return { status: 'corrupt' };
-    texts[name] = text;
   }
   return {
     status: 'ok',

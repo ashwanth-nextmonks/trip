@@ -229,6 +229,9 @@ export function OfflineTripScreen({ tripId }: { tripId: string }) {
         <OfflineTripView trip={result.trip} now={now} />
       )}
       {!!error && <ErrorText>{error}</ErrorText>}
+      {/* A failed read (database busy, keystore unavailable) is offered a retry and never removed automatically; the
+          user can still remove the copy (after confirming), so private data stays deletable even if the error persists. */}
+      {(!result || result.status === 'error') && <Button label="Try again" onPress={view.reload} />}
       {result?.status !== 'none' && <Button label="Remove offline copy" tone="danger" onPress={remove} />}
       <Text style={s.muted}>Emergency help stays available offline from the SOS button; it opens your phone’s dialer and never contacts anyone by itself.</Text>
     </Screen>
