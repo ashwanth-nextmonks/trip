@@ -166,7 +166,7 @@ def offline_text(d: Device) -> str:
     """All text of the offline screen, scrolling top to bottom."""
     d.scroll_to_top()
     seen: list[str] = []
-    for _ in range(45):
+    for _ in range(90):  # long copies (e.g. many recorded checks) need more pages
         seen.append(d.screen_text())
         if "Maps: No licensed offline map provider" in seen[-1]:
             break

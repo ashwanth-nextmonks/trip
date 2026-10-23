@@ -76,12 +76,21 @@ class Device:
 
     # --- UI -----------------------------------------------------------------------------------------------
     def nodes(self) -> list[Node]:
-        for _ in range(3):
-            self.shell("uiautomator dump /sdcard/ui.xml", check=False, timeout=30)
-            xml = self.shell("cat /sdcard/ui.xml", check=False)
+        xml = ""
+        for _ in range(8):  # a dump fails while an activity is starting; give it time
+            try:  # a dump of a long, busy screen can stall; retry instead of failing the step
+                # Remove the previous dump first: a failed dump would otherwise return the LAST screen's stale XML.
+                self.shell("rm -f /sdcard/ui.xml", check=False)
+                msg = self.shell("uiautomator dump /sdcard/ui.xml 2>&1", check=False, timeout=45)
+                xml = self.shell("cat /sdcard/ui.xml", check=False)
+                if not xml.strip().startswith("<?xml"):
+                    self.note(f"uiautomator dump failed: {msg.strip()[:120]}")
+            except subprocess.TimeoutExpired:
+                self.note("uiautomator dump timed out; retrying")
+                continue
             if xml.strip().startswith("<?xml"):
                 break
-            time.sleep(1)
+            time.sleep(3)
         else:
             raise DriverError("uiautomator dump failed")
         out = []
