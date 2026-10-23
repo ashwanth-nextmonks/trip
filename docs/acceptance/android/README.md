@@ -1,5 +1,15 @@
 # Android emulator acceptance (2026-10-22)
 
+> **Correction (2026-10-23).** The 9/9 offline results below are accurate for the steps they ran, but they did **not** amount to offline acceptance:
+> - The runs used a development build, with JavaScript served by Metro through `adb reverse`, so no run ever had Metro stopped.
+> - They never opened an offline screen twice at once.
+> - They never opened one with no copy saved.
+>
+> The user's journey, with the backend and Metro stopped, failed with "cannot start a transaction within a transaction". See [INCIDENT_2026-10-22_offline_transaction.md](INCIDENT_2026-10-22_offline_transaction.md) for:
+> - the root cause and fix;
+> - the testing audit;
+> - the acceptance re-run on the installed release-variant app.
+
 ## Environment
 - **Host:** Windows 11. JDK: Microsoft OpenJDK 17.0.20. Android SDK 36, Build-Tools 36.0.0, NDK 27.1.12297006, Gradle 8.14.3.
 - **App:** the Expo SDK 54 development build (`app-debug.apk`, all four ABIs, `allowBackup=false`).
