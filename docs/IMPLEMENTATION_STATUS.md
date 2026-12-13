@@ -1,8 +1,14 @@
-# Implementation status (updated 2026-10-13, branch `feat/m0-m1`)
+# Implementation status (updated 2026-12-13, branch `wp2/mobile-security-and-list-refresh`)
+
+**Current state (2026-12-13):**
+- M1 is conditionally signed off (2026-10-21). It is not approved for production or physical-device use (see the sprint section below).
+- WP-01 (backend CI green) was merged to `main` via [PR #1](https://github.com/ashwanth-nextmonks/trip/pull/1) at `38305c7`.
+- CI on `main` @ `38305c7` ([run 49120970260](https://github.com/ashwanth-nextmonks/trip/actions/runs/49120970260)): "backend", "backend on PostgreSQL/PostGIS" and "mobile" passed. "dependency audit" failed on the critical cross-spawn advisory; WP-02 (below) fixes this locally, but it has not yet run in CI.
+- Work plan: [MVP_PLAN.md](MVP_PLAN.md).
 
 **Latest acceptance report:** [acceptance/M1_ACCEPTANCE_REPORT.md](acceptance/M1_ACCEPTANCE_REPORT.md) (end-to-end demo on a real API, full gate on SQLite **and PostgreSQL 16.2**, blocked items, risks, next ticket).
 
-**Milestone:** M1 (conversational itinerary planning) is implemented and has been independently reviewed. **It is awaiting human sign-off.** M0 items that need credentials or infrastructure are listed under *Blocked*.
+**Milestone:** M1 (conversational itinerary planning) is implemented and has been independently reviewed. It was conditionally signed off on 2026-10-21; see "Current state" above. M0 items that need credentials or infrastructure are listed under *Blocked*.
 
 ## Implemented and verified by automated tests
 **Backend** (`services/api`):
@@ -20,7 +26,8 @@
 
 **Tooling:** git with byte-exact fixtures, ruff/mypy/pytest, eslint/jest-expo, a GitHub Actions workflow (backend, Postgres/PostGIS, mobile, audit, manual EAS job), EAS profiles, env examples, docker-compose, and generated contracts.
 
-## Commands run (final state) and actual results
+## M1 acceptance run (2026-10-13), historical
+Superseded counts: see WP-01 (backend) and WP-02 (mobile, npm audit) below for current results.
 | Command | Result |
 |---|---|
 | `ruff check .` / `ruff format --check .` | All checks passed / 41 files already formatted |
@@ -39,7 +46,42 @@
 | `npm audit --audit-level=critical` | exit 0; 65 advisories (0 critical, 46 high, 19 moderate) — see SECURITY_DEPENDENCIES.md |
 | Live smoke test (uvicorn + migrated SQLite) | health OK; import OK; 29 publish blockers on import; 401 without auth |
 
-## WP-01 — backend CI green (branch `wp1/backend-ci-green`, 2026-12-12/13, not pushed)
+## WP-02 — mobile security, trip-list refresh, doc sync (branch `wp2/mobile-security-and-list-refresh`, 2026-12-13, not pushed)
+- **Critical npm advisory:**
+  - cross-spawn 7.0.6 → 7.1.2 by a lockfile-only, in-range update. `package.json` is unchanged.
+  - `npm audit`: 53 (1 critical / 6 high / 46 moderate) → 52 (0 / 6 / 46).
+  - Details and the remaining-findings table: [SECURITY_DEPENDENCIES.md](SECURITY_DEPENDENCIES.md).
+- **Trip list did not refresh after import:**
+  - **Root cause:** `TripListScreen` loaded `/v1/trips` only on mount (`useLoad(..., [])`). The index route stays mounted under the expo-router `Stack`, so returning from `/trip/<id>` never refetched. `importPilot` navigated away without reloading. `Screen` was a plain `ScrollView`, so pull-to-refresh did not exist.
+  - **Fix:**
+    - The list refetches on focus (`useFocusEffect`), after a successful import, and on pull-to-refresh (`Screen` takes optional `refreshing` / `onRefresh`; other screens are unchanged).
+    - A failed load shows a "Retry loading trips" button, because a pull gesture is hard to perform with a screen reader.
+    - `useLoad` now numbers its requests, so only the latest request writes state; a slower, older response can no longer overwrite a newer list.
+    - The rule that only a fresh, successful list may sweep offline copies is unchanged.
+- **Local results** (Windows; apps/mobile unless noted):
+
+| Command | Result |
+|---|---|
+| `npm run lint` / `npm run typecheck` | exit 0 / exit 0 |
+| `npm test` (`jest --ci`) | **157 passed**, 13 suites (124 at `38305c7`; 131 after `74f61e4` added 7, 150 after QA's `a97223f`, 157 final) |
+| New trip-list tests against the pre-fix sources | `tripList.test.tsx` with the three source files checked out from `38305c7`: 6 failed, 1 passed (that one is a guard that is meant to pass before and after). `tripListReview.test.tsx`: 4 of 6 failed before `f371df8`, and the 7th test failed before `70541a7` |
+| `npx expo-doctor` | 18/18 checks passed |
+| `npm run bundle:check` | Android and iOS bundles exported; `dist/` deleted afterwards |
+| `npm audit --audit-level=critical` | exit 0; 52 advisories (0 critical, 6 high, 46 moderate) |
+| `npm ci --ignore-scripts && npm audit --audit-level=critical` (scratch copy of package.json, lockfile, vendor/) | exit 0 / exit 0 |
+| `npm ls cross-spawn --all` | 7.1.2 only (eslint, @expo/spawn-async, execa) |
+| `npm ls decode-uri-component --all --parseable --long` | `0.5.0-cjs.1` only |
+| `npx expo install --check` | Dependencies are up to date |
+| `python -m pytest` (services/api, `APP_ENV=test`) | **691 passed**, exit 0 (21m27s); no backend changes in WP-02 |
+
+- **Not verified:**
+  - This branch in CI (not pushed).
+  - The npm 10 `npm ci` against the npm 11-written lockfile after the cross-spawn change.
+  - Focus refetch, pull-to-refresh and the retry button on an emulator or device (jest/RNTL only).
+  - TalkBack/VoiceOver.
+  - Android/iOS native builds.
+
+## WP-01 — backend CI green (branch `wp1/backend-ci-green`, 2026-12-12/13; merged via PR #1 at `38305c7`)
 **Verified CI facts (before WP-01):** GitHub Actions run 48993543805 on `main` (f28f42d) failed.
 - **Job "backend":** 4 failed, 624 passed. The 4 were curation/places tests whose fixed 2026-10 dates had expired against the real clock.
 - **Job "backend on PostgreSQL/PostGIS":** `alembic check` reported `remove_table` for 37 PostGIS/tiger/topology tables in the `postgis/postgis:16-3.4` image (plus `remove_index` for indexes on them). pytest on Postgres never ran.
@@ -68,7 +110,7 @@
 | `TRIP_FAKE_NOW=2027-06-01T12:00:00Z python -m pytest` | **691 passed** (17m35s) |
 
 **Not verified:**
-- **Postgres.** Docker is not installed on this PC, so the filter and the first pytest-on-Postgres run are proven only once the CI job "backend on PostgreSQL/PostGIS" runs on the PR.
+- **Postgres.** Docker is not installed on this PC. The CI job "backend on PostgreSQL/PostGIS" passed on PR #1 ([run 49110705597](https://github.com/ashwanth-nextmonks/trip/actions/runs/49110705597)) and on `main` (run 49120970260); that is the only Postgres evidence.
 - **`pg_trgm`** presence on the CI image is not recorded yet.
 
 ## Controlled sprint after conditional M1 sign-off (2026-10-21)
@@ -99,7 +141,7 @@ M1 is conditionally signed off. It is **not** approved for production or for use
 - **Not verified:**
   - Any physical phone; iOS (no Mac and no EAS account).
   - PostGIS and pg_trgm (absent from the local PostgreSQL 16.2 build).
-  - CI (there is still no remote).
+  - CI (no remote at the time; CI now runs on GitHub, see WP-01/WP-02).
 
 ## CR-005 — canonical place registry (added to M1, 2026-10-12)
 - **Implemented:**
@@ -121,7 +163,7 @@ M1 is conditionally signed off. It is **not** approved for production or for use
   - Curation is code-only (no curator role or API).
   - Dashboard phase uses the server date.
   - An idempotency key reused with a different confirmation number sharing the last 4 digits is treated as a replay.
-  - Postgres behaviour is unverified locally (CI job defined, never run).
+  - Postgres behaviour is unverified locally; the CI Postgres/PostGIS job has passed since WP-01 (runs 49110705597, 49120970260).
 
 ## Independent reviews
 Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engineer.
@@ -138,8 +180,8 @@ Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engine
 
 ## Blocked — NOT verified
 - **Android and iOS native builds:** no Android SDK or Java on this machine, iOS needs macOS or EAS, and there is no `EXPO_TOKEN` or Apple Developer account. The CI `native-builds` job is reported as blocked.
-- **CI:** superseded. CI now runs on GitHub; see the WP-01 section above (run 48993543805 on `main` failed before WP-01; the WP-01 branch has not been pushed).
-- **PostgreSQL:** full suite (509 passed), migrations and seed verified on PostgreSQL 16.2 via a local `pgserver` instance (2026-10-13). **Not verified:** PostGIS and `pg_trgm` (not in that build), row locking under concurrent load, the CI Postgres job (never run).
+- **CI:** runs on GitHub. On `main` @ `38305c7` (run 49120970260), backend, Postgres/PostGIS and mobile pass; dependency audit fails on the critical cross-spawn advisory that WP-02 fixes (not yet run in CI).
+- **PostgreSQL:** full suite (509 passed), migrations and seed verified on PostgreSQL 16.2 via a local `pgserver` instance (2026-10-13). The CI Postgres/PostGIS job passes since WP-01. **Not verified:** `pg_trgm` presence on the CI image (not recorded), row locking under concurrent load.
 - **Physical devices:** no testing of SOS `tel:` handoff, touch targets, offline storage, or Alert dialogs.
 - **Real LLM:** none wired. Only a deterministic mock and a scripted adversarial client have been tested.
 - **Retention job scheduling and production authentication:** not configured.
@@ -152,7 +194,7 @@ Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engine
 - Whether any user-declared fixed time is an actual reservation.
 
 ## Human decisions needed before M2
-1. M1 sign-off.
+1. Final (unconditional) M1 sign-off; it has been conditional since 2026-10-21.
 2. Expo SDK upgrade, which is the fix path for the npm highs.
 3. Real bundle identifiers.
 4. Routing, weather and alert providers and their licensing (CR-003).
