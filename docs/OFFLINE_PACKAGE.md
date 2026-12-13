@@ -37,14 +37,14 @@ Tapping **Download trip for offline use** on the trip screen saves a copy; nothi
 - **Manifest fields:** the trip dates are included for the retention rule. `contains_live_conditions` is always `false`. Maps and audio are declared `not_included` with a reason. `server_instance_id` names the server database that produced the package (see below). It is not part of `package_id`, which addresses content only; the manifest is not signed, so adding it changed no package ids or part hashes.
 
 ## Confirmed deletion (server side)
-Trips are hard-deleted, so a `404` (or a trip missing from `GET /v1/trips`) cannot tell "the owner deleted it" from "never existed here", "another user's trip" or "the server database was reset". See `docs/adr/0003-confirmed-deletion-tombstones.md`.
+Trips are hard-deleted, so a `404` (or a trip missing from `GET /v1/trips`) cannot tell "the owner deleted it" from "never existed here", "another user's trip" or "the server database was rebuilt from scratch". See `docs/adr/0003-confirmed-deletion-tombstones.md`.
 
-- `DELETE /v1/trips/{id}` writes a content-free tombstone (trip id, owner id, `deleted_at`) in the same commit as the delete.
+- `DELETE /v1/trips/{id}` writes a content-free tombstone (trip id, owner id, `deleted_at`) in the same commit as the delete. Only the request that actually removed the trip row writes it (and the `trip.deleted` audit event); a concurrent second delete gets `404 TRIP_NOT_FOUND` and changes nothing.
 - `GET /v1/trips/{id}/status` (owner-only, same dev auth as the other trip routes, `Cache-Control: no-store`):
   - `200 {"trip_id", "state": "active", "deleted_at": null, "server_instance_id"}` while the trip exists for this owner;
-  - `200 {"trip_id", "state": "deleted", "deleted_at": "<ISO 8601 UTC>", "server_instance_id"}` when this owner deleted it on this server;
-  - `404 TRIP_NOT_FOUND` otherwise: another user's trip or tombstone, never existed, tombstone purged (400 days), erased by `DELETE /v1/me`, or a reset database. A 404 is never confirmation.
-- `server_instance_id` is a random UUID stored once per database (migration `0006`). A reset or different database has a different id. The client should only trust `state: "deleted"` when the id matches the one in the stored package's manifest.
+  - `200 {"trip_id", "state": "deleted", "deleted_at": "<ISO 8601 UTC>", "server_instance_id"}` when this owner deleted it on this server within the last 400 days;
+  - `404 TRIP_NOT_FOUND` otherwise: another user's trip or tombstone, never existed, tombstone older than 400 days (ignored by the route even if the purge job has not run yet; same boundary as the purge), erased by `DELETE /v1/me`, or a database rebuilt from scratch. A 404 is never confirmation.
+- `server_instance_id` is a random UUID stored once per database (migration `0006`, or lazily on first use for `create_all` databases). It changes when the database is rebuilt from scratch; a backup restore or a clone keeps it, because the row is copied with the data (see ADR 0003 for why that cannot cause a false deletion). The client should only trust `state: "deleted"` when the id matches the one in the stored package's manifest.
 - The mobile rules for acting on these answers are in "Removal rules on the device" below.
 
 ## Removal rules on the device (WP-OFFLINE)
@@ -53,30 +53,37 @@ A copy and the bookings saved with it are removed automatically **only** after a
 **When it runs:**
 - On the trip list, only after a fresh, successful `GET /v1/trips` (on focus, after import, on pull-to-refresh, and on the retry button). Listed trips need no further request. For each unlisted copy the app calls `GET /v1/trips/{id}/status`, with a 10-second timeout and strict parsing: `trip_id` must equal the requested id, `state` must be `active` or `deleted`, `deleted_at` must be consistent with the state, and `server_instance_id` must be a non-empty string.
 - On the live trip screen after `404 TRIP_NOT_FOUND`: the same check for that one trip, of which only "remove after confirmed deletion" is applied. The 404 itself deletes nothing.
+- A copy that records a different API base URL or owner than the current ones is not looked up at all (its trip id is not sent to this server); it is asked about as "different server or account".
+- The status calls can take up to their timeout, so the plan is re-checked against the device when it is applied: a confirmed-deletion removal runs under the per-trip lock and only if the copy still has the URL, owner and instance id that were matched (if it was re-downloaded meanwhile, for example from another server database, nothing is removed and the user is asked); no question is shown or announced for a copy the user removed or chose to keep during the check, and a keep decision saved during the check is never undone by it.
 
 **Same server identity** means all three match: the API base URL the copy was downloaded from (trailing slashes ignored), the owner it was downloaded for (today the development user id), and the server instance id from the manifest. A missing (NULL) stored value is unknown and never matches.
 
 | Situation | Copy | User sees |
 |---|---|---|
 | `deleted`, same URL, owner and instance id | Removed (copy, saved bookings, its key, keep decisions, legacy snapshot) | Dismissible notice, also announced to screen readers: "Trip <title> was deleted on the server; removed from this device." |
-| `deleted` from a different URL, owner or instance id, or the copy's identity is unknown (copies saved before this change) | Kept | Question |
+| `deleted` with the same URL and owner but another instance id (server database replaced), or the copy's identity is unknown (copies saved before this change, or a download that never finished) | Kept | Question that says the server reports the trip as deleted but the copy cannot be matched to it, so it was not removed |
+| The copy records a different URL or owner | Kept; no status request | Question |
 | `active` (the list was partial) | Kept | Nothing |
 | Listed in a fresh trip list | Kept | Nothing |
-| `404 TRIP_NOT_FOUND` (never existed here, another owner, reset database, purged or erased tombstone) | Kept | Question |
+| `404 TRIP_NOT_FOUND` (never existed here, another owner, database rebuilt from scratch, expired, purged or erased tombstone) | Kept | Question |
 | 401, 403, 5xx, any other status, a non-API 404, malformed JSON, `{}`, a wrong `trip_id`, network error, timeout | Kept | Question |
 | The trip list failed, was superseded by a newer request, or was empty or partial | Kept; a failed or superseded list checks nothing | Question only for unlisted copies whose status is not `active` |
 | A standing "keep" decision for this trip on this server | Kept | Nothing, even if the reason changes (for example 404 to network error) |
 
-**The question** is inline (not a modal) on the trip list next to "Saved on this device", on the offline copy screen, in the trip screen's offline panel, and on the trip screen after a 404. It names the trip with the title and dates from the local copy, says "This trip was not found on the server you are connected to (<host>)" plus the reason (unreachable, not allowed, unusable answer, different server or account, unknown origin), and never says the trip was deleted. It offers:
+**The question** is inline (not a modal) on the trip list next to "Saved on this device", on the offline copy screen, in the trip screen's offline panel, and on the trip screen after a 404. It names the trip with the title and dates from the local copy, says "This trip was not found on the server you are connected to (<host>)" plus the reason (unreachable, not allowed, unusable answer, different server or account, server data replaced, unknown origin, download not finished). Only when the server itself answered "deleted" but the copy could not be matched does it say "The server you are connected to (<host>) reports this trip as deleted, but this offline copy cannot be matched to that server, so it was not removed."; no other text mentions a deletion. Hosts are shown without any `user:password@` part. It offers:
 - **Keep on this device:** stores a keep decision (below).
 - **Remove from this device:** asks for confirmation, then removes the copy, its saved bookings, its key, its decisions and any legacy snapshot.
 - **Decide later:** hides the question until the app restarts. Nothing is deleted or stored.
 
-Each button's screen-reader label includes the trip title, the question is a polite live region, and a new question is announced once.
+Each button's screen-reader label includes the trip title; the dates have a spoken label in words read from the ISO local dates ("21 October 2026 to 27 October 2026", no timezone conversion); the title is read once, in the heading. A new question or removal notice is announced once with `AccessibilityInfo.announceForAccessibility` (no live region as well, which would make TalkBack read it twice), and only while a screen showing it is mounted: a check that finishes after the user left the trip screen is not spoken, though its notice is still shown on the next screen that lists copies. The notice's Dismiss button uses the accent fill (7.43:1 against the notice background; label 10.37:1).
 
-**Keep decisions** are stored per trip and server key (API base URL plus owner), with the server instance id observed when the user decided (often unknown, because only a `200` status answer carries one; a later observed id is then adopted). A decision stops the question on later refreshes. It is cleared, so that the user can be asked again, when the trip is listed again, a status answer says `active`, the trip's live screen loads it, the copy is downloaded or refreshed again, the copy is removed (any path), or a later, known instance id differs from the stored one (database reset or a different server).
+**Keep decisions** are stored per trip and server key (API base URL plus owner), with the server instance id observed when the user decided (often unknown, because only a `200` status answer carries one; a later observed id is then adopted). A decision stops the question on later refreshes. It is cleared, so that the user can be asked again, when the trip is listed again, a status answer says `active`, the trip's live screen loads it, the copy is downloaded or refreshed again, the copy is removed (any path), or a later, known instance id differs from the stored one (database rebuilt from scratch or a different server).
 
 **Retention is unchanged:** copies are still removed 30 days after the trip's last day (`sweep`, at every app start). `sweep` no longer takes any server data.
+
+**Policy (owner decision, open question):** a standing keep decision does not stop a confirmed same-identity deletion; that copy is still removed automatically, with the notice.
+
+**Remove all offline copies** clears the questions, notices and "Decide later" choices only after it succeeded; if it fails (for example while a download is running) they stay, as do the copies.
 
 ## On the device
 | Concern | Implementation |

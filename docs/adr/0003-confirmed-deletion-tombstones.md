@@ -9,24 +9,24 @@ The mobile app keeps encrypted offline copies of trips. Until now it removed a c
 
 - the owner deleted the trip (copy should go);
 - the trip never existed on this server, or the app points at a different server (copy must stay);
-- the server database was reset or restored (copy must stay);
+- the server database was rebuilt from scratch or restored from an older backup (copy must stay);
 - a bug, a wrong user header, or a partial failure (copy must stay).
 
 The app needs a **positive** signal that this owner deleted this trip on this server.
 
 ## Decision
-1. **Tombstone table** `trip_tombstones(trip_id PK, owner_id FK users ON DELETE CASCADE, deleted_at)`. No title, dates, bookings or any other trip content. Written in the same transaction and commit as the hard delete, so either both happen or neither does. A repeated delete still answers `404 TRIP_NOT_FOUND` as before; a concurrent delete that loses the race also gets 404 rather than a duplicate-key 500.
-2. **Server instance id** `server_instance(singleton = 1, instance_id, created_at)`: one random UUID per database, inserted by migration `0006` (databases built with `create_all`, as in tests, get it lazily on first use, race-safe). A reset or different database has a different id.
+1. **Tombstone table** `trip_tombstones(trip_id PK, owner_id FK users ON DELETE CASCADE, deleted_at)`. No title, dates, bookings or any other trip content. Written in the same transaction and commit as the hard delete, so either both happen or neither does. A repeated delete still answers `404 TRIP_NOT_FOUND` as before. Only the request whose `DELETE` actually removed the trip row (rowcount 1) writes the tombstone and the `trip.deleted` audit event; a concurrent delete that read the trip before the other committed removes nothing and gets the same 404, so `deleted_at` is never rewritten and no second audit event is written.
+2. **Server instance id** `server_instance(singleton = 1, instance_id, created_at)`: one random UUID per database, inserted by migration `0006` (databases built with `create_all`, as in tests, get it lazily on first use inside the request's session with `INSERT ... ON CONFLICT DO NOTHING`, committed at once, race-safe). The id changes when the database is rebuilt from scratch (a new migration run or `create_all`) and differs between independently built databases. A backup restore or a clone copies the row, so it **keeps** the id (see Consequences).
 3. **`GET /v1/trips/{id}/status`**, owner-authenticated exactly like the other trip routes, `Cache-Control: no-store`:
    - `200 {trip_id, state: "active", deleted_at: null, server_instance_id}` when the trip exists for this owner;
-   - `200 {trip_id, state: "deleted", deleted_at, server_instance_id}` when this owner has a tombstone for it;
+   - `200 {trip_id, state: "deleted", deleted_at, server_instance_id}` when this owner has a tombstone for it that is within the retention window (`deleted_at >= now - TOMBSTONE_TTL`, the same boundary at which the purge removes it, so the 400-day retention holds even if the purge job is not scheduled);
    - otherwise the usual `404 TRIP_NOT_FOUND`, which never reveals whether another user's trip or tombstone exists. The route does not create users.
 4. **Offline manifest** carries `server_instance_id`, so a device can check that a "deleted" answer comes from the same database that produced its copy. It is not part of `package_id` (content addressing only; the manifest is not signed).
 5. **Retention and erasure:** tombstones are purged 400 days after deletion (`TOMBSTONE_TTL = AUDIT_TTL`) by the existing retention job. `DELETE /v1/me` erases the user's tombstones and writes none for the trips it removes; other devices then get 404 for those trips and must ask the user.
 
 ## Rejected alternatives
 - **Diffing `GET /v1/trips`.** Absence from a list is the same non-signal as a 404, and it also misfires on partial responses, a wrong server URL or a different user.
-- **Treating 404 as deletion.** Delete is hard, so 404 covers never-existed, not-yours (deliberately, to avoid leaking existence) and reset databases. It cannot be confirmation.
+- **Treating 404 as deletion.** Delete is hard, so 404 covers never-existed, not-yours (deliberately, to avoid leaking existence) and databases rebuilt from scratch. It cannot be confirmation.
 - **The existing `trip.deleted` audit event.** It is stored with `trip_id = NULL` (so the trip's audit rows can be removed with it), so it is not queryable by trip. Making audit rows carry the id and serve as a public signal would mix accountability records with an API contract, and audit rows are deleted by `DELETE /v1/me` for different reasons.
 - **Instance id only in a response header.** Headers are easily dropped by proxies and caches and are not part of the typed contract; the id also has to be stored with the package, which the manifest body already does.
 - **Instance id only on `/health`.** It would be a separate, unauthenticated request whose answer can come from a different backend than the status answer; carrying it in the same response removes that gap.
@@ -34,5 +34,6 @@ The app needs a **positive** signal that this owner deleted this trip on this se
 
 ## Consequences
 - A small, content-free per-user record survives trip deletion for up to 400 days. It is documented in `docs/PRIVACY.md` and erased by `DELETE /v1/me`.
-- After 400 days, after `DELETE /v1/me`, or after a database reset, a device can no longer confirm deletion and must ask the user before removing a copy. That is the intended, safe default.
+- After 400 days, after `DELETE /v1/me`, or after the database is rebuilt from scratch, a device can no longer confirm deletion and must ask the user before removing a copy. That is the intended, safe default.
+- **Restore or clone keeps the instance id**, so the id alone cannot tell a restored or cloned database from the original. That still cannot cause a false deletion: (1) the device also requires the same API base URL and owner the copy was downloaded from, so a clone served at another URL never matches; (2) a `deleted` answer needs a tombstone, and tombstones are only written by a real owner delete (`DELETE /v1/trips/{id}`) on that data, so a restore or clone can only report deletions that really happened in the history it contains, never invent one; (3) trip ids are server-generated uuid4, so a tombstone cannot belong to a different trip that happens to reuse the id. What a restore can do is make a trip deleted after the backup reappear as `active` (the copy is kept), or a trip created after it answer 404 (the copy is kept and the user asked); both err on the side of keeping data.
 - The mobile rules for acting on `active` / `deleted` / 404 / errors belong to the mobile half of WP-OFFLINE.
