@@ -23,6 +23,7 @@
 **Mobile** (`apps/mobile`):
 - Trip list and overview, the draft editor (change requests, manual edits, clock confirmation, diff, issues, explicit approval), travelers, AI permissions, history, original import.
 - Read-only offline copy with retention, delete trip and delete-all-data, and SOS on every screen.
+- Offline copies are removed only after a confirmed deletion from the server they came from; otherwise the app keeps them and asks (WP-OFFLINE, below).
 
 **Tooling:** git with byte-exact fixtures, ruff/mypy/pytest, eslint/jest-expo, a GitHub Actions workflow (backend, Postgres/PostGIS, mobile, audit, manual EAS job), EAS profiles, env examples, docker-compose, and generated contracts.
 
@@ -46,6 +47,29 @@ Superseded counts: see WP-01 (backend) and WP-02 (mobile, npm audit) below for c
 | `npm audit --audit-level=critical` | exit 0; 65 advisories (0 critical, 46 high, 19 moderate) — see SECURITY_DEPENDENCIES.md |
 | Live smoke test (uvicorn + migrated SQLite) | health OK; import OK; 29 publish blockers on import; 401 without auth |
 
+## WP-OFFLINE — confirmed deletion of offline copies (branch `wp2/mobile-security-and-list-refresh`, 2026-12-13, not pushed)
+- **Problem:** the app removed an offline copy (and its saved bookings) when the trip was missing from `GET /v1/trips` or a trip route answered 404. Neither proves a deletion (different server or account, reset database, partial list, bug).
+- **Backend half** (commits `da8e710`..`f8924a7`): content-free tombstones, a server instance id, and `GET /v1/trips/{id}/status`. See [ADR 0003](adr/0003-confirmed-deletion-tombstones.md).
+- **Mobile half:**
+  - Copies record the API base URL, owner and server instance id they were downloaded from (SQLite schema version 1 via `PRAGMA user_version`; older rows are NULL = unknown).
+  - `offline/reconcile.ts`: a pure planner (`planReconcile`) and an applier. Removal happens only on `state: "deleted"` from the same URL, owner and instance; every other case keeps the copy and asks inline (Keep / Remove / Decide later), on the trip list, the offline copy screen, the offline panel and the trip screen after a 404.
+  - "Keep" decisions are stored next to the copies and cleared when the server state changes, the copy is downloaded again or the copy is removed.
+  - `sweep` lost its server-list parameter; the trip screen's 404 deletes nothing; the 30-day retention rule is unchanged.
+  - Rules table: [OFFLINE_PACKAGE.md](OFFLINE_PACKAGE.md#removal-rules-on-the-device-wp-offline).
+- **Local results** (Windows; apps/mobile):
+
+| Command | Result |
+|---|---|
+| `npm run lint` / `npm run typecheck` | exit 0 / exit 0 |
+| `npm test` (`jest --ci`) | **260 passed**, 17 suites, exit 0 (157 / 13 before) |
+| Mutation checks of the new tests (rule deliberately broken, then restored) | Removing on any `deleted`: 19 failures; removing on 404: 23; ignoring keep decisions: 7; ignoring an instance change: 3; restoring the old 404 deletion on the trip screen: 5 |
+
+- **Not verified:**
+  - On an emulator or device, including TalkBack/VoiceOver reading of the question, its live region and the announcements.
+  - The SQLite schema upgrade on a device database written by an earlier build (tested on sql.js only).
+  - This branch in CI (not pushed); `expo-doctor`, `bundle:check` and `npm audit` were not run for this change.
+- **Open questions:** see the WP-OFFLINE report (30-day retention is still automatic; 404s carry no instance id, so a database reset that turns a trip into a 404 cannot clear a keep decision; copies saved before this change stay "unknown" until downloaded again with new content).
+
 ## WP-02 — mobile security, trip-list refresh, doc sync (branch `wp2/mobile-security-and-list-refresh`, 2026-12-13, not pushed)
 - **Critical npm advisory:**
   - cross-spawn 7.0.6 → 7.1.2 by a lockfile-only, in-range update. `package.json` is unchanged.
@@ -57,7 +81,7 @@ Superseded counts: see WP-01 (backend) and WP-02 (mobile, npm audit) below for c
     - The list refetches on focus (`useFocusEffect`), after a successful import, and on pull-to-refresh (`Screen` takes optional `refreshing` / `onRefresh`; other screens are unchanged).
     - A failed load shows a "Retry loading trips" button, because a pull gesture is hard to perform with a screen reader.
     - `useLoad` now numbers its requests, so only the latest request writes state; a slower, older response can no longer overwrite a newer list.
-    - The rule that only a fresh, successful list may sweep offline copies is unchanged.
+    - The rule that only a fresh, successful list may sweep offline copies is unchanged. (Superseded by WP-OFFLINE: a list no longer removes copies at all.)
 - **Local results** (Windows; apps/mobile unless noted):
 
 | Command | Result |

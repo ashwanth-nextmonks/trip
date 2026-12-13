@@ -45,7 +45,38 @@ Trips are hard-deleted, so a `404` (or a trip missing from `GET /v1/trips`) cann
   - `200 {"trip_id", "state": "deleted", "deleted_at": "<ISO 8601 UTC>", "server_instance_id"}` when this owner deleted it on this server;
   - `404 TRIP_NOT_FOUND` otherwise: another user's trip or tombstone, never existed, tombstone purged (400 days), erased by `DELETE /v1/me`, or a reset database. A 404 is never confirmation.
 - `server_instance_id` is a random UUID stored once per database (migration `0006`). A reset or different database has a different id. The client should only trust `state: "deleted"` when the id matches the one in the stored package's manifest.
-- The mobile rules for acting on these answers are documented by the mobile change.
+- The mobile rules for acting on these answers are in "Removal rules on the device" below.
+
+## Removal rules on the device (WP-OFFLINE)
+A copy and the bookings saved with it are removed automatically **only** after a positive, authenticated `state: "deleted"` answer for that exact trip id from the **same server identity** the copy was downloaded from. Every other case keeps the copy. Implemented in `apps/mobile/src/offline/reconcile.ts` (a pure planner, `planReconcile`, and an applier, `applyReconcile`).
+
+**When it runs:**
+- On the trip list, only after a fresh, successful `GET /v1/trips` (on focus, after import, on pull-to-refresh, and on the retry button). Listed trips need no further request. For each unlisted copy the app calls `GET /v1/trips/{id}/status`, with a 10-second timeout and strict parsing: `trip_id` must equal the requested id, `state` must be `active` or `deleted`, `deleted_at` must be consistent with the state, and `server_instance_id` must be a non-empty string.
+- On the live trip screen after `404 TRIP_NOT_FOUND`: the same check for that one trip, of which only "remove after confirmed deletion" is applied. The 404 itself deletes nothing.
+
+**Same server identity** means all three match: the API base URL the copy was downloaded from (trailing slashes ignored), the owner it was downloaded for (today the development user id), and the server instance id from the manifest. A missing (NULL) stored value is unknown and never matches.
+
+| Situation | Copy | User sees |
+|---|---|---|
+| `deleted`, same URL, owner and instance id | Removed (copy, saved bookings, its key, keep decisions, legacy snapshot) | Dismissible notice, also announced to screen readers: "Trip <title> was deleted on the server; removed from this device." |
+| `deleted` from a different URL, owner or instance id, or the copy's identity is unknown (copies saved before this change) | Kept | Question |
+| `active` (the list was partial) | Kept | Nothing |
+| Listed in a fresh trip list | Kept | Nothing |
+| `404 TRIP_NOT_FOUND` (never existed here, another owner, reset database, purged or erased tombstone) | Kept | Question |
+| 401, 403, 5xx, any other status, a non-API 404, malformed JSON, `{}`, a wrong `trip_id`, network error, timeout | Kept | Question |
+| The trip list failed, was superseded by a newer request, or was empty or partial | Kept; a failed or superseded list checks nothing | Question only for unlisted copies whose status is not `active` |
+| A standing "keep" decision for this trip on this server | Kept | Nothing, even if the reason changes (for example 404 to network error) |
+
+**The question** is inline (not a modal) on the trip list next to "Saved on this device", on the offline copy screen, in the trip screen's offline panel, and on the trip screen after a 404. It names the trip with the title and dates from the local copy, says "This trip was not found on the server you are connected to (<host>)" plus the reason (unreachable, not allowed, unusable answer, different server or account, unknown origin), and never says the trip was deleted. It offers:
+- **Keep on this device:** stores a keep decision (below).
+- **Remove from this device:** asks for confirmation, then removes the copy, its saved bookings, its key, its decisions and any legacy snapshot.
+- **Decide later:** hides the question until the app restarts. Nothing is deleted or stored.
+
+Each button's screen-reader label includes the trip title, the question is a polite live region, and a new question is announced once.
+
+**Keep decisions** are stored per trip and server key (API base URL plus owner), with the server instance id observed when the user decided (often unknown, because only a `200` status answer carries one; a later observed id is then adopted). A decision stops the question on later refreshes. It is cleared, so that the user can be asked again, when the trip is listed again, a status answer says `active`, the trip's live screen loads it, the copy is downloaded or refreshed again, the copy is removed (any path), or a later, known instance id differs from the stored one (database reset or a different server).
+
+**Retention is unchanged:** copies are still removed 30 days after the trip's last day (`sweep`, at every app start). `sweep` no longer takes any server data.
 
 ## On the device
 | Concern | Implementation |
@@ -56,7 +87,9 @@ Trips are hard-deleted, so a `404` (or a trip missing from `GET /v1/trips`) cann
 | Interrupted downloads | Verified parts stay in `staging` and are reused ("resumed N part(s)"). A part can only be written into a staged package. Downloads and removals of the same trip are serialised, so neither can leave orphaned parts. Orphans from crashes are swept at start-up. |
 | Storage check | Free space must cover twice the package plus a 200 MB reserve, or nothing is written. Android's reported free space includes a device-dependent system reserve apps cannot use; one emulator reported 182 MB while about 30 MB was writable. "Disk full" errors while writing (`SQLITE_FULL`, `ENOSPC`) are also reported as a storage problem, and the existing copy is kept. |
 | Protection of private data | Each trip has its own random 256-bit key held by expo-secure-store (Android: encrypted with an Android Keystore key). The manifest (including the trip title) and every part are sealed with AES-256-GCM (`@noble/ciphers` 1.3.0). Each seal uses a random 96-bit nonce, with the trip, package and part as associated data. In clear: ids, state, the trip end date and timestamps. Android backup is disabled. |
-| Removal | Each path deletes the trip's rows, truncates the WAL and destroys that trip's key: "Remove offline copy", "Delete trip", the trip disappearing from the server (checked on every online trip-list load, or on a 404), and the retention sweep. "Delete all my data" and "Remove all offline copies from this device" delete every row and destroy every key, even if the database cleanup fails. |
+| Removal | Each path deletes the trip's rows (including keep decisions), truncates the WAL and destroys that trip's key: "Remove offline copy", "Remove from this device" (after the question above), "Delete trip", a confirmed deletion from the copy's own server (see "Removal rules on the device"), and the retention sweep. A trip missing from the list, or a 404, never removes a copy. "Delete all my data" and "Remove all offline copies from this device" delete every row and decision and destroy every key, even if the database cleanup fails. |
+| Server identity | Each package row stores, in clear, the API base URL, owner id and server instance id it was downloaded from (set at activation). Added by a schema upgrade guarded by `PRAGMA user_version` (version 1; columns added only if missing); rows from before stay NULL, which means unknown. When a refresh finds the copy already up to date, a NULL instance id is filled in from the fresh manifest only if the stored URL and owner equal the current ones: that server has just served the identical package (same `package_id`) for this trip to this owner. A known instance id is never overwritten, and an unknown URL or owner is never filled in. |
+| Keep decisions | Table `offline_keep_decisions` (trip id, server key, observed instance id, time) in the same database. A decision can only be stored while the trip has a copy, and is deleted with the copy, by "Remove all offline copies" and by "Delete all my data". |
 | Retention | Copies are removed 30 days after the trip's last day, checked at every app start. |
 | Damaged copies | If a copy cannot be decrypted (for example after a restore without the keystore), it is shown as damaged. The next refresh replaces it. |
 | Legacy snapshot | The earlier automatic, unencrypted kv-store snapshot is no longer written and is deleted at app start. |
@@ -74,4 +107,5 @@ Trips are hard-deleted, so a `404` (or a trip missing from `GET /v1/trips`) cann
 ## Tests
 - **Backend:** `services/api/tests/test_offline_package.py`; confirmed deletion and the server instance id: `services/api/tests/test_trip_tombstones.py`.
 - **Mobile unit:** `apps/mobile/src/__tests__/offlinePackage.test.tsx`, run against an in-memory store with the same contract as SQLite, plus the golden fixture.
+- **Mobile removal rules:** `apps/mobile/src/offline/__tests__/reconcile.test.ts` (planner, applier, a 400-seed property test that no non-confirming answer removes anything, identity and decision storage), `src/__tests__/tripStatus.test.ts` (status client: every failure mode, timeout), `tripListMissing.test.tsx` and `offlinePrompts.test.tsx` (screens and accessibility), `offlineSqlite.test.ts` (schema upgrade and decisions on real SQLite).
 - **Emulator:** `apps/mobile/e2e/offline_phase3.py`; evidence in `docs/acceptance/android/`.

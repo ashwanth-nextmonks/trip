@@ -2,9 +2,10 @@ import Storage from 'expo-sqlite/kv-store';
 
 import type { Booking, Trip, Version } from '../api/types';
 
-// Offline copy of the last itinerary the user viewed: itinerary text and fixed times only — no traveler
-// profiles and no location. Stored unencrypted in app-private storage (decision recorded in docs/PRIVACY.md);
-// removed on trip/account deletion, when the server reports the trip gone, and 30 days after the trip ends.
+// RETIRED legacy snapshot of the last itinerary the user viewed (itinerary text and fixed times only — no traveler
+// profiles and no location), stored unencrypted by earlier builds. It is no longer written; app start wipes it
+// (startupHousekeeping). It is also removed on trip/account deletion, on a confirmed server deletion of the trip
+// (offline/reconcile.ts; never on a 404 or a missing list entry), and 30 days after the trip ends.
 export type TripSnapshot = { trip: Trip; version: Version; bookings: Booking[]; savedAt: string };
 
 const INDEX = 'trip-snapshot-index';
