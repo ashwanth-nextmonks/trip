@@ -4,8 +4,10 @@ Revision ID: 0006
 Revises: 0005
 Create Date: 2026-12-13
 
-Adds `ai_usage` (per-call token counts for per-user rate limits and the monthly budget; no prompt/response text; rows outlive trip deletion with trip_id NULL and account
-deletion with user_id NULL, so neither resets the rate limit or the monthly budget) and
+Adds `ai_usage` (per-call token counts for per-user rate limits and the monthly budget; no prompt/response text).
+Rows outlive trip deletion with trip_id NULL, so deleting a trip does not reset the rate limit, and account deletion
+with user_id NULL (unlinked from the account), so the monthly budget still counts their tokens; retention unlinks all
+rows after 24 hours and deletes them after 400 days. Also adds
 `ai_consents.provider_id` / `ai_consents.consent_text_version`. Existing consent rows keep NULL provider_id and so no
 longer count: users re-consent to the named provider.
 """

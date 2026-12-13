@@ -569,3 +569,330 @@ def test_startup_errors_never_contain_secrets(monkeypatch, caplog, env):
     with pytest.raises(RuntimeError) as err:
         load_settings()
     assert SENTINEL not in str(err.value) and SENTINEL not in repr(err.value) and SENTINEL not in caplog.text
+
+
+# --- WP-ARCH review round: consent bound to the exact text, no revival, stale AI proposals ------------------------
+class RenamedFake(FakeProvider):
+    """Same provider id as FakeProvider, different consent display name (so a different consent text)."""
+
+    display_name = "Fake Vendor Inc. via a new sub-processor (test double)"
+
+
+class OtherModelFake(FakeProvider):
+    """Same provider id and display name as FakeProvider (consent still current), different model."""
+
+    model_id = "fake-model-2"
+
+
+def fake_grant(api: Api, trip: dict[str, Any], cls: type = FakeProvider, scope: str = "ai_edit_proposals"):
+    return grant(api, trip, scope, consent_texts_for(cls.display_name)[scope])
+
+
+def grants(api: Api, trip: dict[str, Any]) -> list[dict[str, Any]]:
+    r = api.get(f"{T(trip)}/consents/grants")
+    assert r.status_code == 200, r.text
+    return r.json()  # type: ignore[no-any-return]
+
+
+def test_consent_is_bound_to_the_exact_text_not_only_the_provider_id(make_client):
+    alice = Api(make_client(model_client=FakeProvider()), "alice")
+    trip, d = setup_trip(alice)
+    assert fake_grant(alice, trip).status_code == 201
+    assert alice.get(f"{T(trip)}/consents").json()["ai_edit_proposals"] is True
+
+    renamed = RenamedFake()
+    alice2 = Api(make_client(model_client=renamed), "alice")  # same provider_id, new display name
+    assert alice2.get(f"{T(trip)}/consents").json() == {"ai_edit_proposals": False, "share_profiles_with_ai": False}
+    r = ask(alice2, trip, d)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "CONSENT_REQUIRED"
+    assert renamed.requests == []
+    [row] = grants(alice2, trip)
+    assert row["provider_id"] == "fake-vendor" and row["current"] is False
+    assert fake_grant(alice2, trip, RenamedFake).status_code == 201
+    assert ask(alice2, trip, d).status_code == 201
+
+
+def test_granting_under_b_revokes_a_so_switching_back_cannot_revive_it(make_client, database):
+    alice = Api(make_client(), "alice")
+    trip, _ = setup_trip(alice)
+    assert grant(alice, trip).status_code == 201
+    assert grant(alice, trip, "share_profiles_with_ai").status_code == 201
+
+    alice_b = Api(make_client(model_client=FakeProvider()), "alice")
+    assert fake_grant(alice_b, trip).status_code == 201
+    assert [(g["scope"], g["provider_id"], g["current"]) for g in grants(alice_b, trip)] == [
+        ("ai_edit_proposals", "fake-vendor", True)
+    ]
+    # Back on the mock (A): A's grants were revoked when B was granted; nothing is revived.
+    assert alice.get(f"{T(trip)}/consents").json() == {"ai_edit_proposals": False, "share_profiles_with_ai": False}
+    assert [(g["provider_id"], g["current"]) for g in grants(alice, trip)] == [("fake-vendor", False)]
+    with database.sessionmaker() as s:
+        mock_rows = s.scalars(select(AIConsent).where(AIConsent.provider_id == "mock")).all()
+        assert len(mock_rows) == 2 and all(r.revoked_at is not None for r in mock_rows)
+    audit = [e for e in alice.get(f"{T(trip)}/audit").json() if e["action"] == "consent.superseded"]
+    assert len(audit) == 1
+    assert audit[0]["payload"] == {
+        "scopes": ["ai_edit_proposals", "share_profiles_with_ai"],
+        "provider_ids": ["mock"],
+        "by_provider_id": "fake-vendor",
+    }
+
+
+def test_grants_endpoint_is_per_user_and_withdraw_works_while_ai_is_off(make_client, database):
+    from app.models import EditProposal
+
+    alice = Api(make_client(), "alice")
+    trip, d = setup_trip(alice)
+    assert grant(alice, trip).status_code == 201
+    prop = ask(alice, trip, d).json()
+    assert prop["status"] == "pending"
+    assert Api(make_client(), "mallory").get(f"{T(trip)}/consents/grants").status_code == 404
+
+    off = Api(make_client(ai_provider="disabled"), "alice")
+    [g] = grants(off, trip)
+    assert set(g) == {"scope", "provider_id", "policy_version", "granted_at", "current"}
+    assert (g["scope"], g["provider_id"], g["policy_version"], g["current"]) == (
+        "ai_edit_proposals",
+        "mock",
+        CONSENT_POLICY_VERSION,
+        False,
+    )
+    assert g["granted_at"].endswith("+00:00")
+    assert off.get(f"{T(trip)}/consents").json() == {"ai_edit_proposals": False, "share_profiles_with_ai": False}
+    assert off.delete(f"{T(trip)}/consents/ai_edit_proposals").status_code == 200
+    assert grants(off, trip) == []
+    with database.sessionmaker() as s:
+        assert s.get(EditProposal, prop["id"]).status == "rejected"
+
+
+def test_applying_an_ai_proposal_needs_the_running_providers_consent_and_model(make_client, database):
+    from app.models import EditProposal
+
+    fake = Api(make_client(model_client=FakeProvider()), "alice")
+    trip, d = setup_trip(fake)
+    assert fake_grant(fake, trip).status_code == 201
+    prop = ask(fake, trip, d).json()
+    assert prop["status"] == "pending" and prop["model_id"] == "fake-model-1"
+    rule = fake.post(
+        f"{T(trip)}/versions/{d['id']}/proposals", json={"text": "skip Horseshoe Bend", "expected_revision": 1}
+    ).json()
+    assert rule["status"] == "pending" and rule["proposer"] == "rule_parser"
+
+    def apply(api: Api, p: dict[str, Any]):
+        return api.post(f"{T(trip)}/proposals/{p['id']}/apply", json={"expected_revision": d["revision"]})
+
+    # Consent no longer current (display name changed): 403, status untouched.
+    r = apply(Api(make_client(model_client=RenamedFake()), "alice"), prop)
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "CONSENT_REQUIRED"
+    # AI turned off: the proposal is stale.
+    r = apply(Api(make_client(ai_provider="disabled"), "alice"), prop)
+    assert r.status_code == 409 and r.json()["detail"] == {
+        "code": "AI_PROPOSAL_STALE",
+        "message": "This suggestion was made by an AI assistant that is no longer active; ask again or edit manually.",
+    }
+    # Consent still current but a different model is running: stale too.
+    r = apply(Api(make_client(model_client=OtherModelFake()), "alice"), prop)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "AI_PROPOSAL_STALE"
+    with database.sessionmaker() as s:
+        assert s.get(EditProposal, prop["id"]).status == "pending"
+    # Rule-parser proposals never depend on the AI provider.
+    r = apply(Api(make_client(ai_provider="disabled"), "alice"), rule)
+    assert r.status_code == 200, r.text
+
+
+# --- malformed provider responses -----------------------------------------------------------------------------------
+def _reply(text: str, model_id: Any = "fake-model-1", usage: Any = None) -> LLMResponse:
+    return LLMResponse(text, model_id, LLMUsage(1, 1, "reported") if usage is None else usage)
+
+
+@pytest.mark.parametrize(
+    "make",
+    [
+        lambda t: _reply(t, model_id=""),
+        lambda t: _reply(t, model_id="m" * 81),
+        lambda t: _reply(t, model_id=5),
+        lambda t: _reply(t, usage=LLMUsage(1, 1, "guessed")),  # type: ignore[arg-type]
+        lambda t: _reply(t, usage=LLMUsage(1.5, 1, "reported")),  # type: ignore[arg-type]
+        lambda t: _reply(t, usage=LLMUsage(float("inf"), 1, "reported")),  # type: ignore[arg-type]
+        lambda t: _reply(t, usage=LLMUsage(True, 1, "reported")),
+        lambda t: _reply(t, usage=(1, 1, "reported")),
+        lambda t: LLMResponse(t.encode(), "fake-model-1", LLMUsage(1, 1, "reported")),  # type: ignore[arg-type]
+        lambda t: {"text": t},
+    ],
+    ids=["model-empty", "model-81", "model-int", "source", "float", "inf", "bool", "tuple", "bytes", "dict"],
+)
+def test_malformed_provider_response_is_503_and_settled_as_error(make_client, database, make):
+    class Malformed(FakeProvider):
+        def complete(self, req: LLMRequest) -> LLMResponse:
+            return make(self.mock.complete(req.prompt))  # type: ignore[no-any-return]
+
+    api = Api(make_client(model_client=Malformed()), "alice")
+    trip, d = setup_trip(api)
+    assert fake_grant(api, trip).status_code == 201
+    r = ask(api, trip, d)
+    assert r.status_code == 503 and r.json()["detail"]["reason"] == "provider_unavailable", r.text
+    [row] = usage_rows(database)
+    assert row.status == "error" and row.input_tokens == row.output_tokens == 0
+
+
+def test_huge_reported_usage_is_clamped(make_client, database):
+    class Huge(FakeProvider):
+        def complete(self, req: LLMRequest) -> LLMResponse:
+            return _reply(self.mock.complete(req.prompt), usage=LLMUsage(2**70, 10**7 + 1, "reported"))
+
+    api = Api(make_client(model_client=Huge()), "alice")
+    trip, d = setup_trip(api)
+    assert fake_grant(api, trip).status_code == 201
+    assert ask(api, trip, d).status_code == 201
+    [row] = usage_rows(database)
+    assert (row.status, row.input_tokens, row.output_tokens) == ("ok", ai.MAX_REPORTED_TOKENS, ai.MAX_REPORTED_TOKENS)
+
+
+def test_wrapped_provider_errors_carry_only_the_exception_type():
+    class Leaky(FakeProvider):
+        def complete(self, req: LLMRequest) -> LLMResponse:
+            raise ValueError(f"bad key {SENTINEL}")
+
+    req = LLMRequest(prompt="{}", max_output_tokens=10, timeout_s=1, purpose="edit_proposal")
+    with pytest.raises(ai.ProviderUnavailableError) as err:
+        ai.call_model(Leaky(), req)
+    assert str(err.value) == "provider raised ValueError" and SENTINEL not in str(err.value)
+
+
+# --- reservation durability and concurrency -------------------------------------------------------------------------
+def test_reservation_is_committed_before_the_call_and_the_request_holds_no_write_lock(make_client, database):
+    from app.models import User
+
+    seen: list[tuple[str, int]] = []
+
+    class Probe(FakeProvider):
+        def complete(self, req: LLMRequest) -> LLMResponse:
+            with database.sessionmaker() as s:  # another connection, while the request is in flight
+                seen.extend((u.status, u.input_tokens) for u in s.scalars(select(AIUsage)))
+                s.add(User(id="probe-writer"))  # SQLite: "database is locked" if the request held a write lock
+                s.commit()
+            return super().complete(req)
+
+    api = Api(make_client(model_client=Probe()), "alice")
+    trip, d = setup_trip(api)
+    assert fake_grant(api, trip).status_code == 201
+    r = ask(api, trip, d)
+    assert r.status_code == 201, r.text
+    assert seen == [("reserved", 0)]
+    [row] = usage_rows(database)
+    assert (row.status, row.input_tokens, row.output_tokens) == ("ok", 123, 45)
+
+
+def _users(database, *ids: str) -> None:
+    from app.models import User
+
+    with database.sessionmaker() as s:
+        for i in ids:
+            s.add(User(id=i))
+        s.commit()
+
+
+def test_an_unsettled_reservation_survives_and_keeps_counting(database):
+    """A crash between reserve and settle leaves a committed "reserved" row: one call for the rate limit, one token
+    for the monthly budget."""
+    _users(database, "alice", "bob")
+    now = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+    url = str(database.engine.url)
+    capped = settings(url, ai_user_requests_per_minute=1, ai_monthly_token_cap=1)
+    row_id = budget.reserve(database, "alice", None, FakeProvider(), capped, now)  # never settled
+    with database.sessionmaker() as s:
+        row = s.get(AIUsage, row_id)
+        assert row is not None and row.status == "reserved"
+        assert budget.tokens_used_this_month(s, now) == 1
+    with pytest.raises(budget.AIUnavailable) as err:
+        budget.reserve(database, "alice", None, FakeProvider(), settings(url, ai_user_requests_per_minute=1), now)
+    assert err.value.reason == "rate_limited"
+    with pytest.raises(budget.AIUnavailable) as err:
+        budget.reserve(database, "bob", None, FakeProvider(), capped, now)
+    assert err.value.reason == "budget_exhausted"
+
+
+@pytest.mark.parametrize("same_user", [True, False], ids=["rate-limit", "monthly-cap"])
+def test_concurrent_reservations_are_serialized(database, same_user):
+    import threading
+
+    users = ["alice"] * 12 if same_user else [f"user{i}" for i in range(12)]
+    _users(database, *sorted(set(users)))
+    capped = settings(
+        str(database.engine.url),
+        ai_user_requests_per_minute=3 if same_user else 100,
+        ai_monthly_token_cap=None if same_user else 2,
+    )
+    now = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+    barrier = threading.Barrier(len(users))
+    outcomes: list[str] = []
+    lock = threading.Lock()
+
+    def work(user: str) -> None:
+        barrier.wait()
+        try:
+            budget.reserve(database, user, None, FakeProvider(), capped, now)
+            result = "reserved"
+        except budget.AIUnavailable as refusal:
+            result = refusal.reason
+        except Exception as e:  # noqa: BLE001 - recorded so the assertion shows it
+            result = type(e).__name__
+        with lock:
+            outcomes.append(result)
+
+    threads = [threading.Thread(target=work, args=(u,)) for u in users]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=60)
+    expected_ok = 3 if same_user else 2  # cap 2: each unsettled reservation counts 1 token
+    assert len(outcomes) == len(users)
+    assert outcomes.count("reserved") == expected_ok, outcomes
+    assert set(outcomes) == {"reserved", "rate_limited" if same_user else "budget_exhausted"}, outcomes
+    assert len(usage_rows(database)) == expected_ok
+
+
+def test_retention_unlinks_usage_after_24_hours_and_expires_stale_reservations(make_client, database):
+    from app.retention import purge_expired
+
+    created = datetime(2026, 12, 13, 9, 0, tzinfo=UTC)
+    with clock.freeze(created):
+        _, trip = _one_usage(make_client, "carol")
+    pending_id = budget.reserve(database, "carol", trip["id"], FakeProvider(), settings("sqlite://"), created)
+    with database.sessionmaker() as s:
+        result = purge_expired(s, created + timedelta(minutes=59))
+        assert (result["ai_usage_unlinked"], result["ai_usage_reservations_expired"]) == (0, 0)
+        result = purge_expired(s, created + timedelta(hours=1, seconds=1))
+        assert (result["ai_usage_unlinked"], result["ai_usage_reservations_expired"]) == (0, 1)
+        assert s.get(AIUsage, pending_id).status == "error"
+        assert purge_expired(s, created + timedelta(hours=23, minutes=59))["ai_usage_unlinked"] == 0
+        result = purge_expired(s, created + timedelta(hours=24, seconds=1))
+        assert result["ai_usage_unlinked"] == 2 and result["ai_usage_deleted"] == 0
+    rows = usage_rows(database)
+    assert len(rows) == 2 and all(u.user_id is None and u.trip_id is None for u in rows)
+    with database.sessionmaker() as s:
+        assert budget.tokens_used_this_month(s, created) == sum(u.input_tokens + u.output_tokens for u in rows)
+
+
+# --- legacy text-client injection -----------------------------------------------------------------------------------
+@pytest.mark.usefixtures("no_fake_now")
+def test_legacy_text_client_injection_is_test_only_and_never_overrides_disabled(database):
+    url = str(database.engine.url)
+    with pytest.raises(RuntimeError, match="development/test"):
+        create_app(
+            settings(
+                url,
+                app_env="production",
+                auth_mode="oidc",
+                oidc_issuer="https://issuer.example",
+                oidc_audience="trip-api",
+                oidc_jwks_url="https://issuer.example/jwks",
+            ),
+            database=database,
+            model_client=ai.MockModelClient(),
+        )
+    with pytest.raises(RuntimeError, match="disabled"):
+        create_app(settings(url, ai_provider="disabled"), database=database, model_client=ai.MockModelClient())
+    # A full LLMProvider, and a text client in a test environment, are still accepted.
+    create_app(settings(url), database=database, model_client=FakeProvider())
+    create_app(settings(url), database=database, model_client=ai.MockModelClient())

@@ -169,18 +169,45 @@ def build_request(
     )
 
 
+MAX_REPORTED_TOKENS = 10_000_000  # per field per call; larger reported counts are clamped (cost control, not billing)
+USAGE_SOURCES = frozenset({"reported", "estimated"})
+
+
+def _token_count(value: object) -> int:
+    """A finite, non-negative int (clamped to MAX_REPORTED_TOKENS); anything else is a malformed response."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ProviderUnavailableError("provider returned malformed usage")
+    return min(max(0, value), MAX_REPORTED_TOKENS)
+
+
+def checked_response(response: object) -> LLMResponse:
+    """The provider's reply, fully validated, with token counts clamped; `ProviderUnavailableError` if any part is
+    malformed (text not a str, model_id not a 1-80 character str, usage not an LLMUsage of int counts, unknown usage
+    source). A malformed reply is an outage of the adapter, never 'invalid output' and never a 500."""
+    if not isinstance(response, LLMResponse) or not isinstance(response.text, str):
+        raise ProviderUnavailableError("provider returned a malformed response")
+    model_id = response.model_id
+    if not isinstance(model_id, str) or not 0 < len(model_id) <= 80:
+        raise ProviderUnavailableError("provider returned a malformed model id")
+    usage = response.usage
+    if not isinstance(usage, LLMUsage) or not isinstance(usage.source, str) or usage.source not in USAGE_SOURCES:
+        raise ProviderUnavailableError("provider returned malformed usage")
+    clamped = LLMUsage(_token_count(usage.input_tokens), _token_count(usage.output_tokens), usage.source)
+    return LLMResponse(text=response.text, model_id=model_id, usage=clamped)
+
+
 def call_model(provider: LLMProvider, req: LLMRequest) -> LLMResponse:
     """Any failure inside the provider is an outage (`ProviderUnavailableError` or a typed subclass), never 'invalid
-    output'; the typed subclasses are passed through unchanged."""
+    output'; the typed subclasses are passed through unchanged. Other exceptions are wrapped with their type name only:
+    a provider's message can carry keys, URLs or request details and must not travel further. The reply itself is
+    validated by `checked_response`."""
     try:
         response = provider.complete(req)
     except ProviderUnavailableError:
         raise
     except Exception as err:  # noqa: BLE001 - any provider failure is an outage, never 'invalid output'
-        raise ProviderUnavailableError(str(err)) from err
-    if not isinstance(response, LLMResponse) or not isinstance(response.text, str):
-        raise ProviderUnavailableError("provider returned a malformed response")
-    return response
+        raise ProviderUnavailableError(f"provider raised {type(err).__name__}") from err
+    return checked_response(response)
 
 
 @dataclass

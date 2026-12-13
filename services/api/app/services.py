@@ -7,7 +7,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -43,6 +43,9 @@ from .models import (
 )
 from .places import service as place_service
 from .proposers.ai import MOCK_DISPLAY_NAME
+
+if TYPE_CHECKING:
+    from .ai.provider import LLMProvider
 
 PUBLISHED_STATUSES = ("published_unverified", "travel_ready")
 # Bumped when consent became provider-specific (WP-ARCH): earlier grants named no provider and no longer count.
@@ -466,10 +469,39 @@ def published_is_stale(db: Session, trip: Trip) -> bool:
 
 
 # --- consent ------------------------------------------------------------------------------------
-def has_consent(db: Session, user_id: str, trip_id: str, scope: str, provider_id: str | None) -> bool:
-    """Active consent for this scope, given under the current policy to the provider now running. Rows from another
-    provider, an older policy or before consent named a provider (NULL) do not count. No provider: never consented."""
-    if provider_id is None:
+def current_consent_sha256(provider: LLMProvider, scope: str) -> str:
+    """sha256 of the exact text a grant for `scope` must reference under `provider` right now."""
+    return sha256_text(consent_texts_for(provider.display_name)[scope])
+
+
+def consent_is_current(row: AIConsent, provider: LLMProvider | None) -> bool:
+    """True when this (unrevoked) grant would satisfy `has_consent` now: same provider id, current policy and the
+    exact text the running provider shows for that scope. No provider (AI off): nothing is current."""
+    if provider is None or row.revoked_at is not None or row.scope not in CONSENT_SCOPES:
+        return False
+    return (
+        row.provider_id == provider.provider_id
+        and row.policy_version == CONSENT_POLICY_VERSION
+        and row.consent_text_sha256 == current_consent_sha256(provider, row.scope)
+    )
+
+
+def active_consents(db: Session, user_id: str, trip_id: str) -> list[AIConsent]:
+    """Every unrevoked grant of this user for this trip, whichever provider, policy or text it was given under."""
+    return list(
+        db.scalars(
+            select(AIConsent)
+            .where(AIConsent.user_id == user_id, AIConsent.trip_id == trip_id, AIConsent.revoked_at.is_(None))
+            .order_by(AIConsent.granted_at, AIConsent.id)
+        )
+    )
+
+
+def has_consent(db: Session, user_id: str, trip_id: str, scope: str, provider: LLMProvider | None) -> bool:
+    """Active consent for this scope, given under the current policy, to the provider now running, for the exact text
+    it shows now (so a changed display name needs a fresh grant). Rows from another provider, an older policy, another
+    text or before consent named a provider (NULL) do not count. No provider: never consented."""
+    if provider is None:
         return False
     return (
         db.scalars(
@@ -479,8 +511,21 @@ def has_consent(db: Session, user_id: str, trip_id: str, scope: str, provider_id
                 AIConsent.scope == scope,
                 AIConsent.revoked_at.is_(None),
                 AIConsent.policy_version == CONSENT_POLICY_VERSION,
-                AIConsent.provider_id == provider_id,
+                AIConsent.provider_id == provider.provider_id,
+                AIConsent.consent_text_sha256 == current_consent_sha256(provider, scope),
             )
         ).first()
         is not None
     )
+
+
+def revoke_superseded_consents(
+    db: Session, user_id: str, trip_id: str, provider: LLMProvider, now: datetime
+) -> list[AIConsent]:
+    """Revoke this user's active grants for the trip that are not current for `provider` (another provider, an older
+    policy or text, legacy rows without a provider). Called when a grant is given, so switching A -> B -> A can never
+    revive A's old grant. Returns the revoked rows (the caller audits them)."""
+    stale = [row for row in active_consents(db, user_id, trip_id) if not consent_is_current(row, provider)]
+    for row in stale:
+        row.revoked_at = now
+    return stale

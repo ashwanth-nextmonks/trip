@@ -32,6 +32,14 @@ def _test_db_url(tmp_path) -> str:
 
 
 @pytest.fixture
+def no_fake_now(monkeypatch: pytest.MonkeyPatch) -> None:
+    """For tests that deliberately boot a non-test APP_ENV (e.g. production refusals). CI also runs the suite with
+    TRIP_FAKE_NOW set, and the clock guard rightly refuses any non-test boot with it first; that refusal is tested in
+    test_clock_guard.py, so these tests clear it to reach the check they are about. Assertions are unchanged."""
+    monkeypatch.delenv("TRIP_FAKE_NOW", raising=False)
+
+
+@pytest.fixture
 def database(tmp_path) -> Iterator[Database]:
     db = Database(_test_db_url(tmp_path))
     Base.metadata.drop_all(db.engine)

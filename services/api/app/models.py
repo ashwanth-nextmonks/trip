@@ -153,8 +153,9 @@ class AIUsage(Base):
         Index("ix_ai_usage_created", "created_at"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    # Both FKs are SET NULL: rows outlive their trip (per-user rate limit still applies) and their user (anonymised,
-    # still counted in the global monthly budget). The delete handlers also null them explicitly.
+    # Both FKs are SET NULL: rows outlive their trip (per-user rate limit still applies) and their user (unlinked from
+    # the account, still counted in the global monthly budget). The delete handlers also null them explicitly, and
+    # retention unlinks every row after 24 hours (app/retention.py).
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     trip_id: Mapped[str | None] = mapped_column(ForeignKey("trips.id", ondelete="SET NULL"), nullable=True, index=True)
     provider_id: Mapped[str] = mapped_column(String(40))

@@ -25,6 +25,7 @@ from sqlalchemy import select
 from app import clock
 from app.auth import (
     JWKS_CACHE_TTL,
+    JWKS_MAX_STALENESS,
     InvalidTokenError,
     OIDCTokenVerifier,
     VerifierUnavailableError,
@@ -327,7 +328,107 @@ def test_verifier_refuses_symmetric_algorithms_at_construction(jwks):
             OIDCTokenVerifier(ISS, AUD, algs, 60, jwks)
 
 
+# --- WP-ARCH review round: cache staleness, one fetch per call, no lock during fetches, header handling ------------
+def test_cached_keys_survive_fetch_failures_for_at_most_24_hours(jwks, frozen):
+    v = OIDCTokenVerifier(ISS, AUD, ("RS256",), 60, jwks)
+    assert v.verify(token())
+    jwks.fail = True
+    almost = NOW + JWKS_MAX_STALENESS
+    frozen.move_to(almost)
+    ts = int(almost.timestamp())
+    assert v.verify(token(iat=ts, exp=ts + 300))  # exactly 24 h after the last good fetch: still usable
+    frozen.move_to(almost + timedelta(seconds=1))
+    with pytest.raises(VerifierUnavailableError):
+        v.verify(token(iat=ts, exp=ts + 300))
+    jwks.fail = False
+    frozen.move_to(almost + timedelta(seconds=61))  # next attempt allowed: fresh keys, accepted again
+    assert v.verify(token(iat=ts + 61, exp=ts + 400))
+
+
+def test_one_verify_call_fetches_at_most_once(jwks, frozen):
+    v = OIDCTokenVerifier(ISS, AUD, ("RS256",), 60, jwks)
+    assert v.verify(token())
+    jwks.fail = True
+    frozen.move_to(NOW + JWKS_CACHE_TTL + timedelta(seconds=1))  # stale cache AND an unknown kid
+    late = int((NOW + JWKS_CACHE_TTL).timestamp())
+    with pytest.raises(InvalidTokenError):
+        v.verify(token(kid="rotated", iat=late, exp=late + 300))
+    assert jwks.calls == 2  # the TTL refresh (failed); no second, unknown-kid fetch in the same call
+
+
+def test_known_kids_do_not_wait_for_a_slow_unknown_kid_refetch(frozen):
+    import threading
+    import time
+
+    release = threading.Event()
+    first = FakeJwks()
+    calls = {"n": 0}
+
+    def fetch() -> dict[str, Any]:
+        calls["n"] += 1
+        if calls["n"] > 1:
+            release.wait(10)  # the unknown-kid refetch hangs until released
+        return first()
+
+    v = OIDCTokenVerifier(ISS, AUD, ("RS256",), 60, fetch)
+    assert v.verify(token())
+    outcome: list[str] = []
+
+    def unknown() -> None:
+        try:
+            v.verify(token(kid="rotated"))
+        except InvalidTokenError:
+            outcome.append("invalid")
+
+    t = threading.Thread(target=unknown)
+    t.start()
+    deadline = time.monotonic() + 5
+    while calls["n"] < 2 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert calls["n"] == 2  # the refetch is in progress
+    started = time.monotonic()
+    assert v.verify(token()).user_id == oidc_user_id(ISS, SUB)  # served from the cache, no waiting on the fetch
+    assert time.monotonic() - started < 2
+    release.set()
+    t.join(10)
+    assert outcome == ["invalid"]
+
+
+def test_key_family_and_curve_come_from_the_parsed_key(frozen):
+    p384 = ec.generate_private_key(ec.SECP384R1())
+    jwk_p384 = {**ECAlgorithm.to_jwk(p384.public_key(), as_dict=True), "kid": "ec-384", "use": "sig"}  # no alg
+    jwks = FakeJwks()
+    jwks.keys.append(jwk_p384)
+    v = OIDCTokenVerifier(ISS, AUD, ("ES256", "ES384"), 60, jwks)
+    assert v.verify(token(p384, "ES384", "ec-384")).user_id == oidc_user_id(ISS, SUB)
+    # An ES256 header against a P-384 key is a mismatch, refused before any signature check.
+    header = {"alg": "ES256", "kid": "ec-384", "typ": "JWT"}
+    with pytest.raises(InvalidTokenError):
+        v.verify(unsigned_token(header, claims(), b"x" * 64))
+
+
+def test_two_authorization_headers_are_refused(oidc_client):
+    tok = token()
+    r = oidc_client.get("/v1/trips", headers=[("Authorization", f"Bearer {tok}"), ("Authorization", f"Bearer {tok}")])
+    assert_401(r, tok)
+
+
+@pytest.mark.parametrize("dev_header", ["bad user!", "", "x" * 200, "alice"])
+def test_any_dev_header_is_ignored_in_oidc_mode_even_malformed(oidc_client, dev_header):
+    r = oidc_client.get("/v1/trips", headers={"X-Dev-User": dev_header, **bearer(token())})
+    assert r.status_code == 200, r.text
+    assert_401(oidc_client.get("/v1/trips", headers={"X-Dev-User": dev_header}))
+
+
+def test_malformed_dev_header_is_still_422_in_dev_mode(client):
+    r = client.get("/v1/trips", headers={"X-Dev-User": "bad user!"})
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["header", "x-dev-user"]
+    assert "bad user!" not in r.text
+
+
 # --- fail closed without an injected verifier -----------------------------------------------------------------------
+@pytest.mark.usefixtures("no_fake_now")
 def test_oidc_mode_without_a_wired_fetcher_fails_closed(database, frozen):
     app = create_app(oidc_settings(str(database.engine.url), app_env="production"), database=database)
     with TestClient(app) as c:

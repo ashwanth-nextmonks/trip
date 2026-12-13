@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 from sqlalchemy import update as sa_update
@@ -70,7 +72,11 @@ def _oidc_user(request: Request) -> str:
     verifier: TokenVerifier | None = getattr(request.app.state, "token_verifier", None)
     if verifier is None:
         raise svc.http(503, "AUTH_UNAVAILABLE", "Sign-in is not available right now")
-    header = request.headers.get("authorization")
+    values = request.headers.getlist("authorization")
+    if len(values) > 1:
+        # Authorization is not list-valued (RFC 9110 s5.3): two credentials are ambiguous, never "use the first".
+        raise _bearer_challenge("Send exactly one Authorization header", invalid=True)
+    header = values[0] if values else ""
     if not header:
         raise _bearer_challenge("Sign in required (Authorization: Bearer token)", invalid=False)
     scheme, _, token = header.partition(" ")
@@ -85,12 +91,22 @@ def _oidc_user(request: Request) -> str:
         raise svc.http(503, "AUTH_UNAVAILABLE", "Sign-in cannot be verified right now; try again later") from err
 
 
+DEV_USER_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
 def current_user(
-    request: Request, x_dev_user: Annotated[str | None, Header(pattern=r"^[A-Za-z0-9_-]{1,64}$")] = None
+    request: Request,
+    x_dev_user: Annotated[
+        str | None,
+        # Publish the dev-header shape in the contract without validating it here: the check runs in the dev branch
+        # below, so OIDC mode can ignore a malformed X-Dev-User instead of answering 422.
+        WithJsonSchema({"anyOf": [{"pattern": DEV_USER_PATTERN.pattern, "type": "string"}, {"type": "null"}]}),
+        Header(),
+    ] = None,
 ) -> str:
     settings = request.app.state.settings
     if settings.auth_mode == "oidc":
-        # X-Dev-User is ignored: only a verified bearer token identifies a user.
+        # X-Dev-User is ignored, even when malformed: only a verified bearer token identifies a user.
         return _oidc_user(request)
     if settings.auth_mode != "dev":
         raise svc.http(503, "AUTH_UNAVAILABLE", "Authentication is not configured")
@@ -99,6 +115,17 @@ def current_user(
         raise svc.http(503, "AUTH_UNAVAILABLE", "Development authentication is disabled in this environment")
     if not x_dev_user:
         raise svc.http(401, "UNAUTHENTICATED", "X-Dev-User header required (development auth)")
+    if not DEV_USER_PATTERN.fullmatch(x_dev_user):
+        # Same shape as FastAPI's own header validation error, which this check replaced (kept for clients/tests).
+        raise RequestValidationError(
+            [
+                {
+                    "type": "string_pattern_mismatch",
+                    "loc": ("header", "x-dev-user"),
+                    "msg": f"String should match pattern '{DEV_USER_PATTERN.pattern}'",
+                }
+            ]
+        )
     if x_dev_user.lower().startswith(OIDC_USER_PREFIX):
         # The oidc_ namespace belongs to verified sign-ins; a dev header must not impersonate one.
         raise svc.http(401, "UNAUTHENTICATED", "X-Dev-User values starting with 'oidc_' are reserved")
@@ -317,8 +344,9 @@ def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
 @router.delete("/me", status_code=204)
 def delete_me(db: DB, user: UserId) -> Response:
     """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows). AI usage rows
-    (provider, model, status, token counts, timestamp; no content) are anonymised, not deleted, so the global monthly
-    budget still counts their tokens; retention purges them after 400 days."""
+    (provider, model, status, token counts, timestamp; no content) are unlinked from your account (user and trip
+    removed), not deleted, so the global monthly budget still counts their tokens; retention deletes them after 400
+    days."""
     db.execute(sa_delete(AuditEvent).where(AuditEvent.user_id == user))
     db.execute(sa_delete(IdempotencyRecord).where(IdempotencyRecord.user_id == user))
     db.execute(sa_update(AIUsage).where(AIUsage.user_id == user).values(user_id=None, trip_id=None))
@@ -532,8 +560,26 @@ def list_consents(trip_id: str, request: Request, db: DB, user: UserId) -> dict[
     """Consent to the provider running now. After a provider switch every scope reads false until re-granted."""
     trip = svc.get_trip(db, user, trip_id)
     provider = ai_provider(request)
-    pid = provider.provider_id if provider else None
-    return {scope: svc.has_consent(db, user, trip.id, scope, pid) for scope in svc.CONSENT_SCOPES}
+    return {scope: svc.has_consent(db, user, trip.id, scope, provider) for scope in svc.CONSENT_SCOPES}
+
+
+@router.get("/trips/{trip_id}/consents/grants")
+def list_consent_grants(trip_id: str, request: Request, db: DB, user: UserId) -> list[dict[str, Any]]:
+    """Every active (unrevoked) grant this user gave for the trip, under any provider. `current` is true when the grant
+    counts now (running provider, current policy, exact current text). Grants that are not current are never used but
+    stay listed until revoked (DELETE /consents/ai_edit_proposals revokes them all), also while AI is off."""
+    trip = svc.get_trip(db, user, trip_id)
+    provider = ai_provider(request)
+    return [
+        {
+            "scope": row.scope,
+            "provider_id": row.provider_id,
+            "policy_version": row.policy_version,
+            "granted_at": iso(row.granted_at),
+            "current": svc.consent_is_current(row, provider),
+        }
+        for row in svc.active_consents(db, user, trip.id)
+    ]
 
 
 @router.post("/trips/{trip_id}/consents", status_code=201)
@@ -548,11 +594,26 @@ def grant_consent(
         pid = provider.provider_id
         if body.policy_version != svc.CONSENT_POLICY_VERSION:
             raise svc.http(409, "CONSENT_POLICY_OUTDATED", "Consent text has changed; show the current text")
-        if body.consent_text_sha256 != svc.sha256_text(svc.consent_texts_for(provider.display_name)[body.scope]):
+        if body.consent_text_sha256 != svc.current_consent_sha256(provider, body.scope):
             raise svc.http(422, "CONSENT_TEXT_MISMATCH", "Consent must reference the exact text shown")
-        if body.scope == "share_profiles_with_ai" and not svc.has_consent(db, user, trip.id, "ai_edit_proposals", pid):
+        if body.scope == "share_profiles_with_ai" and not svc.has_consent(
+            db, user, trip.id, "ai_edit_proposals", provider
+        ):
             raise svc.http(409, "CONSENT_PREREQUISITE", "Grant ai_edit_proposals first")
-        if not svc.has_consent(db, user, trip.id, body.scope, pid):
+        # Granting under this provider retires grants given to any other provider (or an older text), so a later
+        # switch back can never silently revive them.
+        superseded = svc.revoke_superseded_consents(db, user, trip.id, provider, utcnow())
+        if superseded:
+            svc.audit(
+                db,
+                user,
+                trip.id,
+                "consent.superseded",
+                scopes=sorted({row.scope for row in superseded}),
+                provider_ids=sorted({row.provider_id or "" for row in superseded}),
+                by_provider_id=pid,
+            )
+        if not svc.has_consent(db, user, trip.id, body.scope, provider):
             db.add(
                 AIConsent(
                     user_id=user,
@@ -770,9 +831,12 @@ def _ai_ops(
 ) -> tuple[list[dict[str, Any]], str, str, str, list[str]]:
     """Gate and run one AI call: provider configured -> consent -> rate/budget reservation -> call -> settle.
 
-    The usage row is committed as soon as the call settles (ok, invalid or error), before anything else can fail, so
-    every provider call is counted even if the request later errors. Refusals (503/429) reserve nothing and, being
-    raised, are never stored as idempotent responses. Returns (ops, origin, model_id, parse_status, messages)."""
+    Transactions (app/ai/budget.py): everything the request session has written so far (idempotency clean-up, the user
+    row) is committed first, so it holds no write lock while the reservation commits on its own session and while the
+    provider is called. The reservation is committed before the call; the outcome (ok, invalid or error) is settled
+    in its own committed transaction right after it, so every provider call is counted even if the request later
+    errors or the process dies mid-call. Refusals (503/429) reserve nothing and, being raised, are never stored as
+    idempotent responses. Returns (ops, origin, model_id, parse_status, messages)."""
     provider = ai_provider(request)
     if provider is None:
         raise _ai_disabled_error()
@@ -780,8 +844,7 @@ def _ai_ops(
         check_provider(provider)  # also guards a provider swapped in after startup
     except RuntimeError as err:
         raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", UNAVAILABLE_MESSAGE, reason="provider_unavailable") from err
-    pid = provider.provider_id
-    if not svc.has_consent(db, user, trip.id, "ai_edit_proposals", pid):
+    if not svc.has_consent(db, user, trip.id, "ai_edit_proposals", provider):
         raise svc.http(
             403,
             "CONSENT_REQUIRED",
@@ -789,17 +852,7 @@ def _ai_ops(
             scope="ai_edit_proposals",
         )
     settings = request.app.state.settings
-    try:
-        usage = budget.check_and_reserve(db, user, trip.id, provider, settings, utcnow())
-    except budget.AIUnavailable as refusal:
-        if refusal.reason == "rate_limited":
-            raise _rate_limited(refusal.retry_after_s or 60) from refusal
-        if refusal.reason == "budget_exhausted":
-            raise svc.http(
-                503, "AI_PROPOSER_UNAVAILABLE", budget.BUDGET_EXHAUSTED_MESSAGE, reason="budget_exhausted"
-            ) from refusal
-        raise _ai_disabled_error() from refusal
-    share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai", pid)
+    share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai", provider)
     profiles = (
         [
             ai.ProfileSummary(label=p.label, is_pet=p.is_pet, mobility_needs=tuple(p.mobility_needs), pace=p.pace)
@@ -808,25 +861,34 @@ def _ai_ops(
         if share
         else None
     )
+    req = ai.build_request(current, text, profiles, timeout_s=settings.ai_timeout_s)
+    db.commit()  # release the request session's write lock/transaction before reserving and calling out
+    database = request.app.state.db
+    try:
+        usage_id = budget.reserve(database, user, trip.id, provider, settings, utcnow())
+    except budget.AIUnavailable as refusal:
+        if refusal.reason == "rate_limited":
+            raise _rate_limited(refusal.retry_after_s or 60) from refusal
+        if refusal.reason == "budget_exhausted":
+            raise svc.http(
+                503, "AI_PROPOSER_UNAVAILABLE", budget.BUDGET_EXHAUSTED_MESSAGE, reason="budget_exhausted"
+            ) from refusal
+        raise _ai_disabled_error() from refusal
     origin = provider.op_origin
     try:
-        req = ai.build_request(current, text, profiles, timeout_s=settings.ai_timeout_s)
         response = ai.call_model(provider, req)
     except Exception as err:  # noqa: BLE001 - provider outage must not become a 500 or a guess
-        budget.settle(usage, err)
-        db.commit()
+        budget.settle(database, usage_id, err)
         timed_out = isinstance(err, LLMTimeoutError) or isinstance(err.__cause__, TimeoutError)
         reason = "provider_timeout" if timed_out else "provider_unavailable"
         raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", UNAVAILABLE_MESSAGE, reason=reason) from err
-    model_id = response.model_id[:80]
+    model_id = response.model_id
     try:
         result = ai.parse_output(response.text)
     except ValueError as err:
-        budget.settle(usage, response, output_valid=False)
-        db.commit()
+        budget.settle(database, usage_id, response, output_valid=False)
         return [], origin, model_id, "invalid", [f"Model output rejected: {err}"]
-    budget.settle(usage, response)
-    db.commit()
+    budget.settle(database, usage_id, response)
     if not result.ops:
         # Never relay model free text to the user: it is unverified and may contain claims.
         return [], origin, model_id, "unparsed", [AI_UNPARSED_MESSAGE]
@@ -912,17 +974,53 @@ def _load_proposal(db: Session, trip: Trip, proposal_id: str) -> EditProposal:
     return p
 
 
+NON_AI_PROPOSERS = frozenset({"rule_parser", "manual"})
+AI_PROPOSAL_STALE_MESSAGE = (
+    "This suggestion was made by an AI assistant that is no longer active; ask again or edit manually."
+)
+
+
+def _check_ai_proposal_still_allowed(db: Session, request: Request, user: str, trip: Trip, p: EditProposal) -> None:
+    """An AI proposal may only be applied while the AI that made it is still the one running and still consented to.
+    AI off -> 409 AI_PROPOSAL_STALE; consent missing for the running provider -> 403 CONSENT_REQUIRED; consented but a
+    different model made it -> 409 AI_PROPOSAL_STALE. The proposal's status is never changed here."""
+    if p.proposer in NON_AI_PROPOSERS:
+        return
+    provider = ai_provider(request)
+    if provider is None:
+        raise svc.http(409, "AI_PROPOSAL_STALE", AI_PROPOSAL_STALE_MESSAGE)
+    if not svc.has_consent(db, user, trip.id, "ai_edit_proposals", provider):
+        raise svc.http(
+            403,
+            "CONSENT_REQUIRED",
+            "Grant 'ai_edit_proposals' before applying AI proposals",
+            scope="ai_edit_proposals",
+        )
+    if p.model_id != provider.model_id[:80]:
+        raise svc.http(409, "AI_PROPOSAL_STALE", AI_PROPOSAL_STALE_MESSAGE)
+
+
 @router.post("/trips/{trip_id}/proposals/{proposal_id}/apply")
 def apply_proposal(
-    trip_id: str, proposal_id: str, body: RevisionRequest, db: DB, user: UserId, routing: Routing, key: IdemKey
+    trip_id: str,
+    proposal_id: str,
+    body: RevisionRequest,
+    request: Request,
+    db: DB,
+    user: UserId,
+    routing: Routing,
+    key: IdemKey,
 ) -> JSONResponse:
-    """User accepts a proposal into the draft. The draft still needs explicit publish approval."""
+    """User accepts a proposal into the draft. The draft still needs explicit publish approval. An AI proposal needs
+    the running provider's consent and must come from the model running now (403 CONSENT_REQUIRED / 409
+    AI_PROPOSAL_STALE otherwise)."""
 
     def run() -> tuple[int, Any]:
         trip = svc.get_trip(db, user, trip_id, lock=True)
         p = _load_proposal(db, trip, proposal_id)
         if p.status != "pending":
             raise svc.http(409, "PROPOSAL_NOT_PENDING", f"Proposal is {p.status}")
+        _check_ai_proposal_still_allowed(db, request, user, trip, p)
         v = svc.get_version(db, trip, p.version_id)
         svc.require_draft(v, body.expected_revision)
         if v.revision != p.base_revision:

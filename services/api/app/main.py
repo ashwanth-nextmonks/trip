@@ -16,9 +16,9 @@ from sqlalchemy.exc import DataError
 
 from . import api_v1, clock
 from .ai.provider import LLMProvider
-from .ai.registry import build_provider, check_provider
+from .ai.registry import DISABLED, build_provider, check_provider
 from .auth import OIDCTokenVerifier, TokenVerifier, unwired_jwks_fetcher
-from .config import FIXTURE_PATH, Settings, load_settings, validate_settings
+from .config import DEV_ENVS, FIXTURE_PATH, Settings, load_settings, validate_settings
 from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
 from .middleware import RejectNulMiddleware
@@ -37,12 +37,23 @@ def create_app(
     database: Database | None = None,
     token_verifier: TokenVerifier | None = None,
 ) -> FastAPI:
-    """`model_client` injects the AI provider (an `LLMProvider`, or a legacy text client wrapped under the mock
-    identity); otherwise `AI_PROVIDER` picks one from the registry. `token_verifier` injects the OIDC verifier;
-    otherwise AUTH_MODE=oidc gets one whose JWKS fetcher is not wired yet, so every request fails closed (503)."""
+    """`model_client` injects the AI provider; otherwise `AI_PROVIDER` picks one from the registry.
+
+    An injected `LLMProvider` is checked like a registered one. A legacy text-in/text-out `ModelClient` (wrapped under
+    the mock identity) is a test double only: it is refused unless APP_ENV is development/test, and refused when
+    AI_PROVIDER=disabled (injecting it would silently turn AI back on). Real vendor adapters must implement
+    `LLMProvider` directly and be registered in app/ai/registry.py.
+
+    `token_verifier` injects the OIDC verifier; otherwise AUTH_MODE=oidc gets one whose JWKS fetcher is not wired
+    yet, so every request fails closed (503)."""
     settings = settings or load_settings()
     clock.check_fake_now_allowed(settings.app_env)
     validate_settings(settings)
+    if model_client is not None and not isinstance(model_client, LLMProvider):
+        if settings.app_env not in DEV_ENVS:
+            raise RuntimeError("a text-only model client can only be injected in development/test")
+        if settings.ai_provider == DISABLED:
+            raise RuntimeError("AI_PROVIDER=disabled: refusing an injected model client")
     app = FastAPI(
         title="AI Trip Companion API",
         version="0.2.0",

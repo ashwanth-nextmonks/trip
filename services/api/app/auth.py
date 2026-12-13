@@ -6,12 +6,16 @@ The sign-in provider is chosen later, so no JWKS fetcher is wired: `create_app` 
 `PyJWKClient` is deliberately not used because it performs HTTP itself.
 
 User ids for OIDC identities are "oidc_" + base64url(sha256(issuer + "\\n" + sub)) without padding (48 characters).
-The raw `sub` is never stored; the "oidc_" prefix is refused in dev mode so the two namespaces cannot collide."""
+The raw `sub` is never stored; the "oidc_" prefix is refused in dev mode so the two namespaces cannot collide.
+
+Open question (ADR 0003): `typ`/`azp` are not checked yet, so an ID token whose `aud` matches is accepted like an
+access token; to be decided with the chosen identity provider."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import math
 import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
@@ -19,14 +23,19 @@ from datetime import datetime, timedelta
 from typing import Any, Protocol
 
 import jwt
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 
 from . import clock as app_clock
 
 OIDC_USER_PREFIX = "oidc_"
 JWKS_CACHE_TTL = timedelta(seconds=600)
 JWKS_REFETCH_MIN_INTERVAL = timedelta(seconds=60)
+# Cached keys keep working while fetches fail, but only this long after the last successful fetch.
+JWKS_MAX_STALENESS = timedelta(hours=24)
 REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud", "sub")
+MAX_TIME_CLAIM = 2**53  # largest integer a JSON number carries exactly; anything beyond is malformed
 _KEY_FAMILY = {"RS": "RSA", "PS": "RSA", "ES": "EC"}
+_EC_CURVE = {"ES256": "secp256r1", "ES384": "secp384r1", "ES512": "secp521r1", "ES256K": "secp256k1"}
 
 
 class InvalidTokenError(Exception):
@@ -63,10 +72,47 @@ def unwired_jwks_fetcher() -> dict[str, Any]:
 
 
 def _time_claim(claims: dict[str, Any], name: str) -> float:
+    """A NumericDate: a finite JSON number within +-2^53. Booleans, NaN, Infinity and huge integers are malformed."""
     value = claims.get(name)
-    if not isinstance(value, int | float) or isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise InvalidTokenError("token time claims are malformed")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise InvalidTokenError("token time claims are malformed")
+    if abs(value) > MAX_TIME_CLAIM:  # int compared exactly, before any float() conversion can overflow
         raise InvalidTokenError("token time claims are malformed")
     return float(value)
+
+
+@dataclass(frozen=True)
+class _Key:
+    """One usable signing key. Everything here comes from the same parsed JWK entry."""
+
+    key: Any
+    family: str  # "RSA" | "EC", from the parsed public key object
+    curve: str | None  # EC curve name, from the parsed public key object
+    alg: str | None  # "alg" the JWK declares, if any
+
+
+def _parse_jwk(entry: Any) -> tuple[str, _Key] | None:
+    """(kid, key) for a usable public signing key; None for anything else (no kid, encryption key, symmetric or
+    private key material, unknown type, unparseable)."""
+    if not isinstance(entry, dict):
+        return None
+    try:
+        jwk = jwt.PyJWK(entry)
+    except Exception:  # noqa: BLE001 - an unusable entry is skipped, never a crash
+        return None
+    kid = jwk.key_id
+    if not isinstance(kid, str) or not kid or jwk.public_key_use not in (None, "sig"):
+        return None
+    key = jwk.key
+    if isinstance(key, rsa.RSAPublicKey):
+        family, curve = "RSA", None
+    elif isinstance(key, ec.EllipticCurvePublicKey):
+        family, curve = "EC", key.curve.name
+    else:
+        return None
+    return kid, _Key(key=key, family=family, curve=curve, alg=jwk.algorithm_name if "alg" in entry else None)
 
 
 class OIDCTokenVerifier:
@@ -74,9 +120,13 @@ class OIDCTokenVerifier:
 
     Order: the unverified header is read first and the token refused unless `alg` is on the asymmetric allow-list and
     a `kid` is present; only then is a key looked up. Claims exp, iat, iss, aud and sub are required; nbf is honoured;
-    time checks use the injected clock with `leeway_s`. Keys are cached for 600 s; an unknown kid triggers at most one
-    refetch per 60 s. If a fetch fails with keys cached, the cached keys keep working; with nothing cached every
-    request gets VerifierUnavailableError."""
+    time claims must be finite JSON numbers within +-2^53 (anything else is an invalid token); time checks use the
+    injected clock with `leeway_s`. The key family (RSA/EC, and the EC curve) is taken from the parsed key itself.
+
+    Keys are cached for 600 s; an unknown kid triggers at most one refetch per 60 s, and one verify call fetches at
+    most once. If a fetch fails with keys cached, the cached keys keep working for up to 24 h after the last
+    successful fetch; after that, or with nothing cached, every request gets VerifierUnavailableError. Fetches run
+    outside the lock and are single-flight: concurrent callers that need keys wait for the fetch in progress."""
 
     def __init__(
         self,
@@ -94,50 +144,68 @@ class OIDCTokenVerifier:
         self.issuer, self.audience, self.algorithms = issuer, audience, algs
         self.leeway = timedelta(seconds=leeway_s)
         self._fetch_jwks, self._clock = fetch_jwks, clock
-        self._keys: dict[str, tuple[Any, str | None, str | None]] = {}  # kid -> (public key, jwk alg, jwk kty)
+        self._keys: dict[str, _Key] = {}
         self._fetched_at: datetime | None = None  # last successful fetch
         self._attempted_at: datetime | None = None  # last fetch attempt, successful or not
         self._kid_refetch_at: datetime | None = None  # last refetch caused by an unknown kid
-        self._lock = threading.Lock()
+        self._fetching = False  # single-flight: at most one fetch in progress, run outside the lock
+        self._cond = threading.Condition()
 
     # --- keys ------------------------------------------------------------------------------------------------------
-    def _refresh(self, now: datetime) -> bool:
-        """One fetch attempt. True if keys were replaced; False on failure (cache left as it was)."""
-        self._attempted_at = now
+    def _load(self) -> dict[str, _Key] | None:
+        """One fetch + parse (called without the lock). The usable keys, or None on any failure."""
         try:
             raw = self._fetch_jwks()
-            jwks = jwt.PyJWKSet.from_dict(raw)
-            declared = {k.get("kid"): k for k in raw.get("keys", []) if isinstance(k, dict)}
-        except Exception:  # noqa: BLE001 - any fetch/parse failure is "keys unavailable", never a crash
-            return False
-        keys: dict[str, tuple[Any, str | None, str | None]] = {}
-        for jwk in jwks:
-            kid = jwk.key_id
-            if not kid or jwk.public_key_use not in (None, "sig"):
-                continue
-            raw_key = declared.get(kid, {})
-            keys[kid] = (jwk.key, raw_key.get("alg"), raw_key.get("kty"))
-        if not keys:
-            return False
-        self._keys, self._fetched_at = keys, now
-        return True
+            entries = raw.get("keys") if isinstance(raw, dict) else None
+        except Exception:  # noqa: BLE001 - any fetch failure is "keys unavailable", never a crash
+            return None
+        if not isinstance(entries, list):
+            return None
+        keys: dict[str, _Key] = {}
+        for entry in entries:
+            parsed = _parse_jwk(entry)
+            if parsed is not None:
+                kid, key = parsed
+                keys[kid] = key  # a repeated kid: the later entry wins whole (key and declared alg together)
+        return keys or None
 
-    def _key_for(self, kid: str) -> tuple[Any, str | None, str | None]:
-        with self._lock:
-            now = self._clock()
-            can_attempt = self._attempted_at is None or now - self._attempted_at >= JWKS_REFETCH_MIN_INTERVAL
-            stale = self._fetched_at is None or now - self._fetched_at >= JWKS_CACHE_TTL
-            just_fetched = stale and can_attempt and self._refresh(now)
-            if not self._keys:
-                raise VerifierUnavailableError("signing keys are unavailable")
-            kid_refetch_ok = self._kid_refetch_at is None or now - self._kid_refetch_at >= JWKS_REFETCH_MIN_INTERVAL
-            if kid not in self._keys and kid_refetch_ok and not just_fetched:
-                self._kid_refetch_at = now  # key rotation: at most one unknown-kid refetch per interval
-                self._refresh(now)
-            found = self._keys.get(kid)
-        if found is None:
-            raise InvalidTokenError("unknown signing key")
-        return found
+    def _key_for(self, kid: str) -> _Key:
+        fetched = False  # at most one fetch per verify call
+        while True:
+            with self._cond:
+                now = self._clock()
+                can_attempt = self._attempted_at is None or now - self._attempted_at >= JWKS_REFETCH_MIN_INTERVAL
+                stale = self._fetched_at is None or now - self._fetched_at >= JWKS_CACHE_TTL
+                kid_refetch_ok = self._kid_refetch_at is None or now - self._kid_refetch_at >= JWKS_REFETCH_MIN_INTERVAL
+                need_ttl = stale and can_attempt
+                need_kid = bool(self._keys) and kid not in self._keys and kid_refetch_ok
+                too_old = self._fetched_at is None or now - self._fetched_at > JWKS_MAX_STALENESS
+                usable_now = kid in self._keys and not too_old
+                if not fetched and self._fetching and not usable_now:
+                    self._cond.wait()  # another caller is fetching keys we need: decide again once it is done
+                    continue
+                if fetched or self._fetching or not (need_ttl or need_kid):
+                    # Served from the cache (a fetch in progress elsewhere never blocks a cached, usable kid).
+                    if not self._keys or too_old:
+                        raise VerifierUnavailableError("signing keys are unavailable")
+                    found = self._keys.get(kid)
+                    if found is None:
+                        raise InvalidTokenError("unknown signing key")
+                    return found
+                self._fetching = True
+                self._attempted_at = now
+                if not need_ttl:
+                    self._kid_refetch_at = now  # key rotation: at most one unknown-kid refetch per interval
+            keys: dict[str, _Key] | None = None
+            try:
+                keys = self._load()
+            finally:
+                with self._cond:
+                    if keys:
+                        self._keys, self._fetched_at = keys, now
+                    self._fetching = False
+                    self._cond.notify_all()
+            fetched = True
 
     # --- tokens ----------------------------------------------------------------------------------------------------
     def verify(self, token: str) -> VerifiedIdentity:
@@ -151,15 +219,15 @@ class OIDCTokenVerifier:
         kid = header.get("kid")
         if not isinstance(kid, str) or not kid:
             raise InvalidTokenError("token has no key id")
-        key, jwk_alg, jwk_kty = self._key_for(kid)
-        if jwk_alg is not None and jwk_alg != alg:
+        key = self._key_for(kid)
+        if key.alg is not None and key.alg != alg:
             raise InvalidTokenError("token algorithm does not match its key")
-        if jwk_kty is not None and jwk_kty != _KEY_FAMILY[alg[:2]]:
+        if key.family != _KEY_FAMILY[alg[:2]] or (key.family == "EC" and key.curve != _EC_CURVE.get(alg)):
             raise InvalidTokenError("token algorithm does not match its key")
         try:
             claims = jwt.decode(
                 token,
-                key=key,
+                key=key.key,
                 algorithms=[alg],
                 audience=self.audience,
                 issuer=self.issuer,
@@ -186,10 +254,11 @@ class OIDCTokenVerifier:
     def _check_times(self, claims: dict[str, Any]) -> None:
         now = self._clock().timestamp()
         leeway = self.leeway.total_seconds()
-        exp, iat, nbf = _time_claim(claims, "exp"), _time_claim(claims, "iat"), claims.get("nbf")
+        exp, iat = _time_claim(claims, "exp"), _time_claim(claims, "iat")
+        nbf = _time_claim(claims, "nbf") if "nbf" in claims else None
         if now >= exp + leeway:
             raise InvalidTokenError("token expired")
         if iat > now + leeway:
             raise InvalidTokenError("token issued in the future")
-        if nbf is not None and _time_claim(claims, "nbf") > now + leeway:
+        if nbf is not None and nbf > now + leeway:
             raise InvalidTokenError("token not yet valid")

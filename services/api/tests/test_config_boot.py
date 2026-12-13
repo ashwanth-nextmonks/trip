@@ -64,6 +64,7 @@ def oidc_settings(**kw: Any) -> Settings:
 
 
 # --- auth -----------------------------------------------------------------------------------------------------------
+@pytest.mark.usefixtures("no_fake_now")
 def test_production_refuses_dev_auth(env):
     env(APP_ENV="production")
     with refuses("AUTH_MODE=dev is only allowed when APP_ENV is development or test"):
@@ -80,6 +81,7 @@ def test_unknown_auth_mode_refused(env):
         create_app(Settings(app_env="test", database_url="sqlite://", auth_mode="bogus", ai_provider="mock"))
 
 
+@pytest.mark.usefixtures("no_fake_now")
 @pytest.mark.parametrize("missing", ["OIDC_ISSUER", "OIDC_AUDIENCE", "OIDC_JWKS_URL"])
 def test_oidc_requires_issuer_audience_and_jwks(env, missing):
     env(**{k: v for k, v in OIDC_OK.items() if k != missing})
@@ -90,6 +92,7 @@ def test_oidc_requires_issuer_audience_and_jwks(env, missing):
         create_app(oidc_settings(**{field: None}))
 
 
+@pytest.mark.usefixtures("no_fake_now")
 @pytest.mark.parametrize("algs", ["none", "RS256,none", "HS256", "RS256,HS256", "hs512", "NONE"])
 def test_oidc_refuses_none_and_hmac_algorithms(env, algs):
     env(**OIDC_OK, OIDC_ALGORITHMS=algs)
@@ -106,6 +109,7 @@ def test_oidc_refuses_algorithms_outside_the_allow_list(env, algs):
         load_settings()
 
 
+@pytest.mark.usefixtures("no_fake_now")
 @pytest.mark.parametrize("field", ["OIDC_ISSUER", "OIDC_JWKS_URL"])
 def test_production_oidc_requires_https(env, field):
     env(**OIDC_OK, APP_ENV="production")
