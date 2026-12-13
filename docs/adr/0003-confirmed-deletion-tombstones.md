@@ -37,3 +37,25 @@ The app needs a **positive** signal that this owner deleted this trip on this se
 - After 400 days, after `DELETE /v1/me`, or after the database is rebuilt from scratch, a device can no longer confirm deletion and must ask the user before removing a copy. That is the intended, safe default.
 - **Restore or clone keeps the instance id**, so the id alone cannot tell a restored or cloned database from the original. That still cannot cause a false deletion: (1) the device also requires the same API base URL and owner the copy was downloaded from, so a clone served at another URL never matches; (2) a `deleted` answer needs a tombstone, and tombstones are only written by a real owner delete (`DELETE /v1/trips/{id}`) on that data, so a restore or clone can only report deletions that really happened in the history it contains, never invent one; (3) trip ids are server-generated uuid4, so a tombstone cannot belong to a different trip that happens to reuse the id. What a restore can do is make a trip deleted after the backup reappear as `active` (the copy is kept), or a trip created after it answer 404 (the copy is kept and the user asked); both err on the side of keeping data.
 - The mobile rules for acting on `active` / `deleted` / 404 / errors belong to the mobile half of WP-OFFLINE.
+
+## Addendum (2026-12-13, WP-OFFLINE-GAPS): tombstone retention and the identity needed to delete
+The ADR is not renumbered; this addendum adds to it.
+
+**Status of the 400-day TTL: provisional.** `TOMBSTONE_TTL = AUDIT_TTL = 400 days` remains pending product-owner confirmation.
+
+**Why tombstones exist.** Trip deletion is hard, so after a delete the server has no other record that the trip existed. The tombstone is the only positive signal that "this owner deleted this trip on this server". Without it, a device would have to choose between keeping a deleted trip forever and deleting on a 404, which is unsafe (see Context). 400 days covers a device that stays offline for a whole planning and travel cycle, plus a dispute window. It matches the audit retention.
+
+**Minimal fields.** A tombstone holds `trip_id`, `owner_id` and `deleted_at`. It contains no title, dates, places, bookings or other content. It is not travel history: it says only that a trip id belonged to this owner and was deleted at that time. It is erased by `DELETE /v1/me` (which writes no new tombstones) and through the `owner_id` foreign key's `ON DELETE CASCADE`.
+
+**Expiry and cleanup.** Two mechanisms enforce the same boundary, `deleted_at < now - TOMBSTONE_TTL`:
+1. **The purge job** (`app/retention.py`, `scripts/purge_expired.py`) deletes expired tombstones. Scheduling it is a deployment task that is not yet configured.
+2. **The `GET /v1/trips/{id}/status` window** ignores a tombstone past that boundary even if the purge has not run. The documented retention therefore holds whether or not the job is scheduled.
+
+**Why an expired tombstone cannot authorize local deletion.** Once a tombstone has expired or been purged, the status route answers `404 TRIP_NOT_FOUND`. That answer is the same as for "never existed here", "another owner's trip", "database rebuilt" and "erased by `DELETE /v1/me`". A 404 is never confirmation, so the device keeps the copy and asks the user. The only cost of expiry is that the device can no longer remove the copy automatically. It never removes data on a weaker signal. The device's own copy is not subject to any age rule either: a trip's age never deletes it (`docs/OFFLINE_PACKAGE.md`, storage recommendation).
+
+**Deletion also requires the verified identity at deletion time.** A `deleted` answer removes a copy only when all of the following hold:
+- It comes from the copy's own server identity (same API base URL, owner and instance).
+- The app's session is `verified` for that identity (`docs/adr/0004-offline-access-binding.md`).
+- Under the per-trip lock, just before the purge, the run re-checks that the session generation is unchanged, the state is still `verified` and the copy is still readable by that identity.
+
+A sign-out, account switch or rejection during the status call cancels the removal. Locked copies (another owner or server, or an unknown identity) are never looked up at all.

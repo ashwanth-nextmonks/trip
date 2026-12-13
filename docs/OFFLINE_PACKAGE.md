@@ -34,7 +34,7 @@ Tapping **Download trip for offline use** on the trip screen saves a copy; nothi
 - **Parts:** canonical JSON (sorted keys, compact, UTF-8). The manifest lists each part's SHA-256 and byte length, and the part endpoint returns exactly those bytes. A golden fixture checks that the app's hashing matches the server's, byte for byte, for non-ASCII text.
 - **Package id:** derived from the part hashes, so an interrupted download resumes across requests.
 - **Changes mid-download:** if the trip changes between the manifest and a part request, the server answers `409 PACKAGE_CHANGED`. The app restarts the download automatically once and never mixes versions.
-- **Manifest fields:** the trip dates are included for the retention rule. `contains_live_conditions` is always `false`. Maps and audio are declared `not_included` with a reason. `server_instance_id` names the server database that produced the package (see below). It is not part of `package_id`, which addresses content only; the manifest is not signed, so adding it changed no package ids or part hashes.
+- **Manifest fields:** the trip dates are included (the device keeps the end date in clear for the storage recommendation; age never deletes a copy). `contains_live_conditions` is always `false`. Maps and audio are declared `not_included` with a reason. `server_instance_id` names the server database that produced the package (see below). It is not part of `package_id`, which addresses content only; the manifest is not signed, so adding it changed no package ids or part hashes.
 
 ## Confirmed deletion (server side)
 Trips are hard-deleted, so a `404` (or a trip missing from `GET /v1/trips`) cannot tell "the owner deleted it" from "never existed here", "another user's trip" or "the server database was rebuilt from scratch". See `docs/adr/0003-confirmed-deletion-tombstones.md`.
@@ -54,7 +54,7 @@ A copy belongs to a namespace: (canonical API base URL, owner id, server instanc
 |---|---|---|
 | Same owner and same server (URL and instance), session verified or using the saved binding offline | Readable | The copy |
 | Another owner, another API URL or another server instance | Locked, never decrypted, not checked with the server | "Locked offline copy", its size, "This copy was saved by a different sign-in or server." |
-| Any identity field unknown (copies saved before identities were recorded) | Locked, never adopted by the current account (recovery is a later slice) | Same generic locked row |
+| Any identity field unknown (copies saved before identities were recorded) | Locked, never adopted on sign-in; recoverable only by the explicit check below | Same generic locked row, plus "Check if this copy is mine" while verified |
 | Explicit sign-out | Every copy locked at once; files and keys kept | "Sign in to open offline copies saved on this device." |
 | Signed in again and verified as the same owner | Readable again | The copy |
 | Live sign-in expired while offline, including an offline cold start | Readable through the saved binding (no online refresh needed) | The copy |
@@ -64,7 +64,25 @@ A copy belongs to a namespace: (canonical API base URL, owner id, server instanc
 
 A locked row shows no title, dates, trip id, owner or server, neither on screen nor in accessibility labels, and is never announced. It offers "Sign in" and "Remove from this device"; removal asks first (the dialog names nothing) and destroys the copy and its key. Whenever the session generation changes (sign-out, account switch, rejection), every screen is remounted, navigation returns to the trip list, open questions are cleared and cached keys are dropped. Downloads require a verified session and are refused (`LOCKED`) without reading or overwriting a stored copy of another or unknown identity.
 
-**Known limitation:** only development builds have a sign-in (development user). Production and preview builds have none until OIDC lands, so every offline copy on them stays locked.
+**Known limitation:** only development builds have a sign-in (development user). Production and preview builds have none until OIDC lands, so every offline copy on them stays locked. Design, threat model and the OIDC contract: [ADR 0004](adr/0004-offline-access-binding.md).
+
+### Legacy copies (policy I)
+A copy saved before identities were recorded has at least one NULL identity field. It stays locked, and signing in never adopts it. While the session is `verified`, its locked row also offers **Check if this copy is mine**. Nothing happens unless the user taps it. The check works as follows:
+1. It runs under the per-trip lock and does **not** decrypt the copy.
+2. It fetches `GET /v1/trips/{id}/offline-package` as the verified owner.
+3. The manifest must name the same trip, carry exactly the stored `package_id` (stored in clear; content-addressed), and name the binding's server instance if it names one.
+4. The app re-checks the session generation and state, then atomically fills only the NULL identity fields. A known field that differs (for example another owner) is never overwritten, and such a copy is not offered the check at all.
+
+Any mismatch, `404`, network error or timeout changes nothing. A `401`/`403` also locks the session, as everywhere else. In every failure case the row shows the same message: "We couldn't confirm this copy belongs to you. You can keep it or remove it from this device."
+
+**Limitation:** a legacy copy whose content is no longer the server's current package (the trip changed since it was saved) cannot be recovered. The user can remove it from the device and download the trip again.
+
+### Device-level limitations
+- Anyone holding the unlocked phone while a binding is active can read that owner's copies; offline access exists for exactly this.
+- Rooted devices, memory forensics, OS screenshots and the app-switcher thumbnail are out of scope.
+- Ids, the trip end date, timestamps, sealed sizes, identity columns, keep decisions and retention choices are stored in clear in SQLite.
+
+See ADR 0004.
 
 ## Removal rules on the device (WP-OFFLINE)
 A copy and the bookings saved with it are removed automatically **only** after a positive, authenticated `state: "deleted"` answer for that exact trip id from the **same server identity** the copy was downloaded from. Every other case keeps the copy. Implemented in `apps/mobile/src/offline/reconcile.ts` (a pure planner, `planReconcile`, and an applier, `applyReconcile`).
@@ -102,9 +120,25 @@ Each button's screen-reader label includes the trip title; the dates have a spok
 
 **Keep decisions** are stored per trip and server key (API base URL plus owner), with the server instance id observed when the user decided (often unknown, because only a `200` status answer carries one; a later observed id is then adopted). A decision stops the question on later refreshes. It is cleared, so that the user can be asked again, when the trip is listed again, a status answer says `active`, the trip's live screen loads it, the copy is downloaded or refreshed again, the copy is removed (any path), or a later, known instance id differs from the stored one (database rebuilt from scratch or a different server).
 
-**Retention is unchanged:** copies are still removed 30 days after the trip's last day (`sweep`, at every app start). `sweep` no longer takes any server data.
+**Age never removes a copy** (WP-OFFLINE-GAPS slice 7; this replaces the former automatic removal 30 days after the trip). `sweep` runs at every app start and removes only orphaned parts. It takes no server data. See "Storage recommendation" below.
 
 **Policy (owner decision, open question):** a standing keep decision does not stop a confirmed same-identity deletion; that copy is still removed automatically, with the notice.
+
+## Storage recommendation (replaces the 30-day deletion)
+A copy stays on the device until the user removes it, or until its own server confirms the trip was deleted (above). The trip's age plays no part.
+
+**When it appears.** Once a **readable** copy's trip ended more than 30 days ago (more than 30 full days after its last calendar day, UTC), "Saved on this device" on the trip list shows one inline card, **Storage suggestion** (`apps/mobile/src/offline/retention.ts`, `RetentionAdviceCard`). Locked copies never get a suggestion, because it would need their sealed dates.
+
+**Choices.** It offers:
+- **Keep:** not suggested again for 180 days.
+- **Remove:** asks first, then removes this device's copy, its saved bookings and its key. The confirmation says that the trip on the server is not deleted or changed, and no server request is made.
+- **Decide later:** not suggested again for 30 days. Nothing is removed.
+
+**Reminder policy.** Keep and Decide later are stored per trip together with the `package_id` they were given for (SQLite table `offline_retention_choices`, schema version 2). A re-download with new content (a new `package_id`) resets them. They are removed with the copy and with every copy. A Keep does not stop a confirmed deletion from the copy's own server.
+
+**Interruptions.** There are no notifications, modals or timers, and the suggestion is never repeated within its reminder period. It is announced to screen readers once per copy per app session, and only while the trip list is focused (the same rule as the questions above). Nothing is spoken over another screen.
+
+**Removal never deletes the server trip.** Every device-only removal (Remove offline copy, Remove from this device, Remove all offline copies, the storage suggestion's Remove, and removing a locked copy) leaves the trip on the server unchanged. Only "Delete trip" and "Delete all my data" delete server data.
 
 **Remove all offline copies** clears the questions, notices and "Decide later" choices only after it succeeded; if it fails (for example while a download is running) they stay, as do the copies.
 
@@ -116,11 +150,11 @@ Each button's screen-reader label includes the trip title; the dates have a spok
 | Atomic activation | The old active package is deleted and the staging package promoted in one exclusive transaction, only after every part is verified. A working copy is never replaced by an incomplete one. |
 | Interrupted downloads | Verified parts stay in `staging` and are reused ("resumed N part(s)"). A part can only be written into a staged package. Downloads and removals of the same trip are serialised, so neither can leave orphaned parts. Orphans from crashes are swept at start-up. |
 | Storage check | Free space must cover twice the package plus a 200 MB reserve, or nothing is written. Android's reported free space includes a device-dependent system reserve apps cannot use; one emulator reported 182 MB while about 30 MB was writable. "Disk full" errors while writing (`SQLITE_FULL`, `ENOSPC`) are also reported as a storage problem, and the existing copy is kept. |
-| Protection of private data | Each trip has its own random 256-bit key held by expo-secure-store (Android: encrypted with an Android Keystore key). The manifest (including the trip title) and every part are sealed with AES-256-GCM (`@noble/ciphers` 1.3.0). Each seal uses a random 96-bit nonce, with the trip, package and part as associated data. In clear: ids, state, the trip end date and timestamps. Android backup is disabled. |
-| Removal | Each path deletes the trip's rows (including keep decisions), truncates the WAL and destroys that trip's key: "Remove offline copy", "Remove from this device" (after the question above), "Delete trip", a confirmed deletion from the copy's own server (see "Removal rules on the device"), and the retention sweep. A trip missing from the list, or a 404, never removes a copy. "Delete all my data" and "Remove all offline copies from this device" delete every row and decision and destroy every key, even if the database cleanup fails. |
-| Server identity | Each package row stores, in clear, the API base URL, owner id and server instance id of the verified session it was downloaded under (set when staging and at activation). Added by a schema upgrade guarded by `PRAGMA user_version` (version 1; columns added only if missing); rows from before stay NULL, which means unknown, and such copies stay locked. There is no instance backfill any more: a copy with an unknown identity field is never adopted by the current account. |
+| Protection of private data | Each trip has its own random 256-bit key held by expo-secure-store (Android: encrypted with an Android Keystore key). The manifest (including the trip title) and every part are sealed with AES-256-GCM (`@noble/ciphers` 1.3.0). Each seal uses a random 96-bit nonce, with the trip, package and part as associated data. In clear: ids, state, the trip end date, timestamps, sealed sizes, the server identity, keep decisions and retention choices. Android backup is disabled. |
+| Removal | Each path deletes the trip's rows (including keep decisions), truncates the WAL and destroys that trip's key: "Remove offline copy", "Remove from this device" (after the question above), "Delete trip", a confirmed deletion from the copy's own server (see "Removal rules on the device"), the storage suggestion's Remove, and removing a locked copy. A trip missing from the list, a 404, or the trip's age never removes a copy. "Delete all my data" and "Remove all offline copies from this device" delete every row and decision and destroy every key, even if the database cleanup fails. |
+| Server identity | Each package row stores, in clear, the API base URL, owner id and server instance id of the verified session it was downloaded under (set when staging and at activation). Added by a schema upgrade guarded by `PRAGMA user_version` (version 1; columns added only if missing); rows from before stay NULL, which means unknown, and such copies stay locked. There is no instance backfill: a copy with an unknown identity field is never adopted automatically, only through the explicit legacy check above. Version 2 adds the `offline_retention_choices` table; both upgrades are additive and never drop existing rows. |
 | Keep decisions | Table `offline_keep_decisions` (trip id, server key, observed instance id, time) in the same database. A decision can only be stored while the trip has a copy, and is deleted with the copy, by "Remove all offline copies" and by "Delete all my data". |
-| Retention | Copies are removed 30 days after the trip's last day, checked at every app start. |
+| Retention | No age-based removal. Copies of trips that ended more than 30 days ago get an inline storage suggestion (Keep / Remove / Decide later); see "Storage recommendation". |
 | Damaged copies | If a copy cannot be decrypted (for example after a restore without the keystore), it is shown as damaged. The next refresh replaces it. |
 | Legacy snapshot | The earlier automatic, unencrypted kv-store snapshot is no longer written and is deleted at app start. |
 
@@ -131,11 +165,12 @@ Each button's screen-reader label includes the trip title; the dates have a spok
 ## Known limits
 - Screenshot and app-switcher protection for the bookings view is not implemented.
 - iOS backup exclusion is not implemented (no iOS build exists yet).
-- Offline copies are not tied to a signed-in account; that matters once real authentication exists.
+- Offline copies are bound to the server-verified identity (ADR 0004), but production and preview builds have no sign-in until OIDC, so every copy on them stays locked.
 - The server rebuilds the package for every part request. That is fine for the pilot, but with a paid routing provider the built package should be cached by `package_id`.
 
 ## Tests
 - **Backend:** `services/api/tests/test_offline_package.py`; confirmed deletion and the server instance id: `services/api/tests/test_trip_tombstones.py`.
 - **Mobile unit:** `apps/mobile/src/__tests__/offlinePackage.test.tsx`, run against an in-memory store with the same contract as SQLite, plus the golden fixture.
-- **Mobile removal rules:** `apps/mobile/src/offline/__tests__/reconcile.test.ts` (planner, applier, a 400-seed property test that no non-confirming answer removes anything, identity and decision storage), `src/__tests__/tripStatus.test.ts` (status client: every failure mode, timeout), `tripListMissing.test.tsx` and `offlinePrompts.test.tsx` (screens and accessibility), `offlineSqlite.test.ts` (schema upgrade and decisions on real SQLite).
+- **Mobile removal rules:** `apps/mobile/src/offline/__tests__/reconcile.test.ts` (planner, applier, a 400-seed property test that no non-confirming answer removes anything, identity and decision storage), `src/__tests__/tripStatus.test.ts` (status client: every failure mode, timeout), `tripListMissing.test.tsx` and `offlinePrompts.test.tsx` (screens and accessibility), `offlineSqlite.test.ts` (schema upgrades v0→v2 and v1→v2, decisions, retention choices and legacy binding on real SQLite).
+- **Mobile access, recovery and retention (WP-OFFLINE-GAPS):** `offlineAccess.test.tsx`, `authSession.test.ts`, `offlineLegacyRecovery.test.tsx`, `offlineRetention.test.tsx`, and the red proofs `offlineAccessRedProof.test.ts` and `offlineRetentionRedProof.test.ts`. Report: [acceptance/offline-gaps/](acceptance/offline-gaps/README.md).
 - **Emulator:** `apps/mobile/e2e/offline_phase3.py`; evidence in `docs/acceptance/android/`.

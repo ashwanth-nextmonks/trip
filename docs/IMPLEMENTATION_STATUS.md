@@ -22,7 +22,7 @@
 
 **Mobile** (`apps/mobile`):
 - Trip list and overview, the draft editor (change requests, manual edits, clock confirmation, diff, issues, explicit approval), travelers, AI permissions, history, original import.
-- Read-only offline copy with retention, delete trip and delete-all-data, and SOS on every screen.
+- Read-only offline copy (never deleted because of the trip's age; old copies get a storage suggestion), delete trip and delete-all-data, and SOS on every screen.
 - Offline copies are removed only after a confirmed deletion from the server they came from; otherwise the app keeps them and asks (WP-OFFLINE, below).
 
 **Tooling:** git with byte-exact fixtures, ruff/mypy/pytest, eslint/jest-expo, a GitHub Actions workflow (backend, Postgres/PostGIS, mobile, audit, manual EAS job), EAS profiles, env examples, docker-compose, and generated contracts.
@@ -54,8 +54,12 @@ Superseded counts: see WP-01 (backend) and WP-02 (mobile, npm audit) below for c
   - Copies record the API base URL, owner and server instance id they were downloaded from (SQLite schema version 1 via `PRAGMA user_version`; older rows are NULL = unknown).
   - `offline/reconcile.ts`: a pure planner (`planReconcile`) and an applier. Removal happens only on `state: "deleted"` from the same URL, owner and instance; every other case keeps the copy and asks inline (Keep / Remove / Decide later), on the trip list, the offline copy screen, the offline panel and the trip screen after a 404.
   - "Keep" decisions are stored next to the copies and cleared when the server state changes, the copy is downloaded again or the copy is removed.
-  - WP-OFFLINE-GAPS slices 2-5 (mobile, Jest only): copies are bound to the identity verified by `GET /v1/session` (`src/auth/session.ts`); copies of another owner, URL or instance, or of unknown identity, are locked and never decrypted; sign-out locks at once (files and keys kept); 401/403 locks and persists; offline cold start uses the saved binding. Generic locked rows, Account section (development-only test controls). Not yet verified on a device or emulator; production/preview builds have no sign-in until OIDC, so their copies stay locked. Legacy-copy recovery and retention of locked copies are later slices.
-  - `sweep` lost its server-list parameter; the trip screen's 404 deletes nothing; the 30-day retention rule is unchanged.
+  - WP-OFFLINE-GAPS slices 2-5 (mobile, Jest only): copies are bound to the identity verified by `GET /v1/session` (`src/auth/session.ts`); copies of another owner, URL or instance, or of unknown identity, are locked and never decrypted; sign-out locks at once (files and keys kept); 401/403 locks and persists; offline cold start uses the saved binding. Generic locked rows, Account section (development-only test controls). Not yet verified on a device or emulator; production/preview builds have no sign-in until OIDC, so their copies stay locked. Legacy-copy recovery and the retention change are slices 6–8 (below).
+  - WP-OFFLINE-GAPS slices 6–8 (mobile, Jest only):
+    - **Legacy copies:** a copy with an unknown identity is recovered only by the explicit "Check if this copy is mine" action. That requires a verified session and the exact same server package, and nothing is decrypted before the copy is bound.
+    - **Retention:** the 30-day automatic deletion is replaced by an inline storage suggestion (Keep for 180 days / Remove / Decide later for 30 days). SQLite schema version 2 adds `offline_retention_choices`.
+    - **Docs:** [ADR 0004](adr/0004-offline-access-binding.md) and an ADR 0003 addendum. Report and pending native scenarios: [acceptance/offline-gaps/](acceptance/offline-gaps/README.md).
+  - `sweep` lost its server-list parameter; the trip screen's 404 deletes nothing; the 30-day retention rule was unchanged at the time (replaced by a storage suggestion in WP-OFFLINE-GAPS slice 7).
   - Rules table: [OFFLINE_PACKAGE.md](OFFLINE_PACKAGE.md#removal-rules-on-the-device-wp-offline).
 - **Local results** (Windows; apps/mobile):
 
@@ -69,7 +73,7 @@ Superseded counts: see WP-01 (backend) and WP-02 (mobile, npm audit) below for c
   - On an emulator or device, including TalkBack/VoiceOver reading of the question, its live region and the announcements.
   - The SQLite schema upgrade on a device database written by an earlier build (tested on sql.js only).
   - This branch in CI (not pushed); `expo-doctor`, `bundle:check` and `npm audit` were not run for this change.
-- **Open questions:** see the WP-OFFLINE report (30-day retention is still automatic; 404s carry no instance id, so a database reset that turns a trip into a 404 cannot clear a keep decision; copies saved before this change stay "unknown" until downloaded again with new content).
+- **Open questions:** see the WP-OFFLINE report (30-day retention was still automatic, resolved by WP-OFFLINE-GAPS slice 7; 404s carry no instance id, so a database reset that turns a trip into a 404 cannot clear a keep decision; copies saved before this change stay "unknown" (locked since WP-OFFLINE-GAPS) unless the explicit legacy check matches the server's current package).
 
 ## WP-02 — mobile security, trip-list refresh, doc sync (branch `wp2/mobile-security-and-list-refresh`, 2026-12-13, not pushed)
 - **Critical npm advisory:**
@@ -159,7 +163,7 @@ M1 is conditionally signed off. It is **not** approved for production or for use
 - **Android launch (2026-10-22):** JDK 17 installed. The Expo development build was built and installed on three Android 17 emulators. The smoke test of the existing features passes. Evidence: [acceptance/android/](acceptance/android/).
 - **Offline trip package (2026-10-22):**
   - A user-controlled download of the itinerary, places and bookings: versioned manifest, per-part SHA-256, atomic activation, resumable downloads, storage checks, freshness warnings.
-  - Encrypted at rest with a per-trip key; crypto-shredding on removal; retention 30 days after the trip.
+  - Encrypted at rest with a per-trip key; crypto-shredding on removal; retention 30 days after the trip (superseded: WP-OFFLINE-GAPS slice 7 removed age-based deletion).
   - Tested on emulators.
   - Maps and audio are not included (blocked on a licensed provider and approved narration).
   - Design: [OFFLINE_PACKAGE.md](OFFLINE_PACKAGE.md). Phone instructions: [PHONE_PILOT.md](PHONE_PILOT.md).

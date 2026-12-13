@@ -154,7 +154,8 @@ def build(db: Session, trip: Trip, routing: RoutingProvider, now: datetime) -> t
         "server_instance_id": instance,
         "trip_id": trip.id,
         "title": trip.title,
-        # Plain dates so the device can apply its retention rule (30 days after the trip) without decrypting.
+        # Plain dates; the device stores the end date in clear for its storage recommendation (more than 30 days
+        # after the trip). A trip's age never deletes a device copy (docs/OFFLINE_PACKAGE.md).
         "trip_start_date": trip.start_date.isoformat(),
         "trip_end_date": trip.end_date.isoformat(),
         "version_id": v.id,
