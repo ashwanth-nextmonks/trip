@@ -141,8 +141,9 @@ export function TripListScreen() {
       {!!trips.error && (
         <>
           <ErrorText>{trips.error}</ErrorText>
-          {/* Pull-to-refresh is hard to perform with a screen reader, so a failed load also offers a button. */}
-          <Button label="Retry loading trips" tone="secondary" onPress={() => void pullToRefresh()} disabled={trips.loading} />
+          {/* Pull-to-refresh is hard to perform with a screen reader, so a failed load also offers a button. It reloads
+              directly (not as a pull) so the labelled inline Loading indicator shows instead of the RefreshControl. */}
+          <Button label="Retry loading trips" tone="secondary" onPress={() => void reloadTrips()} disabled={trips.loading} />
         </>
       )}
       {trips.data?.map((t) => (

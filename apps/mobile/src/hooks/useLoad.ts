@@ -30,6 +30,8 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]): LoadState
   const reload = useCallback(async () => {
     const id = ++seq.current;
     const current = () => alive.current && id === seq.current;
+    // Must stay before the first await: callers (TripListScreen's pull indicator) rely on loading=true being set in
+    // the same batch as their own state update.
     setLoading(true);
     try {
       const value = await run();

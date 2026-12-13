@@ -211,4 +211,18 @@ describe('accessible retry when the trip list fails to load', () => {
     expect(retryButton()!.props.accessibilityState?.disabled).toBe(false);
     expect(control().props.refreshing).toBe(false);
   });
+
+  it('shows the labelled inline loading indicator while retrying, not only the pull spinner', async () => {
+    listMode = 'offline';
+    await openList();
+    listMode = 'hold';
+    fireEvent.press(retryButton()!);
+    // Screen readers generally do not announce RefreshControl; the inline indicator carries the "Loading" label.
+    expect(spinnerShown()).toBe(true);
+    expect(control().props.refreshing).toBe(false);
+
+    await act(async () => held[0].failOffline());
+    await settle();
+    expect(spinnerShown()).toBe(false);
+  });
 });
