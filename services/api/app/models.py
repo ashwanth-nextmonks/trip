@@ -86,8 +86,10 @@ SERVER_INSTANCE_SINGLETON = 1
 
 
 class ServerInstance(Base):
-    """Exactly one row: a random id for this database. A reset or different database has a different id, so a
-    client can tell "deleted here" from "this is not the server my offline copy came from"."""
+    """Exactly one row: a random id for this database, created once when the schema is built (migration 0006, or
+    lazily for create_all databases). A database rebuilt from scratch, or a different one, has a different id, so a
+    client can tell "deleted here" from "this is not the server my offline copy came from". A backup restore or a
+    clone copies the row and keeps the id (see docs/adr/0003)."""
 
     __tablename__ = "server_instance"
     __table_args__ = (CheckConstraint("singleton = 1", name="ck_server_instance_singleton"),)

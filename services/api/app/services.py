@@ -7,10 +7,12 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from fastapi import HTTPException
-from sqlalchemy import Connection, func, insert, select
+from sqlalchemy import CursorResult, func, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -87,24 +89,33 @@ def ensure_user(db: Session, user_id: str) -> User:
 def server_instance_id(db: Session) -> str:
     """This database's random instance id (one row in `server_instance`, inserted by migration 0006).
 
-    Databases built without migrations (tests use create_all) get the row lazily on first use. The insert runs on
-    its own short connection and commits at once, so read-only requests that call this never leave it pending and
-    every caller sees the same id; if a concurrent request wins the insert, its row is read back. Call this before
-    the session writes anything (on SQLite a second writer would wait for the session's write lock)."""
+    The id is created once per database: by migration 0006 when the schema is built by migrations, or lazily here on
+    first use when it was built with create_all (tests). It therefore changes when the database is rebuilt from
+    scratch, and is kept by a backup restore or a clone (the row is copied with the data).
+
+    The lazy insert runs in the caller's session as `INSERT ... ON CONFLICT DO NOTHING` (a SAVEPOINT on other
+    dialects), so a concurrent request that wins the insert is simply read back. When this call did insert the row
+    it commits the session at once, so a read-only route that never commits cannot roll the id back and every
+    caller sees the same id. Call it before the request writes anything, as that commit would include those
+    writes."""
     row = db.get(ServerInstance, SERVER_INSTANCE_SINGLETON)
     if row is not None:
         return row.instance_id
-    bind = db.get_bind()
-    engine = bind.engine if isinstance(bind, Connection) else bind
-    try:
-        with engine.begin() as conn:
-            conn.execute(
-                insert(ServerInstance).values(
-                    singleton=SERVER_INSTANCE_SINGLETON, instance_id=new_id(), created_at=utcnow()
-                )
-            )
-    except IntegrityError:
-        pass  # another request created it first; use theirs
+    values = {"singleton": SERVER_INSTANCE_SINGLETON, "instance_id": new_id(), "created_at": utcnow()}
+    dialect = db.get_bind().dialect.name
+    if dialect in ("postgresql", "sqlite"):
+        upsert = pg_insert if dialect == "postgresql" else sqlite_insert
+        stmt = upsert(ServerInstance).values(**values).on_conflict_do_nothing(index_elements=["singleton"])
+        inserted = cast("CursorResult[Any]", db.execute(stmt)).rowcount == 1
+    else:
+        try:
+            with db.begin_nested():
+                db.execute(insert(ServerInstance).values(**values))
+            inserted = True
+        except IntegrityError:
+            inserted = False  # another request created it first; use theirs
+    if inserted:
+        db.commit()
     instance = db.scalar(
         select(ServerInstance.instance_id).where(ServerInstance.singleton == SERVER_INSTANCE_SINGLETON)
     )

@@ -126,7 +126,7 @@ def _bookings_part(db: Session, trip: Trip, v: TripVersion) -> dict[str, Any]:
 
 
 def build(db: Session, trip: Trip, routing: RoutingProvider, now: datetime) -> tuple[dict[str, Any], dict[str, bytes]]:
-    instance = svc.server_instance_id(db)  # first: may insert the singleton row on its own connection
+    instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
     v = package_version(db, trip)
     parts = {
         "itinerary": canonical_bytes(_itinerary_part(db, trip, v, routing, now)),
