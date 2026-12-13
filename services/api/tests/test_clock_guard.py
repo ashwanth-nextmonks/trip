@@ -15,6 +15,9 @@ from pathlib import Path
 import pytest
 
 from app import clock
+from app.config import Settings
+from app.main import create_app
+from tests.conftest import make_settings
 
 API_ROOT = Path(__file__).resolve().parents[1]
 APP_DIR = API_ROOT / "app"
@@ -24,17 +27,23 @@ TIME_SENSITIVE = [
     "tests/test_curation.py",
     "tests/test_places.py",
     "tests/test_review_regressions.py",
+    "tests/test_offline_package.py",
     "tests/qa/test_qa_unknowns_routing.py",
 ]
 
 
 # --- (a) no direct real-clock reads outside app/clock.py ------------------------------------------------------
+_DT_ATTRS = ("now", "utcnow", "today")
+_TIME_FUNCS = ("time", "time_ns", "gmtime", "localtime")
+
+
 def clock_reads(source: str) -> list[str]:
-    """Calls that read the real clock: datetime.now/utcnow/today, date.today and time.time, however imported."""
+    """References to the real clock, called or not (e.g. `default=datetime.now`): datetime.now/utcnow/today,
+    date.today and time.time/time_ns/gmtime/localtime, however imported."""
     tree = ast.parse(source)
     modules: dict[str, str] = {}  # local name -> "datetime" | "time"
     classes: set[str] = set()  # local names bound to datetime.datetime / datetime.date
-    funcs: set[str] = set()  # local names bound to time.time
+    funcs: set[str] = set()  # local names bound to time.time & co
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for a in node.names:
@@ -44,29 +53,26 @@ def clock_reads(source: str) -> list[str]:
             for a in node.names:
                 if node.module == "datetime" and a.name in ("datetime", "date"):
                     classes.add(a.asname or a.name)
-                if node.module == "time" and a.name == "time":
+                if node.module == "time" and a.name in _TIME_FUNCS:
                     funcs.add(a.asname or a.name)
     found = []
     for node in ast.walk(tree):
-        if not isinstance(node, ast.Call):
-            continue
-        f = node.func
-        if isinstance(f, ast.Name) and f.id in funcs:
-            found.append(f"{node.lineno}: {f.id}()")
-        elif isinstance(f, ast.Attribute):
-            v = f.value
-            if f.attr in ("now", "utcnow", "today"):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in funcs:
+            found.append(f"{node.lineno}: {node.id}")
+        elif isinstance(node, ast.Attribute):
+            v = node.value
+            if node.attr in _DT_ATTRS:
                 if isinstance(v, ast.Name) and v.id in classes:
-                    found.append(f"{node.lineno}: {v.id}.{f.attr}()")
+                    found.append(f"{node.lineno}: {v.id}.{node.attr}")
                 elif (
                     isinstance(v, ast.Attribute)
                     and v.attr in ("datetime", "date")
                     and isinstance(v.value, ast.Name)
                     and modules.get(v.value.id) == "datetime"
                 ):
-                    found.append(f"{node.lineno}: {v.value.id}.{v.attr}.{f.attr}()")
-            elif f.attr == "time" and isinstance(v, ast.Name) and modules.get(v.id) == "time":
-                found.append(f"{node.lineno}: {v.id}.time()")
+                    found.append(f"{node.lineno}: {v.value.id}.{v.attr}.{node.attr}")
+            elif node.attr in _TIME_FUNCS and isinstance(v, ast.Name) and modules.get(v.id) == "time":
+                found.append(f"{node.lineno}: {v.id}.{node.attr}")
     return found
 
 
@@ -93,9 +99,10 @@ def test_scanner_allows_clock_free_code():
 
 
 def test_app_reads_the_clock_only_through_app_clock():
+    sources = [*sorted(APP_DIR.rglob("*.py")), *sorted((API_ROOT / "scripts").rglob("*.py"))]
     offenders = {
         str(p.relative_to(API_ROOT)): hits
-        for p in sorted(APP_DIR.rglob("*.py"))
+        for p in sources
         if p != APP_DIR / "clock.py" and (hits := clock_reads(p.read_text(encoding="utf-8")))
     }
     assert offenders == {}, offenders
@@ -122,6 +129,16 @@ def test_fake_now_outside_test_env_fails_loudly(env_clock, app_env):
         clock.utcnow()
     with pytest.raises(RuntimeError, match="TRIP_FAKE_NOW"):
         clock.today_local()
+
+
+@pytest.mark.parametrize("app_env", ["production", "development"])
+def test_app_refuses_to_start_with_fake_now_outside_test(env_clock, tmp_path, app_env):
+    # The process environment says test (conftest), but the app's resolved settings decide.
+    env_clock.setenv(clock.FAKE_NOW_ENV, "2027-06-01T12:00:00Z")
+    url = f"sqlite:///{(tmp_path / 'boot.db').as_posix()}"
+    with pytest.raises(RuntimeError, match="TRIP_FAKE_NOW"):
+        create_app(Settings(app_env=app_env, database_url=url, auth_mode="dev", edit_proposer_ai="mock"))
+    create_app(make_settings(url))  # APP_ENV=test boots
 
 
 def test_fake_now_in_test_env_shifts_the_clock(env_clock):

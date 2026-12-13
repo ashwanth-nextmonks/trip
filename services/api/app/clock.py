@@ -29,6 +29,13 @@ def _aware(instant: datetime) -> datetime:
     return instant.astimezone(UTC)
 
 
+def check_fake_now_allowed(app_env: str) -> None:
+    """Startup check against the resolved settings: refuse to boot with TRIP_FAKE_NOW outside APP_ENV=test, rather
+    than failing at the first clock read."""
+    if os.environ.get(FAKE_NOW_ENV) and app_env != "test":
+        raise RuntimeError(f"{FAKE_NOW_ENV} is only honoured when APP_ENV=test; refusing to fake time")
+
+
 def _load_env_shift() -> timedelta | None:
     """Offset requested by TRIP_FAKE_NOW, computed once at first use so time keeps advancing from that instant."""
     global _env_shift, _env_loaded
