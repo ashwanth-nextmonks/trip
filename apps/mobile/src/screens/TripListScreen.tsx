@@ -2,7 +2,7 @@ import { Link, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
-import { api } from '../api/client';
+import { api, getAuthClient } from '../api/client';
 import type { Trip } from '../api/types';
 import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
@@ -85,7 +85,11 @@ export function TripListScreen() {
               try {
                 await clearAllSnapshots();
               } finally {
-                await removeAllOfflineData(); // runs even if the legacy cleanup fails
+                try {
+                  await removeAllOfflineData(); // runs even if the legacy cleanup fails
+                } finally {
+                  await getAuthClient()?.signOut(); // the account is gone; drop any stored sign-in token
+                }
               }
               await loadOfflineCopies();
               await trips.reload();

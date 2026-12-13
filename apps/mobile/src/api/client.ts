@@ -1,5 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 
+import { AUTH_MODE, type AuthClient, authConfigError, createAuthClient, isAuthMode } from '../auth';
+
 // Development: set EXPO_PUBLIC_API_URL to your computer's LAN IP (never localhost on a phone).
 // Any non-development build must use an explicit https:// URL; otherwise every request fails closed.
 export const APP_VARIANT = process.env.EXPO_PUBLIC_APP_VARIANT ?? (__DEV__ ? 'development' : 'production');
@@ -10,8 +12,26 @@ export function apiConfigError(url: string = API_URL, variant: string = APP_VARI
   if (variant !== 'development' && !url.startsWith('https://')) return 'This build requires a secure (https) server address.';
   return null;
 }
-// Development-only identity; the server refuses this auth mode outside development/test.
-export const DEV_USER = process.env.EXPO_PUBLIC_DEV_USER || 'dev-traveler';
+
+export { DEV_USER } from '../auth';
+
+// Built from EXPO_PUBLIC_AUTH_MODE on first use; tests inject their own.
+let authClient: AuthClient | null = null;
+
+export function setAuthClient(client: AuthClient | null): void {
+  authClient = client;
+}
+
+/** The client's auth, or null when this build's auth mode is unknown (reported as CLIENT_MISCONFIGURED). */
+export function getAuthClient(): AuthClient | null {
+  if (!authClient && isAuthMode(AUTH_MODE)) authClient = createAuthClient(AUTH_MODE);
+  return authClient;
+}
+
+/** Why this build must not send requests at all, or null. Release builds never send the development identity. */
+export function clientConfigError(variant: string = APP_VARIANT): string | null {
+  return apiConfigError(API_URL, variant) ?? authConfigError(getAuthClient()?.kind ?? AUTH_MODE, variant);
+}
 
 export class ApiError extends Error {
   constructor(
@@ -30,9 +50,10 @@ export class OfflineError extends Error {}
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<Response> {
-  const configError = apiConfigError();
-  if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
-  const headers: Record<string, string> = { 'X-Dev-User': DEV_USER, Accept: 'application/json' };
+  const configError = clientConfigError();
+  const auth = getAuthClient();
+  if (configError || !auth) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError ?? 'This build has an unknown sign-in mode.');
+  const headers: Record<string, string> = { ...(await auth.headers()), Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method === 'POST' || method === 'PATCH') headers['Idempotency-Key'] = idempotencyKey ?? randomUUID();
   let res: Response;
@@ -42,6 +63,8 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
   if (!res.ok) {
+    // Forget the rejected credential; a failure to do so must not hide the server's answer.
+    if (res.status === 401) await auth.onUnauthorized().catch(() => undefined);
     const data = await res.json().catch(() => null);
     const detail = data && typeof data.detail === 'object' && data.detail !== null ? data.detail : {};
     const message = typeof detail.message === 'string' ? detail.message : `Request failed (${res.status})`;

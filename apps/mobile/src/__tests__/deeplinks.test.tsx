@@ -180,7 +180,10 @@ describe('crafted deep links', () => {
   it('a valid draft link passes both ids through', async () => {
     await open(`/trip/${TRIP}/draft/${VERSION}`);
     expect(screen.queryByText('Link not recognised')).toBeNull();
-    expect(requestedPaths().every((p) => p.startsWith(`/v1/trips/${TRIP}`))).toBe(true);
-    expect(requestedPaths().length).toBeGreaterThan(0);
+    // Every id-bearing request targets the linked trip; the only other request is the fixed, id-free AI status.
+    const paths = requestedPaths();
+    expect(paths.filter((p) => p !== '/v1/meta/ai').every((p) => p.startsWith(`/v1/trips/${TRIP}`))).toBe(true);
+    expect(paths.filter((p) => p === '/v1/meta/ai')).toHaveLength(1);
+    expect(paths).toContain(`/v1/trips/${TRIP}/versions/${VERSION}`);
   });
 });
