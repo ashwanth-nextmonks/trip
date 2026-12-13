@@ -29,7 +29,7 @@ export class OfflineError extends Error {}
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
-async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<Response> {
+async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<Response> {
   const configError = apiConfigError();
   if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
   const headers: Record<string, string> = { 'X-Dev-User': DEV_USER, Accept: 'application/json' };
@@ -37,7 +37,12 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
   if (method === 'POST' || method === 'PATCH') headers['Idempotency-Key'] = idempotencyKey ?? randomUUID();
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      ...(signal ? { signal } : {}),
+    });
   } catch (e) {
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
@@ -50,8 +55,8 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
   return res;
 }
 
-export async function request<T>(method: Method, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
-  const res = await send(method, path, body, idempotencyKey);
+export async function request<T>(method: Method, path: string, body?: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<T> {
+  const res = await send(method, path, body, idempotencyKey, signal);
   if (res.status === 204) return undefined as T;
   return (await res.json().catch(() => null)) as T;
 }
@@ -73,3 +78,61 @@ export const api = {
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   del: <T>(path: string) => request<T>('DELETE', path),
 };
+
+/** How long a trip-status check may take before it counts as "server unreachable" (never as "deleted"). */
+export const STATUS_TIMEOUT_MS = 10_000;
+
+/**
+ * The server's answer about one trip, from GET /v1/trips/{id}/status. Only `active` and `deleted` are positive
+ * answers, and only they carry the server instance id. Everything else is a reason we could not find out.
+ */
+export type TripStatusResult =
+  | { kind: 'active'; serverInstanceId: string }
+  | { kind: 'deleted'; serverInstanceId: string; deletedAt: string }
+  | { kind: 'not_found' } // 404 TRIP_NOT_FOUND: never existed here, another owner, reset database, purged, erased
+  | { kind: 'unauthorized' } // 401 / 403
+  | { kind: 'unreachable' } // network error or timeout
+  | { kind: 'error' }; // 5xx, other statuses, malformed or mismatched body, misconfigured client
+
+const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
+
+/** Strict: the body must be exactly about `tripId`, with a known state and a consistent `deleted_at`. */
+export function parseTripStatus(body: unknown, tripId: string): TripStatusResult {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { kind: 'error' };
+  const b = body as Record<string, unknown>;
+  if (b.trip_id !== tripId || !nonEmpty(b.server_instance_id)) return { kind: 'error' };
+  if (b.state === 'active' && b.deleted_at === null) return { kind: 'active', serverInstanceId: b.server_instance_id };
+  if (b.state === 'deleted' && nonEmpty(b.deleted_at) && !Number.isNaN(Date.parse(b.deleted_at))) {
+    return { kind: 'deleted', serverInstanceId: b.server_instance_id, deletedAt: b.deleted_at };
+  }
+  return { kind: 'error' };
+}
+
+/** Never throws: any failure is reported as a kind of "could not find out". */
+export async function getTripStatus(tripId: string, timeoutMs: number = STATUS_TIMEOUT_MS): Promise<TripStatusResult> {
+  const ctl = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Abort the request, and also stop waiting even if the platform ignores the abort (e.g. a stalled body read).
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      ctl.abort();
+      reject(new OfflineError('Trip status check timed out'));
+    }, timeoutMs);
+  });
+  try {
+    const body = await Promise.race([
+      request<unknown>('GET', `/v1/trips/${encodeURIComponent(tripId)}/status`, undefined, undefined, ctl.signal),
+      timeout,
+    ]);
+    return parseTripStatus(body, tripId);
+  } catch (e) {
+    if (e instanceof OfflineError) return { kind: 'unreachable' };
+    if (e instanceof ApiError) {
+      if (e.status === 404 && e.code === 'TRIP_NOT_FOUND') return { kind: 'not_found' };
+      if (e.status === 401 || e.status === 403) return { kind: 'unauthorized' };
+    }
+    return { kind: 'error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}

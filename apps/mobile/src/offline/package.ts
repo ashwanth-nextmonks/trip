@@ -1,4 +1,4 @@
-import { ApiError, api } from '../api/client';
+import { API_URL, ApiError, DEV_USER, api } from '../api/client';
 import { IntegrityError, KeyMissingError, destroyAllKeys, destroyKey, open, seal, sha256Hex, utf8Length } from './crypto';
 import {
   PACKAGE_FORMAT,
@@ -39,11 +39,21 @@ export class OfflinePackageError extends Error {
   }
 }
 
+/** The server this app is talking to right now: API base URL and owner (the development user until real auth). */
+export type ServerIdentity = { apiBaseUrl: string; ownerId: string };
+
+/** Trailing slashes do not make a different server. */
+export const normalizeBaseUrl = (url: string) => url.replace(/\/+$/, '');
+
+export const currentServer = (): ServerIdentity => ({ apiBaseUrl: normalizeBaseUrl(API_URL), ownerId: DEV_USER });
+
 export type Io = {
   getManifest: (tripId: string) => Promise<Manifest>;
   getPart: (tripId: string, packageId: string, name: PartName) => Promise<string>;
   freeBytes: () => Promise<number | null>;
   now: () => Date;
+  /** Recorded on the copy at activation, so a later "deleted" answer can be matched to the server it came from. */
+  server: () => ServerIdentity;
 };
 
 export const defaultIo = (freeBytes: () => Promise<number | null>): Io => ({
@@ -52,6 +62,7 @@ export const defaultIo = (freeBytes: () => Promise<number | null>): Io => ({
     api.getText(`/v1/trips/${tripId}/offline-package/parts/${name}?package_id=${encodeURIComponent(packageId)}`),
   freeBytes,
   now: () => new Date(),
+  server: currentServer,
 });
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -107,6 +118,12 @@ export function validateManifest(m: unknown, tripId: string): Manifest {
   return x;
 }
 
+/** The manifest's server instance id, or null when absent or not a usable id (null = unknown, never a match). */
+export function manifestInstance(m: Pick<Manifest, 'server_instance_id'>): string | null {
+  const id = m.server_instance_id;
+  return typeof id === 'string' && id.trim() !== '' ? id : null;
+}
+
 /** True only for failures that prove the stored data unreadable; transient errors are not "damage". */
 const definitive = (e: unknown) => e instanceof KeyMissingError || e instanceof IntegrityError || e instanceof SyntaxError;
 
@@ -160,6 +177,14 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     repaired = true;
   } else if (active?.package_id === manifest.package_id) {
     await store.touch(tripId, active.package_id, nowIso());
+    // The old sealed manifest is kept here. If the copy was saved from this same URL and owner but without an
+    // instance id (older server), record the one this server just sent with the identical package.
+    const instance = manifestInstance(manifest);
+    if (instance) {
+      const { apiBaseUrl, ownerId } = io.server();
+      await store.backfillInstance(tripId, active.package_id, instance, normalizeBaseUrl(apiBaseUrl), ownerId);
+    }
+    await store.deleteDecision(tripId); // the server just served this trip: an earlier "keep" no longer applies
     return { status: 'up_to_date', packageId: manifest.package_id, resumed: 0, repaired };
   }
   // An interrupted download of different (older) content can never be completed: drop it.
@@ -218,7 +243,15 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
       throw new OfflinePackageError('INTEGRITY_FAILED', `Part "${entry.name}" could not be verified after saving.`);
     }
   }
-  await write(() => store.activate(tripId, manifest.package_id, nowIso()));
+  const { apiBaseUrl, ownerId } = io.server();
+  await write(() =>
+    store.activate(tripId, manifest.package_id, nowIso(), {
+      api_base_url: normalizeBaseUrl(apiBaseUrl),
+      owner_id: ownerId,
+      server_instance_id: manifestInstance(manifest),
+    }),
+  );
+  await store.deleteDecision(tripId); // re-downloaded: any earlier "keep" decision is cleared
   return { status: 'activated', packageId: manifest.package_id, resumed, repaired };
 }
 
@@ -267,6 +300,13 @@ export type CopySummary = {
   tripId: string;
   state: 'ok' | 'damaged' | 'interrupted';
   title: string | null;
+  /** From the copy itself (sealed manifest); null when it cannot be read. */
+  startDate: string | null;
+  endDate: string | null;
+  /** Where the copy was downloaded from; null = unknown (copies saved before this was recorded, or not finished). */
+  apiBaseUrl: string | null;
+  ownerId: string | null;
+  serverInstanceId: string | null;
   versionId: string | null;
   versionNumber: number | null;
   totalBytes: number | null;
@@ -287,6 +327,11 @@ export async function listCopies(store: PackageStore): Promise<CopySummary[]> {
       tripId,
       state: !active ? 'interrupted' : m ? 'ok' : 'damaged',
       title: m?.title ?? null,
+      startDate: m?.trip_start_date ?? null,
+      endDate: m?.trip_end_date ?? null,
+      apiBaseUrl: row.api_base_url ?? null,
+      ownerId: row.owner_id ?? null,
+      serverInstanceId: row.server_instance_id ?? null,
       versionId: m?.version_id ?? null,
       versionNumber: m?.version_number ?? null,
       totalBytes: m?.total_bytes ?? null,
@@ -341,21 +386,20 @@ export async function loadOfflineTrip(store: PackageStore, tripId: string): Prom
 }
 
 /**
- * Startup and online housekeeping:
+ * Startup housekeeping:
  * - removes copies 30 days after the trip's last day (readable without decrypting);
- * - removes parts left without a package row;
- * - with `serverTripIds` (a successful online trip list), removes copies of trips that no longer exist there,
- *   e.g. deleted on another device.
+ * - removes parts left without a package row.
+ * It deliberately takes no server data: what the server lists (or fails to list) never removes a copy. Only a
+ * confirmed deletion does, via offline/reconcile.ts.
  */
-export async function sweep(store: PackageStore, now: Date, serverTripIds?: string[]): Promise<string[]> {
+export async function sweep(store: PackageStore, now: Date): Promise<string[]> {
   const removed: string[] = [];
-  const known = serverTripIds ? new Set(serverTripIds) : null;
   const tripIds = [...new Set((await store.listAll()).map((r) => r.trip_id))];
   for (const tripId of tripIds) {
     const rows = await store.getPackages(tripId);
     const end = rows[0]?.trip_end_date;
     const expired = end ? now.getTime() > new Date(`${end}T00:00:00Z`).getTime() + (RETAIN_AFTER_TRIP_DAYS + 1) * 86_400_000 : false;
-    if (expired || (known && !known.has(tripId))) {
+    if (expired) {
       if (inFlight.has(tripId)) continue;
       await removeTrip(store, tripId);
       removed.push(tripId);

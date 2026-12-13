@@ -1,9 +1,9 @@
 import * as SQLite from 'expo-sqlite';
 
-import type { PackageRow, PackageStore, PartName } from './types';
+import type { CopyIdentity, KeepDecision, PackageRow, PackageStore, PartName } from './types';
 
 // App-private SQLite database. Payloads and the manifest are sealed (see crypto.ts); only ids, state, the trip end
-// date (retention) and timestamps are in clear. SQLite gives crash-safe, atomic activation. secure_delete zeroes
+// date (retention), timestamps, the server identity a copy came from and keep decisions are in clear. SQLite gives crash-safe, atomic activation. secure_delete zeroes
 // deleted content and the WAL is truncated after deletions, so removed (already unreadable) ciphertext does not
 // linger. Android backup of this database is disabled in app.json.
 const SCHEMA = `
@@ -30,10 +30,34 @@ CREATE TABLE IF NOT EXISTS offline_parts_v2 (
   payload TEXT NOT NULL,
   PRIMARY KEY (trip_id, package_id, name),
   FOREIGN KEY (trip_id, package_id) REFERENCES offline_packages_v2 (trip_id, package_id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS offline_keep_decisions (
+  trip_id TEXT NOT NULL,
+  server_key TEXT NOT NULL,
+  server_instance_id TEXT,
+  decided_at TEXT NOT NULL,
+  PRIMARY KEY (trip_id, server_key)
 );`;
 
 const PKGS = 'offline_packages_v2';
 const PARTS = 'offline_parts_v2';
+const DECISIONS = 'offline_keep_decisions';
+/** Bumped by `migrate`; databases at an older version get the missing columns added. */
+export const SCHEMA_VERSION = 1;
+const IDENTITY_COLUMNS = ['api_base_url', 'owner_id', 'server_instance_id'] as const;
+
+/**
+ * Version 1 adds the server identity columns (nullable: rows that existed before stay NULL = unknown, which means
+ * "ask the user", never "deleted"). Guarded by PRAGMA user_version and idempotent per column, so an interrupted
+ * upgrade simply completes on the next open.
+ */
+async function migrate(d: SQLite.SQLiteDatabase): Promise<void> {
+  const v = await d.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if ((v?.user_version ?? 0) >= SCHEMA_VERSION) return;
+  const have = new Set((await d.getAllAsync<{ name: string }>(`PRAGMA table_info(${PKGS})`)).map((c) => c.name));
+  for (const col of IDENTITY_COLUMNS) if (!have.has(col)) await d.execAsync(`ALTER TABLE ${PKGS} ADD COLUMN ${col} TEXT`);
+  await d.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+}
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -42,6 +66,7 @@ function db(): Promise<SQLite.SQLiteDatabase> {
     dbPromise = (async () => {
       const d = await SQLite.openDatabaseAsync('offline-packages.db');
       await d.execAsync(SCHEMA);
+      await migrate(d);
       return d;
     })();
     dbPromise.catch(() => {
@@ -119,7 +144,7 @@ const impl: PackageStore = {
     await d.runAsync(`DELETE FROM ${PKGS} WHERE trip_id = ? AND package_id = ?`, tripId, packageId);
     await scrub(d);
   },
-  async activate(tripId, packageId, activatedAt) {
+  async activate(tripId, packageId, activatedAt, identity: CopyIdentity) {
     const d = await db();
     await d.withExclusiveTransactionAsync(async (tx) => {
       // expo-sqlite runs exclusive transactions on a separate connection, where the pragmas set at open time do not
@@ -131,8 +156,9 @@ const impl: PackageStore = {
         await tx.runAsync(`DELETE FROM ${PKGS} WHERE trip_id = ? AND package_id = ?`, tripId, o.package_id);
       }
       const res = await tx.runAsync(
-        `UPDATE ${PKGS} SET state = 'active', activated_at = ?, last_checked_at = ? WHERE trip_id = ? AND package_id = ? AND state = 'staging'`,
-        activatedAt, activatedAt, tripId, packageId,
+        `UPDATE ${PKGS} SET state = 'active', activated_at = ?, last_checked_at = ?, api_base_url = ?, owner_id = ?, server_instance_id = ?
+          WHERE trip_id = ? AND package_id = ? AND state = 'staging'`,
+        activatedAt, activatedAt, identity.api_base_url, identity.owner_id, identity.server_instance_id, tripId, packageId,
       );
       if (res.changes !== 1) throw new Error('activation target missing');
     });
@@ -141,8 +167,16 @@ const impl: PackageStore = {
   async touch(tripId, packageId, checkedAt) {
     await (await db()).runAsync(`UPDATE ${PKGS} SET last_checked_at = ? WHERE trip_id = ? AND package_id = ?`, checkedAt, tripId, packageId);
   },
+  async backfillInstance(tripId, packageId, instanceId, apiBaseUrl, ownerId) {
+    await (await db()).runAsync(
+      `UPDATE ${PKGS} SET server_instance_id = ?
+        WHERE trip_id = ? AND package_id = ? AND server_instance_id IS NULL AND api_base_url = ? AND owner_id = ?`,
+      instanceId, tripId, packageId, apiBaseUrl, ownerId,
+    );
+  },
   async deleteTrip(tripId) {
     const d = await db();
+    await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ?`, tripId);
     await d.runAsync(`DELETE FROM ${PKGS} WHERE trip_id = ?`, tripId);
     await d.runAsync(`DELETE FROM ${PARTS} WHERE trip_id = ?`, tripId); // belt and braces besides the cascade
     await scrub(d);
@@ -157,6 +191,7 @@ const impl: PackageStore = {
   },
   async deleteAll() {
     const d = await db();
+    await d.runAsync(`DELETE FROM ${DECISIONS}`);
     await d.runAsync(`DELETE FROM ${PARTS}`);
     await d.runAsync(`DELETE FROM ${PKGS}`);
     await scrub(d);
@@ -165,6 +200,22 @@ const impl: PackageStore = {
     } catch {
       // VACUUM needs free space; rows are already deleted, zeroed and their keys destroyed by the caller
     }
+  },
+  async getDecisions() {
+    return (await db()).getAllAsync<KeepDecision>(`SELECT trip_id, server_key, server_instance_id, decided_at FROM ${DECISIONS}`);
+  },
+  async putDecision(x) {
+    // Only while the trip still has a copy here: a decision must never outlive the copy it is about.
+    await (await db()).runAsync(
+      `INSERT OR REPLACE INTO ${DECISIONS} (trip_id, server_key, server_instance_id, decided_at)
+       SELECT ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ${PKGS} WHERE trip_id = ?)`,
+      x.trip_id, x.server_key, x.server_instance_id, x.decided_at, x.trip_id,
+    );
+  },
+  async deleteDecision(tripId, serverKey) {
+    const d = await db();
+    if (serverKey === undefined) await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ?`, tripId);
+    else await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ? AND server_key = ?`, tripId, serverKey);
   },
 };
 
