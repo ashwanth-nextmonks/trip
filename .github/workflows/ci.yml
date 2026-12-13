@@ -35,6 +35,10 @@ jobs:
       - run: ruff format --check .
       - run: mypy app
       - run: python -m pytest
+      - name: pytest under a faked 2027 clock (app.clock seam; catches real-date time bombs)
+        env:
+          TRIP_FAKE_NOW: "2027-06-01T12:00:00Z"
+        run: python -m pytest
       - name: fixture invariants
         run: python -m pytest -q ../../tests
       - name: alembic upgrade/downgrade (sqlite)

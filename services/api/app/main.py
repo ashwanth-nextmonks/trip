@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import DataError
 
-from . import api_v1
+from . import api_v1, clock
 from .config import FIXTURE_PATH, Settings, load_settings
 from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
@@ -34,6 +34,7 @@ def create_app(
     database: Database | None = None,
 ) -> FastAPI:
     settings = settings or load_settings()
+    clock.check_fake_now_allowed(settings.app_env)
     if settings.auth_mode == "dev" and not settings.dev_auth_allowed:
         raise RuntimeError("AUTH_MODE=dev is only allowed when APP_ENV is development or test")
     app = FastAPI(

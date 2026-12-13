@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
-from .. import offline_package
+from .. import clock, offline_package
 from .. import services as svc
 from ..api_v1 import DB, IdemKey, ProposalRequest, Routing, UserId, build_proposal, idempotent, iso, trip_json
 from ..engine.content import Itinerary
@@ -237,7 +237,7 @@ def reservation_candidate(trip_id: str, reservation_id: str, db: DB, user: UserI
 
 def _today() -> date:
     # Trip dates are calendar dates; the server's date is adequate for coarse grouping in M1.
-    return date.today()  # noqa: DTZ011
+    return clock.today_local()
 
 
 @router.delete("/trips/{trip_id}/reservations/{reservation_id}", status_code=204)

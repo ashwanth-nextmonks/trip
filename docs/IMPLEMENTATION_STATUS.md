@@ -39,6 +39,38 @@
 | `npm audit --audit-level=critical` | exit 0; 65 advisories (0 critical, 46 high, 19 moderate) — see SECURITY_DEPENDENCIES.md |
 | Live smoke test (uvicorn + migrated SQLite) | health OK; import OK; 29 publish blockers on import; 401 without auth |
 
+## WP-01 — backend CI green (branch `wp1/backend-ci-green`, 2026-12-12/13, not pushed)
+**Verified CI facts (before WP-01):** GitHub Actions run 48993543805 on `main` (f28f42d) failed.
+- **Job "backend":** 4 failed, 624 passed. The 4 were curation/places tests whose fixed 2026-10 dates had expired against the real clock.
+- **Job "backend on PostgreSQL/PostGIS":** `alembic check` reported `remove_table` for 37 PostGIS/tiger/topology tables in the `postgis/postgis:16-3.4` image (plus `remove_index` for indexes on them). pytest on Postgres never ran.
+
+**Fixes:**
+- **App clock.** All app reads of "now" go through `app/clock.py`. Tests freeze or shift it. `TRIP_FAKE_NOW` only works with `APP_ENV=test`; `create_app` refuses to start with it in any other environment.
+- **Freshness rules unchanged.** Stale facts are still served as unknown.
+- **The "order-dependent" routing QA failure was a random-ID collision.** The test checked that `4321` is not a substring of the response, and generated uuids/fingerprints contained `4321` in 0.8–1.5% of fresh trips (measured over 2000). The check now ignores uuid and hex-digest tokens; real leaks are still caught.
+- **Alembic filter.** `app/migration_filters.py`, used by `alembic/env.py` and `tests/test_migrations.py`, ignores only those PostGIS-owned tables; drift tests prove our own tables are still compared.
+- **Guard against recurrence.** `tests/test_clock_guard.py`:
+  - a static scan: app/ and scripts/ read the clock only through `app.clock`;
+  - the time-sensitive modules run in a subprocess under `TRIP_FAKE_NOW` 2026-09-01 and 2027-06-01.
+- **New CI step.** The CI `backend` job also runs the full suite under 2027-06-01.
+
+**Local results** (Windows, Python 3.11.9, SQLite; services/api):
+
+| Command | Result |
+|---|---|
+| `ruff check .` / `ruff format --check .` / `mypy app` | exit 0 / 71 files already formatted / no issues in 35 source files |
+| `python -m pytest` (run twice) | **691 passed** both times (17m38s, 17m54s) |
+| `python -m pytest ../../tests` | 3 passed |
+| `alembic upgrade head; alembic check; alembic downgrade base` (SQLite) | exit 0; "No new upgrade operations detected." |
+| `scripts/export_contracts.py --check` | contracts up to date |
+| `test_partial_routing_outage_flags_exactly_the_failed_legs` alone | 1 passed |
+| `TRIP_FAKE_NOW=2026-09-01T12:00:00Z python -m pytest` | **691 passed** (18m04s) |
+| `TRIP_FAKE_NOW=2027-06-01T12:00:00Z python -m pytest` | **691 passed** (17m35s) |
+
+**Not verified:**
+- **Postgres.** Docker is not installed on this PC, so the filter and the first pytest-on-Postgres run are proven only once the CI job "backend on PostgreSQL/PostGIS" runs on the PR.
+- **`pg_trgm`** presence on the CI image is not recorded yet.
+
 ## Controlled sprint after conditional M1 sign-off (2026-10-21)
 M1 is conditionally signed off. It is **not** approved for production or for use on physical devices. No new product features were added.
 
@@ -106,7 +138,7 @@ Five passes ran: reviewer ×3, data-verifier, safety-privacy-reviewer, QA engine
 
 ## Blocked — NOT verified
 - **Android and iOS native builds:** no Android SDK or Java on this machine, iOS needs macOS or EAS, and there is no `EXPO_TOKEN` or Apple Developer account. The CI `native-builds` job is reported as blocked.
-- **CI has never run:** the repository has no remote. The workflow is untested on GitHub Actions.
+- **CI:** superseded. CI now runs on GitHub; see the WP-01 section above (run 48993543805 on `main` failed before WP-01; the WP-01 branch has not been pushed).
 - **PostgreSQL:** full suite (509 passed), migrations and seed verified on PostgreSQL 16.2 via a local `pgserver` instance (2026-10-13). **Not verified:** PostGIS and `pg_trgm` (not in that build), row locking under concurrent load, the CI Postgres job (never run).
 - **Physical devices:** no testing of SOS `tel:` handoff, touch targets, offline storage, or Alert dialogs.
 - **Real LLM:** none wired. Only a deterministic mock and a scripted adversarial client have been tested.

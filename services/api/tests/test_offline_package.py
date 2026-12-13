@@ -5,13 +5,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from sqlalchemy import select
 
+from app import clock
 from app.places.models import Place
 from tests.qa._util import T, ack_all, confirm_all_tz, fixture_zone, new_draft, ops, publish, stop_key, validation
+
+SEED_FACTS_EXPIRED = datetime(2026, 10, 19, tzinfo=UTC)  # seeded access/safety facts' expiry (see docstring below)
 
 
 def manifest(api, trip_id: str) -> dict[str, Any]:
@@ -108,6 +112,13 @@ def test_stale_facts_are_not_packaged_as_known(api, published, database):
     """Seeded access/safety facts expired 2026-10-19: the package carries them as unknown, never as live."""
     from app.places.models import Place as P
 
+    # Judge freshness after that expiry whatever the real date; never move the clock backwards.
+    with clock.travel_to(max(clock.utcnow(), SEED_FACTS_EXPIRED + timedelta(days=1))):
+        _assert_stale_facts_unknown(api, published, database, P)
+
+
+def _assert_stale_facts_unknown(api, published, database, P):
+
     with database.sessionmaker() as s:
         lac = s.scalars(select(P.id).where(P.slug == "lower-antelope-canyon")).one()
     tid = published["trip_id"]
@@ -115,8 +126,7 @@ def test_stale_facts_are_not_packaged_as_known(api, published, database):
     v = api.get(f"{T(tid)}/versions/{d['id']}").json()
     key = next((s["stop_key"] for day in v["content"]["days"] for s in day["stops"]
                 if "Antelope" in s["place_name"]), None)  # fmt: skip
-    if key is None:
-        pytest.skip("fixture has no Antelope Canyon stop")
+    assert key is not None, "fixture has no Antelope Canyon stop"
     assert ops(api, tid, d["id"], [{"op": "resolve_place", "stop_key": key, "place_id": lac}]).status_code == 200
     ack_all(api, tid, d["id"])
     assert publish(api, tid, d["id"]).status_code == 200

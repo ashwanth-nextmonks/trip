@@ -23,7 +23,6 @@ from tests.conftest import Api
 from ._util import (
     FLIGHT_DAY,
     LA,
-    QA_DURATION_S,
     ExpiredRouting,
     KnownRouting,
     LiveFetchRouting,
@@ -33,6 +32,7 @@ from ._util import (
     UnverifiedRouting,
     WrongPairRouting,
     ack_all,
+    assert_no_duration_leak,
     confirm_all_tz,
     envelope,
     fact_violations,
@@ -152,7 +152,7 @@ def test_routing_outage_degrades_to_unknown(provider_cls, why):
         if why:
             assert all(why in i["message"] for i in legs)
         assert any(i["subject"] == FLIGHT_DAY for i in issues(report, "BUFFER_BEFORE_BOOKING_UNKNOWN"))
-        assert str(QA_DURATION_S) not in r.text
+        assert_no_duration_leak(r.text)
         assert fact_violations(report) == []
         # Writes keep working and stay consistent during the outage.
         w = ops(api, tid, d["id"], [{"op": "set_note", "day_date": FLIGHT_DAY, "text": "outage"}])
@@ -200,7 +200,7 @@ def test_partial_routing_outage_flags_exactly_the_failed_legs():
         assert legs and all("airport" in i["subject"].split("|")[2].lower() for i in legs)
         assert f"{FLIGHT_DAY}|Lower Antelope Canyon|Las Vegas airport" in {i["subject"] for i in legs}
         assert provider.calls > 0
-        assert str(QA_DURATION_S) not in str(report)
+        assert_no_duration_leak(str(report))
 
 
 class _LowConfidenceRouting:
@@ -234,7 +234,8 @@ def test_known_routing_never_leaks_duration():
         trip = import_fixture(api)
         r = api.get(f"{T(trip['id'])}/versions/{trip['imported_version_id']}/validation")
         assert issues(r.json(), "ROUTING_UNKNOWN") == []
-        assert str(QA_DURATION_S) not in r.text and "72 min" not in r.text
+        assert_no_duration_leak(r.text)
+        assert "72 min" not in r.text
 
 
 def test_live_fetched_verified_leg_is_accepted():

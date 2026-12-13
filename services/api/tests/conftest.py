@@ -11,11 +11,19 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app import clock
 from app.config import Settings
 from app.db import Base, Database
 from app.main import create_app
 
 _counter = itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def _reset_clock() -> Iterator[None]:
+    """No test may leak a frozen or shifted app clock into the next one."""
+    yield
+    clock.reset()
 
 
 def _test_db_url(tmp_path) -> str:
