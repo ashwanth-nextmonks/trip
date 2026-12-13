@@ -5,9 +5,13 @@
  * answers `state: "deleted"` for that exact trip, and that server is the one the copy was downloaded from: same API
  * base URL, same owner, same server instance id. A missing stored identity is unknown and never matches. Every other
  * outcome (not in the list, empty or partial list, 404, 401/403, 5xx, timeout, network error, malformed answer,
- * different or unknown server) keeps the copy and asks the user, unless they already chose to keep it.
+ * different or unknown server) keeps the copy and asks the user, unless they already chose to keep it. A copy that
+ * records another URL or owner is not even looked up on the current server (its trip id is not sent there).
  *
- * `planReconcile` is pure apart from calling the injected `statusOf`; `applyReconcile` performs the actions.
+ * `planReconcile` is pure apart from calling the injected `statusOf`; `applyReconcile` performs the actions. The
+ * plan is made from a snapshot taken before the status calls (which can take up to their timeout), so the caller's
+ * `ApplyDeps` re-check the device's state when acting (offline/index.ts): a removal only proceeds if the copy still
+ * has the identity the deletion was matched against, otherwise it becomes a question.
  */
 import type { TripStatusResult } from '../api/client';
 import type { CopySummary, ServerIdentity } from './package';
@@ -18,13 +22,15 @@ export type AskReason =
   | 'unreachable' // network error or timeout
   | 'unauthorized' // 401 / 403
   | 'server_error' // 5xx, unexpected status, malformed or mismatched answer
-  | 'different_server' // the copy came from another URL, owner or server database
-  | 'unknown_server'; // the copy does not record which server it came from
+  | 'different_server' // the copy came from another URL or owner
+  | 'server_replaced' // same URL and owner, but another server database (instance id) answered
+  | 'unknown_server' // the copy does not record which server it came from
+  | 'incomplete_copy'; // only an interrupted (never activated) download is stored, so no server was recorded
 
 export type CopyForPlan = Pick<
   CopySummary,
   'tripId' | 'title' | 'startDate' | 'endDate' | 'apiBaseUrl' | 'ownerId' | 'serverInstanceId'
->;
+> & { state?: CopySummary['state'] };
 
 export type Ask = {
   tripId: string;
@@ -39,6 +45,11 @@ export type Ask = {
   copyHost: string | null;
   /** Instance id seen in this check (only a 200 status answer carries one); stored with a "keep" decision. */
   observedInstance: string | null;
+  /**
+   * The server answered `state: "deleted"` for this trip, but the copy could not be matched to that server, so it
+   * was not removed. Only then may the question mention a deletion.
+   */
+  reportedDeleted?: boolean;
 };
 
 export type ReconcileAction =
@@ -57,7 +68,17 @@ export type StatusOf = (tripId: string) => Promise<TripStatusResult>;
 
 export const serverKeyOf = (s: ServerIdentity) => JSON.stringify([s.apiBaseUrl, s.ownerId]);
 
-export const hostOf = (url: string | null): string | null => (url ? url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split('/')[0] || url : null);
+/**
+ * Host (and port) of a URL for display. Scheme, path, query and any `user:password@` part are dropped, so
+ * credentials embedded in a configured URL are never shown or announced.
+ */
+export const hostOf = (url: string | null): string | null => {
+  if (!url) return null;
+  const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = rest.split(/[/?#]/)[0];
+  const host = authority.slice(authority.lastIndexOf('@') + 1);
+  return host || rest.slice(rest.lastIndexOf('@') + 1) || null;
+};
 
 /** All three stored identity parts must be known and equal; the instance must equal the one in the answer. */
 function sameServer(copy: CopyForPlan, current: ServerIdentity, answeredInstance: string): boolean {
@@ -71,12 +92,17 @@ function sameServer(copy: CopyForPlan, current: ServerIdentity, answeredInstance
   );
 }
 
+/** The copy records a URL or owner, and it is not the current one: this server cannot speak for the copy. */
+const knownToBeElsewhere = (copy: CopyForPlan, current: ServerIdentity) =>
+  (copy.apiBaseUrl !== null && copy.apiBaseUrl !== current.apiBaseUrl) || (copy.ownerId !== null && copy.ownerId !== current.ownerId);
+
 function identityReason(copy: CopyForPlan, current: ServerIdentity, answeredInstance: string | null): AskReason | null {
-  if (copy.apiBaseUrl === null || copy.ownerId === null) return 'unknown_server';
-  if (copy.apiBaseUrl !== current.apiBaseUrl || copy.ownerId !== current.ownerId) return 'different_server';
+  const unknown: AskReason = copy.state === 'interrupted' ? 'incomplete_copy' : 'unknown_server';
+  if (knownToBeElsewhere(copy, current)) return 'different_server';
+  if (copy.apiBaseUrl === null || copy.ownerId === null) return unknown;
   if (answeredInstance !== null) {
-    if (copy.serverInstanceId === null) return 'unknown_server';
-    if (copy.serverInstanceId !== answeredInstance) return 'different_server';
+    if (copy.serverInstanceId === null) return unknown;
+    if (copy.serverInstanceId !== answeredInstance) return 'server_replaced';
   }
   return null;
 }
@@ -85,7 +111,7 @@ function reasonFor(copy: CopyForPlan, current: ServerIdentity, status: TripStatu
   switch (status.kind) {
     case 'deleted':
       // Reached only when the identity did not match.
-      return identityReason(copy, current, status.serverInstanceId) ?? 'unknown_server';
+      return identityReason(copy, current, status.serverInstanceId) ?? (copy.state === 'interrupted' ? 'incomplete_copy' : 'unknown_server');
     case 'not_found':
       return identityReason(copy, current, null) === 'different_server' ? 'different_server' : 'not_found';
     case 'unreachable':
@@ -125,23 +151,32 @@ export async function planReconcile({ copies, listedIds, current, statusOf, deci
         decision ? { type: 'clear_decision', tripId: copy.tripId, serverKey } : { type: 'keep', tripId: copy.tripId, why: 'on_server' };
       if (listed.has(copy.tripId)) return seenActive();
 
-      const status = await safeStatus(statusOf, copy.tripId);
-      if (status.kind === 'active') return seenActive(); // partial list: keep silently, do not ask
-      if (status.kind === 'deleted' && sameServer(copy, current, status.serverInstanceId)) {
-        return { type: 'remove_confirmed', tripId: copy.tripId, title: copy.title, deletedAt: status.deletedAt };
-      }
-      const observed = status.kind === 'deleted' ? status.serverInstanceId : null;
-      const ask: Ask = {
+      const askWith = (reason: AskReason, observed: string | null, reportedDeleted: boolean): Ask => ({
         tripId: copy.tripId,
         serverKey,
-        reason: reasonFor(copy, current, status),
+        reason,
         title: copy.title,
         startDate: copy.startDate,
         endDate: copy.endDate,
         host,
         copyHost: hostOf(copy.apiBaseUrl),
         observedInstance: observed,
-      };
+        reportedDeleted,
+      });
+      let ask: Ask;
+      if (knownToBeElsewhere(copy, current)) {
+        // Recorded as saved from another URL or owner: do not send that trip id to this server at all.
+        ask = askWith('different_server', null, false);
+      } else {
+        const status = await safeStatus(statusOf, copy.tripId);
+        if (status.kind === 'active') return seenActive(); // partial list: keep silently, do not ask
+        if (status.kind === 'deleted' && sameServer(copy, current, status.serverInstanceId)) {
+          return { type: 'remove_confirmed', tripId: copy.tripId, title: copy.title, deletedAt: status.deletedAt };
+        }
+        const observed = status.kind === 'deleted' ? status.serverInstanceId : null;
+        ask = askWith(reasonFor(copy, current, status), observed, status.kind === 'deleted');
+      }
+      const observed = ask.observedInstance;
       if (!decision) return { type: 'ask', ask, clearDecision: false };
       // The user chose to keep it on this server. A different failure reason (404 <-> network) is not a change of
       // server state; only a different, known server database is.
@@ -156,12 +191,18 @@ export async function planReconcile({ copies, listedIds, current, statusOf, deci
   );
 }
 
+export type RemoveConfirmed = Extract<ReconcileAction, { type: 'remove_confirmed' }>;
+
 export type ApplyDeps = {
   /**
    * Removes the copy, its saved bookings, its key and its keep decisions (package.removeTrip). Resolves false when
-   * there was nothing left to remove (e.g. an overlapping run already removed it).
+   * there was nothing left to remove (e.g. an overlapping run already removed it), and 'changed' (removing nothing)
+   * when the stored copy no longer has the server identity the deletion was matched against (e.g. it was
+   * re-downloaded from another server database while the status check was running).
    */
-  removeCopy: (tripId: string) => Promise<boolean>;
+  removeCopy: (tripId: string) => Promise<boolean | 'changed'>;
+  /** For a 'changed' copy: the question to ask about it now (null when none, e.g. the user already chose Keep). */
+  reask?: (action: RemoveConfirmed) => Promise<Ask | null>;
   /** Removes the retired legacy snapshot for the trip. */
   clearLegacy: (tripId: string) => Promise<void>;
   clearDecision: (tripId: string, serverKey: string) => Promise<void>;
@@ -208,12 +249,20 @@ export async function applyReconcile(
         }
         if (a.why === 'on_server') out.resolved.push(a.tripId);
       } else if (a.type === 'remove_confirmed' && allowed('remove_confirmed')) {
-        let removed: boolean;
+        let removed: boolean | 'changed';
         try {
           removed = await deps.removeCopy(a.tripId);
-        } finally {
+        } catch (e) {
           await deps.clearLegacy(a.tripId); // independent of the copy removal succeeding
+          throw e;
         }
+        if (removed === 'changed') {
+          // Not the copy the deletion was confirmed for: nothing removed; ask about it instead.
+          const ask = deps.reask ? await deps.reask(a) : null;
+          if (ask) out.asks.push(ask);
+          continue;
+        }
+        await deps.clearLegacy(a.tripId);
         if (removed) out.removed.push({ tripId: a.tripId, title: a.title });
         out.resolved.push(a.tripId);
       }

@@ -2,10 +2,32 @@ import { Paths } from 'expo-file-system';
 
 import { getTripStatus } from '../api/client';
 import { clearAllSnapshots, clearSnapshot } from '../storage/cache';
-import { currentServer, defaultIo, downloadPackage, listCopies, removeAll, removeTrip, sweep, type Progress } from './package';
+import {
+  currentServer,
+  defaultIo,
+  downloadPackage,
+  listCopies,
+  removeAll,
+  removeTrip,
+  removeTripIfIdentity,
+  sweep,
+  type CopySummary,
+  type Progress,
+  type ServerIdentity,
+} from './package';
 import { clearAllPrompts, forgetTrip, publishOutcome, resolveAsk } from './prompts';
-import { applyReconcile, planReconcile, serverKeyOf, type ApplyDeps, type ApplyResult, type Ask, type StatusOf } from './reconcile';
+import {
+  applyReconcile,
+  planReconcile,
+  serverKeyOf,
+  type ApplyDeps,
+  type ApplyResult,
+  type Ask,
+  type ReconcileAction,
+  type StatusOf,
+} from './reconcile';
 import { sqliteStore } from './sqliteStore';
+import type { KeepDecision } from './types';
 
 export const offlineStore = sqliteStore;
 
@@ -31,13 +53,14 @@ export const removeTripOffline = async (tripId: string): Promise<void> => {
   resolveAsk(tripId);
 };
 
-/** Removes every offline copy (and keep decision) from this device and destroys every key. Works offline. */
+/**
+ * Removes every offline copy (and keep decision) from this device and destroys every key. Works offline. The
+ * questions, notices and "Decide later" choices are cleared only once that succeeded: if it fails (e.g. BUSY while
+ * a download runs) the copies are still there and so are the questions about them.
+ */
 export const removeAllOfflineData = async (): Promise<void> => {
-  try {
-    await removeAll(offlineStore);
-  } finally {
-    clearAllPrompts();
-  }
+  await removeAll(offlineStore);
+  clearAllPrompts();
 };
 
 /**
@@ -58,17 +81,89 @@ export async function startupHousekeeping(now: Date = new Date()): Promise<void>
   }
 }
 
-const applyDeps = (): ApplyDeps => ({
-  removeCopy: async (tripId) => {
-    if ((await offlineStore.getPackages(tripId)).length === 0) return false;
-    await removeTrip(offlineStore, tripId);
-    return true;
-  },
-  clearLegacy: clearSnapshot,
-  clearDecision: (tripId, serverKey) => offlineStore.deleteDecision(tripId, serverKey),
-  saveDecision: (d) => offlineStore.putDecision(d),
-  now: () => new Date(),
-});
+/** What the device held when a run started; the status calls that follow can take up to their timeout. */
+type Snapshot = { copies: CopySummary[]; decisions: KeepDecision[] };
+
+const sameDecision = (a: KeepDecision, b: KeepDecision) =>
+  a.trip_id === b.trip_id && a.server_key === b.server_key && a.server_instance_id === b.server_instance_id && a.decided_at === b.decided_at;
+
+/** A decision stored now for (trip, server key) that the run did not start with: the user answered meanwhile. */
+const decidedDuringRun = (snap: Snapshot, now: readonly KeepDecision[], tripId: string, serverKey: string) =>
+  now.some((d) => d.trip_id === tripId && d.server_key === serverKey && !snap.decisions.some((s) => sameDecision(s, d)));
+
+/**
+ * Store operations for one run, re-checked against the device's state at the moment they act (not the snapshot
+ * the plan was made from): a removal happens only if the copy still has the identity the deletion was matched
+ * against, and a decision the user saved during the run is never undone or overwritten.
+ */
+function runDeps(snap: Snapshot, current: ServerIdentity): ApplyDeps {
+  const planned = new Map(snap.copies.map((c) => [c.tripId, c]));
+  const decisionUnchanged = async (tripId: string, serverKey: string) =>
+    !decidedDuringRun(snap, await offlineStore.getDecisions(), tripId, serverKey);
+  return {
+    removeCopy: async (tripId) => {
+      const c = planned.get(tripId);
+      if (!c) return 'changed';
+      const res = await removeTripIfIdentity(offlineStore, tripId, {
+        api_base_url: c.apiBaseUrl,
+        owner_id: c.ownerId,
+        server_instance_id: c.serverInstanceId,
+      });
+      return res === 'removed' ? true : res === 'gone' ? false : 'changed';
+    },
+    reask: async (a) => {
+      // Re-plan the copy as it is now against the same answer ("deleted" from the instance the old copy had).
+      const instance = planned.get(a.tripId)?.serverInstanceId;
+      const fresh = (await listCopies(offlineStore)).filter((c) => c.tripId === a.tripId);
+      if (!instance || fresh.length === 0) return null;
+      const [again] = await planReconcile({
+        copies: fresh,
+        listedIds: [],
+        current,
+        statusOf: async () => ({ kind: 'deleted', serverInstanceId: instance, deletedAt: a.deletedAt }),
+        decisions: await offlineStore.getDecisions(),
+      });
+      return again?.type === 'ask' ? again.ask : null;
+    },
+    clearLegacy: clearSnapshot,
+    clearDecision: async (tripId, serverKey) => {
+      if (await decisionUnchanged(tripId, serverKey)) await offlineStore.deleteDecision(tripId, serverKey);
+    },
+    saveDecision: async (d) => {
+      if (await decisionUnchanged(d.trip_id, d.server_key)) await offlineStore.putDecision(d);
+    },
+    now: () => new Date(),
+  };
+}
+
+/**
+ * Questions still worth asking once the run is over: not about a copy that was removed meanwhile, and not about
+ * one the user chose to keep meanwhile (no prompt and no announcement for either).
+ */
+async function stillToAsk(asks: Ask[], snap: Snapshot): Promise<Ask[]> {
+  if (asks.length === 0) return asks;
+  try {
+    const [copies, decisions] = await Promise.all([listCopies(offlineStore), offlineStore.getDecisions()]);
+    const present = new Set(copies.map((c) => c.tripId));
+    return asks.filter((a) => present.has(a.tripId) && !decidedDuringRun(snap, decisions, a.tripId, a.serverKey));
+  } catch {
+    return asks; // could not re-read: asking is the safe side (nothing is removed by a question)
+  }
+}
+
+async function runReconcile(
+  copies: CopySummary[],
+  decisions: KeepDecision[],
+  listedIds: string[],
+  statusOf: StatusOf,
+  only?: readonly ReconcileAction['type'][],
+): Promise<ApplyResult> {
+  const snap: Snapshot = { copies, decisions };
+  const current = currentServer();
+  const actions = await planReconcile({ copies, listedIds, current, statusOf, decisions });
+  const result = await applyReconcile(actions, runDeps(snap, current), only);
+  return { ...result, asks: await stillToAsk(result.asks, snap) };
+}
 
 let latestRun = 0;
 
@@ -81,8 +176,7 @@ export async function reconcileOfflineCopies(listedIds: string[], statusOf: Stat
   const run = ++latestRun;
   try {
     const [copies, decisions] = await Promise.all([listCopies(offlineStore), offlineStore.getDecisions()]);
-    const actions = await planReconcile({ copies, listedIds, current: currentServer(), statusOf, decisions });
-    const result = await applyReconcile(actions, applyDeps());
+    const result = await runReconcile(copies, decisions, listedIds, statusOf);
     // A newer run speaks for the questions; an older one still reports what it removed.
     if (run === latestRun) publishOutcome(result);
     else publishOutcome({ asks: [], removed: result.removed, resolved: [] }, new Set(result.removed.map((r) => r.tripId)));
@@ -101,8 +195,7 @@ export async function reconcileOneCopy(tripId: string, statusOf: StatusOf = getT
     const copies = (await listCopies(offlineStore)).filter((c) => c.tripId === tripId);
     if (copies.length === 0) return null;
     const decisions = await offlineStore.getDecisions();
-    const actions = await planReconcile({ copies, listedIds: [], current: currentServer(), statusOf, decisions });
-    const result = await applyReconcile(actions, applyDeps(), ['remove_confirmed']);
+    const result = await runReconcile(copies, decisions, [], statusOf, ['remove_confirmed']);
     publishOutcome(result, new Set([tripId]));
     return result;
   } catch {

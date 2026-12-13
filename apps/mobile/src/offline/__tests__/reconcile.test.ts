@@ -89,20 +89,23 @@ describe('planReconcile', () => {
     expect(types(actions)).toEqual(['ask', 'ask', 'ask']);
   });
 
+  // `asksServer`: a copy recorded as saved from another URL or owner is never looked up on this server (L4).
   it.each([
-    ['another API URL', { apiBaseUrl: 'https://other.synthetic.invalid' }, 'deleted', 'different_server'],
-    ['another owner', { ownerId: 'owner-2' }, 'deleted', 'different_server'],
-    ['another server instance (reset database)', { serverInstanceId: 'I0' }, 'deleted', 'different_server'],
-    ['legacy copy: URL unknown', { apiBaseUrl: null }, 'deleted', 'unknown_server'],
-    ['legacy copy: owner unknown', { ownerId: null }, 'deleted', 'unknown_server'],
-    ['copy from an older server: instance unknown', { serverInstanceId: null }, 'deleted', 'unknown_server'],
-    ['legacy copy: everything unknown', { apiBaseUrl: null, ownerId: null, serverInstanceId: null }, 'deleted', 'unknown_server'],
-    ['another API URL, 404', { apiBaseUrl: 'https://other.synthetic.invalid' }, 'not_found', 'different_server'],
-  ] as const)('(d) %s: nothing removed even if the status says deleted; asks', async (_n, over, kind, reason) => {
-    const statusOf = kind === 'deleted' ? deleted('I1') : answer({ kind: 'not_found' });
+    ['another API URL', { apiBaseUrl: 'https://other.synthetic.invalid' }, 'deleted', 'different_server', false],
+    ['another owner', { ownerId: 'owner-2' }, 'deleted', 'different_server', false],
+    ['another server instance (reset database)', { serverInstanceId: 'I0' }, 'deleted', 'server_replaced', true],
+    ['legacy copy: URL unknown', { apiBaseUrl: null }, 'deleted', 'unknown_server', true],
+    ['legacy copy: owner unknown', { ownerId: null }, 'deleted', 'unknown_server', true],
+    ['copy from an older server: instance unknown', { serverInstanceId: null }, 'deleted', 'unknown_server', true],
+    ['legacy copy: everything unknown', { apiBaseUrl: null, ownerId: null, serverInstanceId: null }, 'deleted', 'unknown_server', true],
+    ['another API URL, 404', { apiBaseUrl: 'https://other.synthetic.invalid' }, 'not_found', 'different_server', false],
+  ] as const)('(d) %s: nothing removed even if the status says deleted; asks', async (_n, over, kind, reason, asksServer) => {
+    const statusOf = jest.fn(kind === 'deleted' ? deleted('I1') : answer({ kind: 'not_found' }));
     const a = askOf(await plan({ copies: [copy(over)], statusOf }));
     expect(a.ask.reason).toBe(reason);
-    expect(a.ask.observedInstance).toBe(kind === 'deleted' ? 'I1' : null);
+    expect(statusOf).toHaveBeenCalledTimes(asksServer ? 1 : 0);
+    expect(a.ask.observedInstance).toBe(asksServer && kind === 'deleted' ? 'I1' : null);
+    expect(a.ask.reportedDeleted).toBe(asksServer && kind === 'deleted');
   });
 
   it.each([
@@ -155,6 +158,16 @@ describe('planReconcile', () => {
   it('(g) a decision made without an instance id adopts the first one observed', async () => {
     const actions = await plan({ copies: [copy({ serverInstanceId: null })], statusOf: deleted('I1'), decisions: [decision()] });
     expect(actions).toEqual([{ type: 'keep', tripId: 'T1', why: 'kept_by_user', adoptInstance: { serverKey: KEY, instanceId: 'I1' } }]);
+  });
+
+  // Product policy (owner decision; raised as an open question, deliberately NOT changed by the review fixes): a
+  // standing "Keep on this device" does not protect a copy from a confirmed deletion by the same server identity.
+  it('policy: a confirmed same-identity "deleted" removes the copy even though the user chose Keep', async () => {
+    for (const inst of [null, 'I1', 'I-other']) {
+      expect(await plan({ statusOf: deleted('I1'), decisions: [decision({ server_instance_id: inst })] })).toEqual([
+        { type: 'remove_confirmed', tripId: 'T1', title: 'Synthetic trip', deletedAt: DELETED_AT },
+      ]);
+    }
   });
 
   it('(g) seeing the trip listed or active clears a keep decision', async () => {
@@ -314,7 +327,7 @@ describe('reconcileOfflineCopies with the device store', () => {
   it('(g) Keep, then a different server database answers: the decision is cleared and the question returns', async () => {
     await downloadPackage(offlineStore, fakeIo('a', TRIP), TRIP);
     await reconcileOfflineCopies([], statusDeleted('reset-db-1')); // instance differs from the copy's: ask
-    expect(getPrompts().asks[0]).toMatchObject({ reason: 'different_server', observedInstance: 'reset-db-1' });
+    expect(getPrompts().asks[0]).toMatchObject({ reason: 'server_replaced', observedInstance: 'reset-db-1', reportedDeleted: true });
     await keepCopy(getPrompts().asks[0]);
     await reconcileOfflineCopies([], statusDeleted('reset-db-1'));
     expect(getPrompts().asks).toEqual([]);
@@ -322,6 +335,19 @@ describe('reconcileOfflineCopies with the device store', () => {
     expect(getPrompts().asks.map((a) => a.observedInstance)).toEqual(['reset-db-2']);
     expect(mem.decisions.size).toBe(0);
     expect(await copyIds()).toEqual([TRIP]);
+  });
+
+  it('policy (owner decision, open question): Keep, then a confirmed same-identity deletion => removed with a notice', async () => {
+    await downloadPackage(offlineStore, fakeIo('a', TRIP), TRIP);
+    await reconcileOfflineCopies([], status404);
+    await keepCopy(getPrompts().asks[0]);
+    expect([...mem.decisions.values()].map((d) => d.trip_id)).toEqual([TRIP]);
+    const res = await reconcileOfflineCopies([], statusDeleted());
+    expect(res?.removed).toEqual([{ tripId: TRIP, title: 'vegas-pilot-2026' }]);
+    expect(await copyIds()).toEqual([]);
+    expect(mem.parts.size).toBe(0);
+    expect(mem.decisions.size).toBe(0);
+    expect(getPrompts().notices.map((n) => n.tripId)).toEqual([TRIP]);
   });
 
   it('(h) Remove: the copy and its bookings are gone and the decision is cleared', async () => {

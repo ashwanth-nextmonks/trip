@@ -4,6 +4,7 @@ import {
   PACKAGE_FORMAT,
   PART_NAMES,
   type BookingsPart,
+  type CopyIdentity,
   type ItineraryPart,
   type Manifest,
   type OfflineTrip,
@@ -282,6 +283,27 @@ async function purgeTrip(store: PackageStore, tripId: string): Promise<void> {
 /** Removes one trip's offline data and destroys its key. Serialised with downloads of that trip. */
 export function removeTrip(store: PackageStore, tripId: string): Promise<void> {
   return exclusive(tripId, () => purgeTrip(store, tripId));
+}
+
+/**
+ * Removes one trip's offline data only if its stored copy still has exactly `expected` server identity, checked
+ * under the same per-trip lock as downloads (so a re-download cannot slip in between the check and the removal).
+ * 'gone': nothing stored any more; 'changed': kept, because the copy now records another (or no) identity.
+ */
+export function removeTripIfIdentity(store: PackageStore, tripId: string, expected: CopyIdentity): Promise<'removed' | 'gone' | 'changed'> {
+  return exclusive(tripId, async () => {
+    const rows = await store.getPackages(tripId);
+    if (rows.length === 0) return 'gone';
+    const row = rows.find((r) => r.state === 'active');
+    const same =
+      row !== undefined &&
+      row.api_base_url === expected.api_base_url &&
+      row.owner_id === expected.owner_id &&
+      row.server_instance_id === expected.server_instance_id;
+    if (!same) return 'changed';
+    await purgeTrip(store, tripId);
+    return 'removed';
+  });
 }
 
 /** Removes every offline copy and destroys every key, even if the database cleanup fails part-way. */
