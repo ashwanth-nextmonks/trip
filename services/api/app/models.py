@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -23,6 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
+from . import clock
 from .db import Base, JSONType
 
 
@@ -31,7 +32,8 @@ def new_id() -> str:
 
 
 def utcnow() -> datetime:
-    return datetime.now(UTC)
+    """Current instant via app.clock (looked up at call time so column defaults and tests share one clock)."""
+    return clock.utcnow()
 
 
 class ImmutableRecordError(RuntimeError):
