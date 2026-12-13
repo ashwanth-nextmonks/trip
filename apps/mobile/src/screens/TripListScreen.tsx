@@ -29,14 +29,19 @@ export function TripListScreen() {
       void reloadTrips();
     }, [reloadTrips]),
   );
+  // The pull indicator follows the latest list request, not the pull's own request: a pull superseded by a newer
+  // reload (focus, import, another pull) must not keep spinning until its stale request settles, and a stale request
+  // settling late must not clear the indicator while a newer one is still running. useLoad sets loading=true
+  // synchronously in reload(), in the same batch as setPulling(true), so no render sees pulling cleared mid-request.
+  // `pulling` is a dependency too: a request that starts and settles within one batch commits loading false -> false,
+  // and keying on loading alone would then leave the indicator on.
   const [pulling, setPulling] = useState(false);
-  const pullToRefresh = useCallback(async () => {
+  useEffect(() => {
+    if (pulling && !trips.loading) setPulling(false);
+  }, [pulling, trips.loading]);
+  const pullToRefresh = useCallback(() => {
     setPulling(true);
-    try {
-      await reloadTrips();
-    } finally {
-      setPulling(false);
-    }
+    return reloadTrips();
   }, [reloadTrips]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +138,13 @@ export function TripListScreen() {
       </Link>
       <Button label="Search places" tone="secondary" onPress={() => router.push('/search')} />
       {trips.loading && !pulling && <Loading />}
-      {!!trips.error && <ErrorText>{trips.error}</ErrorText>}
+      {!!trips.error && (
+        <>
+          <ErrorText>{trips.error}</ErrorText>
+          {/* Pull-to-refresh is hard to perform with a screen reader, so a failed load also offers a button. */}
+          <Button label="Retry loading trips" tone="secondary" onPress={() => void pullToRefresh()} disabled={trips.loading} />
+        </>
+      )}
       {trips.data?.map((t) => (
         <Card key={t.id}>
           <Body>{t.title}</Body>
