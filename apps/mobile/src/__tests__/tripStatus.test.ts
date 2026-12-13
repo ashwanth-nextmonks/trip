@@ -100,6 +100,14 @@ describe('getTripStatus', () => {
     expect(STATUS_TIMEOUT_MS).toBe(10_000);
   });
 
+  it('clears its timeout timer after a successful answer (no stray abort later)', async () => {
+    jest.useFakeTimers();
+    mockFetch.mockResolvedValue(reply(active));
+    expect(jest.getTimerCount()).toBe(0);
+    expect(await getTripStatus(TRIP)).toEqual({ kind: 'active', serverInstanceId: INSTANCE });
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
   it('still gives up when the platform ignores the abort', async () => {
     jest.useFakeTimers();
     mockFetch.mockImplementation(() => new Promise(() => {}));

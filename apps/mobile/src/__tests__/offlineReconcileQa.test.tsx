@@ -15,7 +15,7 @@ import * as offline from '../offline';
 import { destroyKey } from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
 import { currentServer, downloadPackage, listCopies, type ServerIdentity } from '../offline/package';
-import { decideLater, getPrompts, publishOutcome, resetPrompts } from '../offline/prompts';
+import { decideLater, getPrompts, publishOutcome, registerPromptViewer, resetPrompts } from '../offline/prompts';
 import { planReconcile, serverKeyOf, type Ask, type CopyForPlan, type ReconcileAction, type StatusOf } from '../offline/reconcile';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, NOW, OTHER, TRIP, fakeIo } from '../test-utils/offline';
@@ -388,6 +388,83 @@ describe('overlapping runs and user actions', () => {
     await offline.reconcileOfflineCopies([], async () => ({ kind: 'deleted', serverInstanceId: INSTANCE, deletedAt: DELETED_AT }));
     expect(await copyIds()).toEqual([]);
     expect(mem.decisions.size).toBe(0);
+  });
+});
+
+// Review fix M1 (QA BUG-1/2/3): the run acts on the device state at apply time, not on the snapshot it planned from.
+describe('state changes while a status call is pending (QA BUG-1/2/3 reproducers)', () => {
+  let stopViewing: () => void;
+  beforeEach(() => {
+    stopViewing = registerPromptViewer(null); // as if the trip list were on screen, so announcements are observable
+    jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear(); // a preset jest.fn: clear earlier tests' calls
+  });
+  afterEach(() => stopViewing());
+  const decisionAnnouncements = () =>
+    (AccessibilityInfo.announceForAccessibility as jest.Mock).mock.calls.map(([m]) => String(m)).filter((m) => /needs your decision/.test(m));
+
+  it('BUG-1: Keep during the pending status call => after the run, no question is shown or announced', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    await offline.reconcileOfflineCopies([], async () => ({ kind: 'not_found' }));
+    const ask = getPrompts().asks[0];
+    (AccessibilityInfo.announceForAccessibility as jest.Mock).mockClear();
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    await offline.keepCopy(ask);
+    g.release({ kind: 'not_found' });
+    await run;
+    expect(getPrompts().asks).toEqual([]);
+    expect(decisionAnnouncements()).toEqual([]);
+    expect([...mem.decisions.values()].map((d) => d.trip_id)).toEqual([TRIP]); // the Keep still stands
+    expect(await copyIds()).toEqual([TRIP]);
+  });
+
+  it('BUG-1b: a Keep saved during the run is not undone by a planned "clear stale decision"', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const replaced = (id: string): TripStatusResult => ({ kind: 'deleted', serverInstanceId: id, deletedAt: DELETED_AT });
+    await offline.reconcileOfflineCopies([], async () => replaced('reset-db-1'));
+    const ask = getPrompts().asks[0];
+    await offline.keepCopy(ask); // decision against reset-db-1
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    await offline.keepCopy({ ...ask, observedInstance: 'reset-db-2' }); // the user answers again meanwhile
+    g.release(replaced('reset-db-2')); // the plan: the old decision is stale, clear it and ask
+    await run;
+    expect([...mem.decisions.values()].map((d) => d.server_instance_id)).toEqual(['reset-db-2']);
+    expect(getPrompts().asks).toEqual([]);
+    expect(await copyIds()).toEqual([TRIP]);
+  });
+
+  it('BUG-2: removeCopyAfterAsk during the pending status call => no question and no "needs your decision" announcement', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    await offline.removeCopyAfterAsk(TRIP);
+    g.release({ kind: 'not_found' });
+    const res = await run;
+    expect(res?.asks).toEqual([]);
+    expect(getPrompts().asks).toEqual([]);
+    expect(decisionAnnouncements()).toEqual([]);
+    expect(await copyIds()).toEqual([]);
+  });
+
+  it('BUG-3: re-downloaded from instance "restored-db-2" during the pending call, then "deleted" for the OLD instance => kept and asked', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    await downloadPackage(offline.offlineStore, fakeIo('b', TRIP, { instance: 'restored-db-2' }), TRIP);
+    const partsBefore = [...mem.parts.keys()].sort();
+    g.release({ kind: 'deleted', serverInstanceId: INSTANCE, deletedAt: DELETED_AT });
+    const res = await run;
+    expect(res?.removed).toEqual([]);
+    expect(await copyIds()).toEqual([TRIP]);
+    expect((await listCopies(offline.offlineStore))[0].serverInstanceId).toBe('restored-db-2');
+    expect([...mem.parts.keys()].sort()).toEqual(partsBefore); // bookings part included
+    expect(getPrompts().asks.map((a) => [a.tripId, a.reason, a.reportedDeleted])).toEqual([[TRIP, 'server_replaced', true]]);
+    expect(getPrompts().notices).toEqual([]);
   });
 });
 
