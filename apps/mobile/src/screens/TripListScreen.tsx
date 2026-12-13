@@ -72,7 +72,8 @@ export function TripListScreen() {
     Alert.alert(
       'Delete all my data?',
       'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
-        + 'the server, and all copies on this device, including offline copies and bookings. This cannot be undone.',
+        + 'the server, and all copies on this device, including offline copies and bookings. This cannot be undone. '
+        + 'AI usage counts (no content) are kept without any link to your account.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

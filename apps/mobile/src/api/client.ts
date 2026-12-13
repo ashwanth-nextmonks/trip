@@ -53,7 +53,8 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
   const configError = clientConfigError();
   const auth = getAuthClient();
   if (configError || !auth) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError ?? 'This build has an unknown sign-in mode.');
-  const headers: Record<string, string> = { ...(await auth.headers()), Accept: 'application/json' };
+  const authHeaders = await auth.headers();
+  const headers: Record<string, string> = { ...authHeaders, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method === 'POST' || method === 'PATCH') headers['Idempotency-Key'] = idempotencyKey ?? randomUUID();
   let res: Response;
@@ -64,7 +65,8 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
   }
   if (!res.ok) {
     // Forget the rejected credential; a failure to do so must not hide the server's answer.
-    if (res.status === 401) await auth.onUnauthorized().catch(() => undefined);
+    // Only the credential this request carried is cleared (a newer sign-in during the request is kept).
+    if (res.status === 401) await auth.onUnauthorized(authHeaders).catch(() => undefined);
     const data = await res.json().catch(() => null);
     const detail = data && typeof data.detail === 'object' && data.detail !== null ? data.detail : {};
     const message = typeof detail.message === 'string' ? detail.message : `Request failed (${res.status})`;

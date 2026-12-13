@@ -143,6 +143,17 @@ export type ConsentTexts = {
   scopes: Record<string, ConsentScope>;
 };
 
+// GET /v1/trips/{id}/consents/grants. Every active (unrevoked) AI permission this user gave for the trip, under any
+// provider. `current` is false for grants that no longer count (another provider, older text, AI off); they are
+// never used but stay until withdrawn.
+export type ConsentGrant = {
+  scope: string;
+  provider_id: string | null;
+  policy_version: string;
+  granted_at: string;
+  current: boolean;
+};
+
 // GET /v1/meta/ai. Public server-wide AI availability; per-user rate limits are reported only as 429 responses.
 export type AiStatus = {
   status: 'available' | 'disabled' | 'budget_exhausted';

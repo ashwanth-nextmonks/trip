@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { api } from '../api/client';
-import type { ConsentTexts } from '../api/types';
+import type { ConsentGrant, ConsentTexts } from '../api/types';
 import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
 
@@ -16,11 +16,13 @@ export function ConsentScreen({ tripId }: { tripId: string }) {
   const base = `/v1/trips/${tripId}/consents`;
   const data = useLoad(
     async () => {
-      const [texts, status] = await Promise.all([
+      const [texts, status, grants] = await Promise.all([
         api.get<ConsentTexts>('/v1/meta/consent-texts'),
         api.get<Record<string, boolean>>(base),
+        // null = could not be checked (said so on screen); never treated as "no earlier permissions".
+        api.get<ConsentGrant[]>(`${base}/grants`).catch(() => null),
       ]);
-      return { texts, status };
+      return { texts, status, grants };
     },
     [tripId],
   );
@@ -42,9 +44,13 @@ export function ConsentScreen({ tripId }: { tripId: string }) {
 
   if (data.loading && !data.data) return <Screen><Loading /></Screen>;
   if (!data.data) return <Screen><ErrorText>{data.error}</ErrorText></Screen>;
-  const { texts, status } = data.data;
+  const { texts, status, grants } = data.data;
   // Consent is to a named provider. Without one (AI off on the server) there is nothing to agree to.
   const aiAvailable = !!texts.provider && texts.available !== false;
+  // Grants given to a provider (or consent text) this server no longer uses: never used, but still on record until
+  // withdrawn. Withdrawing works while AI is off too.
+  const earlier = Array.isArray(grants) ? grants.filter((g) => !g.current) : [];
+  const earlierProviders = [...new Set(earlier.map((g) => g.provider_id ?? 'unnamed earlier provider'))];
 
   return (
     <Screen>
@@ -79,6 +85,25 @@ export function ConsentScreen({ tripId }: { tripId: string }) {
           </Card>
         );
       })}
+      {earlier.length > 0 && (
+        <Card>
+          <Heading>Earlier AI permissions</Heading>
+          <Body>
+            {`You gave AI permissions for this trip to an AI provider or consent text this server no longer uses: ${earlierProviders.join(', ')}. They are not used now.`}
+          </Body>
+          <Body muted>
+            Withdrawing removes every AI permission for this trip, including any shown above as allowed, and discards
+            AI suggestions you have not applied yet.
+          </Body>
+          <Button
+            label="Withdraw earlier AI permissions"
+            tone="danger"
+            disabled={busy}
+            onPress={() => run(() => api.del(`${base}/ai_edit_proposals`))}
+          />
+        </Card>
+      )}
+      {grants === null && <Body muted>Could not check for earlier AI permissions.</Body>}
       {!!error && <ErrorText>{error}</ErrorText>}
     </Screen>
   );

@@ -19,8 +19,12 @@ export interface AuthClient {
   headers(): Promise<Record<string, string>>;
   signIn(): Promise<void>;
   signOut(): Promise<void>;
-  /** The server answered 401: forget any credential so the next request does not reuse it. */
-  onUnauthorized(): Promise<void>;
+  /**
+   * The server answered 401 to a request sent with `sentHeaders` (what headers() returned for it): forget that
+   * credential so the next request does not reuse it. Only the credential that was actually sent is cleared; a newer
+   * one stored while the request was in flight is kept.
+   */
+  onUnauthorized(sentHeaders: Record<string, string>): Promise<void>;
 }
 
 export type AuthErrorCode = 'AUTH_PROVIDER_NOT_CONFIGURED';
@@ -39,10 +43,14 @@ export function isAuthMode(mode: string): mode is AuthMode {
   return (AUTH_MODES as readonly string[]).includes(mode);
 }
 
-/** Null when this auth mode may be used by this build; otherwise a user-facing reason (CLIENT_MISCONFIGURED). */
-export function authConfigError(mode: string, variant: string): string | null {
+/**
+ * Null when this auth mode may be used by this build; otherwise a user-facing reason (CLIENT_MISCONFIGURED).
+ * Development sign-in needs both a development variant and a development (__DEV__) bundle, so a release bundle can
+ * never send X-Dev-User even if its variant is misconfigured.
+ */
+export function authConfigError(mode: string, variant: string, isDevBundle: boolean = __DEV__): string | null {
   if (!isAuthMode(mode)) return 'This build has an unknown sign-in mode.';
-  if (mode === 'dev' && variant !== 'development') {
+  if (mode === 'dev' && (variant !== 'development' || !isDevBundle)) {
     return 'This build uses development sign-in, which is only allowed in development builds.';
   }
   return null;
@@ -56,13 +64,18 @@ export class DevAuthClient implements AuthClient {
   }
   async signIn(): Promise<void> {}
   async signOut(): Promise<void> {}
-  async onUnauthorized(): Promise<void> {}
+  async onUnauthorized(_sentHeaders: Record<string, string>): Promise<void> {}
 }
 
 // Same protection as the offline package keys (src/offline/crypto.ts): readable only while unlocked, never backed up
 // or migrated to another device.
 const SECURE_OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 export const ACCESS_TOKEN_KEY = 'trip.auth.access_token';
+
+function bearerToken(headers: Record<string, string>): string | null {
+  const value = headers.Authorization;
+  return typeof value === 'string' && value.startsWith('Bearer ') ? value.slice('Bearer '.length) : null;
+}
 
 export class OidcAuthClient implements AuthClient {
   readonly kind = 'oidc' as const;
@@ -89,8 +102,12 @@ export class OidcAuthClient implements AuthClient {
     await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY, SECURE_OPTS);
   }
 
-  async onUnauthorized(): Promise<void> {
-    await this.signOut();
+  /** Compare-and-delete: clears the stored token only if it is the one that was rejected. */
+  async onUnauthorized(sentHeaders: Record<string, string>): Promise<void> {
+    const sent = bearerToken(sentHeaders);
+    if (!sent) return;
+    const stored = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY, SECURE_OPTS);
+    if (stored === sent) await SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY, SECURE_OPTS);
   }
 }
 
