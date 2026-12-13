@@ -21,11 +21,12 @@
 - **Trips:** import, versions, ops, proposals, validation, acknowledgements, publish/reject.
 - **People and permissions:** travelers, consents.
 - **Places and bookings:** bookings (timezone confirmation), reservations (private matching), places (read-only catalog search/detail/narration), place-suggestions.
+- **Offline support:** offline-package manifest and parts; `GET /trips/{id}/status` gives owner-only positive confirmation that a trip is active or was deleted on this server (content-free tombstone + server instance id; anything else is 404). See ADR 0003.
 - **Account:** me/dashboard, deletion.
 - **Rules:** writes need idempotency keys and revision numbers. Publishing requires explicit approval with a content hash. Dev header auth is development-only; production auth is required before deployment.
 
 ## Data (PostgreSQL + PostGIS target; SQLite for unit tests)
-- **Trip domain:** users, trips, raw_imports (immutable), bookings (fixed times), trip_versions (immutable JSON snapshots after Draft), traveler_profiles, ai_consents, edit_proposals, acknowledgements, audit_events, idempotency_records.
+- **Trip domain:** users, trips, raw_imports (immutable), bookings (fixed times), trip_versions (immutable JSON snapshots after Draft), traveler_profiles, ai_consents, edit_proposals, acknowledgements, audit_events, idempotency_records, trip_tombstones (trip id, owner, deleted_at; no content; 400-day retention), server_instance (singleton random id for this database).
 - **Shared destination graph (CR-005):**
   - **Identity:** places (stable id, type, status `active | candidate | merged | retired`, coordinates only with a sourced fact), place_aliases, place_external_ids.
   - **Graph and knowledge:** place_relationships, place_facts (versioned, claim status, provenance, freshness), accommodations, place_status_events (CR-003), narration_scripts.
