@@ -248,7 +248,7 @@ def envelope(
 QA_DURATION_S = 4321  # distinctive value: must never surface in any response
 
 # Random identifiers (uuids, md5/sha1/sha256 hex) are scrubbed before searching for a leaked value: a plain substring
-# check failed whenever a generated id happened to contain "4321" (about 1 fresh trip in 150 in a measured run).
+# check failed whenever a generated id happened to contain "4321" (0.8-1.5% of fresh trips, measured over 2000).
 # Only those exact shapes count, and a bare hex digest must contain a letter, so plain numbers are never scrubbed.
 _HEX_DIGEST = r"(?=[0-9]*[a-fA-F])(?:[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|[0-9a-fA-F]{32})"
 _RANDOM_ID_RE = re.compile(

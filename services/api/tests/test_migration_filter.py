@@ -98,6 +98,28 @@ def test_stray_column_and_index_on_our_tables_are_reported(engine):
     ]
 
 
+def test_postgis_like_index_names_on_our_tables_are_reported(engine):
+    # The filter keys on the parent table, never on the object's own name: an index named like a tiger/PostGIS
+    # object (or literally like a PostGIS table) on one of our tables is still drift.
+    with engine.begin() as conn:
+        conn.execute(text("CREATE INDEX idx_tiger_x ON places (slug, id)"))
+        conn.execute(text("CREATE INDEX spatial_ref_sys ON trips (title)"))
+        conn.execute(text("CREATE INDEX place ON bookings (id, trip_id)"))
+    assert sorted(ops(diff(engine))) == [
+        ("remove_index", "bookings", "place"),
+        ("remove_index", "places", "idx_tiger_x"),
+        ("remove_index", "trips", "spatial_ref_sys"),
+    ]
+
+
+@pytest.mark.parametrize("name", ["tiger_place", "places_lookup", "spatial_ref_sys_backup", "topology_layer", "zip"])
+def test_tables_merely_resembling_postgis_names_are_reported(engine, name):
+    assert name not in POSTGIS_TABLES
+    with engine.begin() as conn:
+        conn.execute(text(f"CREATE TABLE {name} (id INTEGER PRIMARY KEY)"))
+    assert ops(diff(engine)) == [("remove_table", name)]
+
+
 def test_postgis_named_table_in_our_metadata_is_never_skipped(engine):
     md = _metadata_copy()
     Table("place", md, Column("id", Integer, primary_key=True))
