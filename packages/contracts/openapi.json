@@ -891,7 +891,7 @@
             "title": "Deleted At"
           },
           "server_instance_id": {
-            "description": "Random id of this server database; changes if it is reset",
+            "description": "Random id of this server database. It changes when the database is rebuilt from scratch (a new migration run or create_all); a backup restore or clone keeps it",
             "title": "Server Instance Id",
             "type": "string"
           },
@@ -2426,7 +2426,7 @@
     },
     "/v1/trips/{trip_id}": {
       "delete": {
-        "description": "Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free\ntombstone is written in the same commit so the owner's other devices get positive confirmation via /status.\nDeleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged).",
+        "description": "Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free\ntombstone is written in the same commit so the owner's other devices get positive confirmation via /status.\nDeleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged). Only the request whose DELETE actually\nremoved the trip row writes the tombstone and the audit event: a concurrent delete that read the trip before the\nother committed removes nothing and gets the same 404, so `deleted_at` is never rewritten.",
         "operationId": "delete_trip_v1_trips__trip_id__delete",
         "parameters": [
           {
@@ -3720,7 +3720,7 @@
     },
     "/v1/trips/{trip_id}/status": {
       "get": {
-        "description": "Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server);\nanything else, including another user's trip or tombstone and a reset database, is the usual 404, so the\nanswer never reveals whether someone else's trip exists. Read-only: does not create the user.",
+        "description": "Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server\nwithin the tombstone retention window); anything else, including another user's trip or tombstone, a tombstone\nolder than the retention window and a database rebuilt from scratch, is the usual 404, so the answer never\nreveals whether someone else's trip exists. Read-only: does not create the user.",
         "operationId": "trip_status_v1_trips__trip_id__status_get",
         "parameters": [
           {

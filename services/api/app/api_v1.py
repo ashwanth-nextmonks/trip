@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import CursorResult, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -37,7 +37,7 @@ from .models import (
     utcnow,
 )
 from .proposers import ai, rule_parser
-from .retention import IDEMPOTENCY_TTL
+from .retention import IDEMPOTENCY_TTL, TOMBSTONE_TTL
 
 router = APIRouter(prefix="/v1")
 AI_UNPARSED_MESSAGE = (
@@ -264,21 +264,33 @@ class TripStatus(BaseModel):
     trip_id: str
     state: Literal["active", "deleted"]
     deleted_at: str | None = Field(description="ISO 8601 UTC instant of the owner's delete; null while active")
-    server_instance_id: str = Field(description="Random id of this server database; changes if it is reset")
+    server_instance_id: str = Field(
+        description=(
+            "Random id of this server database. It changes when the database is rebuilt from scratch (a new "
+            "migration run or create_all); a backup restore or clone keeps it"
+        )
+    )
 
 
 @router.get("/trips/{trip_id}/status", response_model=TripStatus)
 def trip_status(trip_id: str, db: DB, user: UserId, response: Response) -> TripStatus:
-    """Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server);
-    anything else, including another user's trip or tombstone and a reset database, is the usual 404, so the
-    answer never reveals whether someone else's trip exists. Read-only: does not create the user."""
-    instance = svc.server_instance_id(db)  # first: may insert the singleton on a database built without migrations
+    """Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server
+    within the tombstone retention window); anything else, including another user's trip or tombstone, a tombstone
+    older than the retention window and a database rebuilt from scratch, is the usual 404, so the answer never
+    reveals whether someone else's trip exists. Read-only: does not create the user."""
+    instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
     trip = db.scalars(select(Trip.id).where(Trip.id == trip_id, Trip.owner_id == user)).first()
+    # Same window as the purge job (which deletes deleted_at < now - TOMBSTONE_TTL), so the documented retention
+    # holds even if the purge is not scheduled.
     tomb = (
         None
         if trip is not None
         else db.scalars(
-            select(TripTombstone).where(TripTombstone.trip_id == trip_id, TripTombstone.owner_id == user)
+            select(TripTombstone).where(
+                TripTombstone.trip_id == trip_id,
+                TripTombstone.owner_id == user,
+                ~(TripTombstone.deleted_at < utcnow() - TOMBSTONE_TTL),
+            )
         ).first()
     )
     if trip is None and tomb is None:
@@ -298,17 +310,18 @@ def trip_status(trip_id: str, db: DB, user: UserId, response: Response) -> TripS
 def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
     """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free
     tombstone is written in the same commit so the owner's other devices get positive confirmation via /status.
-    Deleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged)."""
+    Deleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged). Only the request whose DELETE actually
+    removed the trip row writes the tombstone and the audit event: a concurrent delete that read the trip before the
+    other committed removes nothing and gets the same 404, so `deleted_at` is never rewritten."""
     trip = svc.get_trip(db, user, trip_id, lock=True)
     db.execute(sa_delete(AuditEvent).where(AuditEvent.trip_id == trip.id))
-    db.execute(sa_delete(Trip).where(Trip.id == trip.id))
-    db.merge(TripTombstone(trip_id=trip.id, owner_id=user, deleted_at=utcnow()))
-    svc.audit(db, user, None, "trip.deleted")
-    try:
-        db.commit()
-    except IntegrityError as err:  # a concurrent delete of the same trip committed its tombstone first
+    removed = cast("CursorResult[Any]", db.execute(sa_delete(Trip).where(Trip.id == trip.id, Trip.owner_id == user)))
+    if removed.rowcount != 1:
         db.rollback()
-        raise svc.http(404, "TRIP_NOT_FOUND", "Trip not found") from err
+        raise svc.http(404, "TRIP_NOT_FOUND", "Trip not found")
+    db.add(TripTombstone(trip_id=trip.id, owner_id=user, deleted_at=utcnow()))
+    svc.audit(db, user, None, "trip.deleted")
+    db.commit()
     return Response(status_code=204)
 
 

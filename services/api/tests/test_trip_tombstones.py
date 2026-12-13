@@ -6,17 +6,18 @@ commit as the delete, plus a per-database server instance id, lets the mobile ap
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
 
 from app import clock
 from app.db import Base, Database
 from app.main import create_app
-from app.models import ServerInstance, Trip, TripTombstone
+from app.models import AuditEvent, ServerInstance, Trip, TripTombstone
 from app.retention import AUDIT_TTL, TOMBSTONE_TTL, purge_expired
 from app.services import server_instance_id
 from tests.conftest import Api, make_settings
@@ -142,6 +143,46 @@ def test_repeat_delete_is_idempotent(api, imported, database):
     assert status(api, imported["id"]).json()["state"] == "deleted"
 
 
+def trip_deleted_audits(database: Database, user: str = "alice") -> int:
+    with database.sessionmaker() as s:
+        return len(
+            s.scalars(select(AuditEvent).where(AuditEvent.user_id == user, AuditEvent.action == "trip.deleted")).all()
+        )
+
+
+def test_second_delete_writes_nothing(api, imported, database):
+    assert api.delete(T(imported["id"])).status_code == 204
+    first = [(t.trip_id, aware(t.deleted_at)) for t in tombstones(database)]
+    again = api.delete(T(imported["id"]))
+    assert again.status_code == 404 and again.json() == {"detail": NOT_FOUND}
+    assert [(t.trip_id, aware(t.deleted_at)) for t in tombstones(database)] == first
+    assert trip_deleted_audits(database) == 1
+
+
+def test_concurrent_delete_loser_gets_404_and_changes_nothing(api, imported, database, monkeypatch):
+    """Two deletes of the same trip where the second read the trip before the first committed (simulated by handing
+    the second request the row as it was read before the first delete; on PostgreSQL the row lock serialises them,
+    on SQLite both can read it). The loser's DELETE removes no row: it must answer the plain 404, keep the first
+    deleted_at and write no second trip.deleted audit event."""
+    from app import services
+
+    with database.sessionmaker() as s:
+        stale = s.get(Trip, imported["id"])
+    assert stale is not None
+    assert api.delete(T(imported["id"])).status_code == 204
+    first = [(t.trip_id, aware(t.deleted_at)) for t in tombstones(database)]
+    assert trip_deleted_audits(database) == 1
+
+    monkeypatch.setattr(services, "get_trip", lambda db, user_id, trip_id, *, lock=False: stale)
+    loser = api.delete(T(imported["id"]))
+    monkeypatch.undo()
+
+    assert loser.status_code == 404 and loser.json() == {"detail": NOT_FOUND}
+    assert [(t.trip_id, aware(t.deleted_at)) for t in tombstones(database)] == first
+    assert trip_deleted_audits(database) == 1
+    assert status(api, imported["id"]).json()["deleted_at"] == first[0][1].isoformat()
+
+
 def test_tombstone_survives_restart(api, imported, database):
     assert api.delete(T(imported["id"])).status_code == 204
     first = status(api, imported["id"]).json()
@@ -185,7 +226,78 @@ def test_purge_after_400_days_not_before(api, imported, database):
     assert_not_found(status(api, imported["id"]))
 
 
+DELETE_AT = datetime(2026, 10, 27, 23, 30, 0, 123456, tzinfo=UTC)  # synthetic instant
+
+
+@pytest.mark.parametrize(
+    ("offset", "visible"),
+    [
+        (TOMBSTONE_TTL - timedelta(microseconds=1), True),
+        (TOMBSTONE_TTL, True),
+        (TOMBSTONE_TTL + timedelta(microseconds=1), False),
+        (TOMBSTONE_TTL + timedelta(days=30), False),
+    ],
+    ids=["400d-1us", "400d-exact", "400d+1us", "430d"],
+)
+def test_status_ignores_tombstones_past_retention_even_if_not_purged(api, imported, database, offset, visible):
+    """The documented 400-day retention holds without the purge job: past it, /status answers the plain 404, at the
+    same boundary as the purge (which deletes deleted_at < now - TOMBSTONE_TTL)."""
+    with clock.freeze(DELETE_AT):
+        assert api.delete(T(imported["id"])).status_code == 204
+    with clock.freeze(DELETE_AT + offset):
+        r = status(api, imported["id"])
+    if visible:
+        assert r.status_code == 200 and r.json()["state"] == "deleted", r.text
+    else:
+        assert_not_found(r)
+    assert len(tombstones(database)) == 1  # the route itself never deletes the row
+    with database.sessionmaker() as s:  # the purge at the same instant agrees, and is rolled back
+        assert purge_expired(s, DELETE_AT + offset)["tombstones_deleted"] == (0 if visible else 1)
+        s.rollback()
+
+
 # --- server instance id ---------------------------------------------------------------------------
+def _fresh_schema(database: Database) -> None:
+    Base.metadata.drop_all(database.engine)
+    Base.metadata.create_all(database.engine)
+
+
+def test_server_instance_id_is_created_in_the_request_session(database, monkeypatch):
+    """No second engine connection/transaction: the lazy insert runs in the caller's session."""
+    from sqlalchemy.engine import Engine
+
+    _fresh_schema(database)
+
+    def no_side_connection(self, *a, **kw):  # type: ignore[no-untyped-def]
+        raise AssertionError("server_instance_id opened its own engine transaction")
+
+    monkeypatch.setattr(Engine, "begin", no_side_connection)
+    with database.sessionmaker() as s:
+        created = server_instance_id(s)
+    monkeypatch.undo()
+    with database.sessionmaker() as s:
+        assert [r.instance_id for r in s.scalars(select(ServerInstance))] == [created]
+
+
+def test_lazily_created_instance_id_persists_when_a_read_only_caller_never_commits(database):
+    _fresh_schema(database)
+    with database.sessionmaker() as s:
+        created = server_instance_id(s)
+        s.rollback()  # what closing a read-only request's session amounts to
+    with database.sessionmaker() as s:
+        assert server_instance_id(s) == created
+
+
+def test_status_on_a_create_all_database_creates_one_stable_id(api, imported, database):
+    with database.sessionmaker() as s:
+        s.execute(sa_delete(ServerInstance))
+        s.commit()
+    first = status(api, imported["id"]).json()["server_instance_id"]
+    assert status(api, imported["id"]).json()["server_instance_id"] == first
+    with database.sessionmaker() as s:
+        assert [r.instance_id for r in s.scalars(select(ServerInstance))] == [first]
+
+
 def test_server_instance_id_stable_across_requests(api, imported):
     ids = {status(api, imported["id"]).json()["server_instance_id"] for _ in range(3)}
     import_fixture(api)

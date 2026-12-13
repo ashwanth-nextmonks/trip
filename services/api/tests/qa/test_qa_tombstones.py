@@ -186,7 +186,8 @@ def _delete_at_fixed_instant(api: Api, trip_id: str) -> None:
 
 def test_deleted_at_is_the_clock_instant_of_the_delete(api, imported):
     _delete_at_fixed_instant(api, imported["id"])
-    assert datetime.fromisoformat(status(api, imported["id"]).json()["deleted_at"]) == DELETE_AT
+    with clock.freeze(DELETE_AT):  # status honours the 400-day window; read it inside the window on any wall date
+        assert datetime.fromisoformat(status(api, imported["id"]).json()["deleted_at"]) == DELETE_AT
 
 
 @pytest.mark.parametrize(
@@ -205,7 +206,8 @@ def test_purge_boundary_is_exactly_400_days(api, imported, database, offset, pur
         result = purge_expired(s, DELETE_AT + offset)
         s.commit()
     assert result["tombstones_deleted"] == (1 if purged else 0)
-    r = status(api, imported["id"])
+    with clock.freeze(DELETE_AT + offset):  # the status answer at the same instant as the purge run
+        r = status(api, imported["id"])
     if purged:
         assert r.status_code == 404 and r.json() == NOT_FOUND
     else:
