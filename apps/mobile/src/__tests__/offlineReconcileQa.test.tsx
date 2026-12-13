@@ -466,6 +466,46 @@ describe('state changes while a status call is pending (QA BUG-1/2/3 reproducers
     expect(getPrompts().asks.map((a) => [a.tripId, a.reason, a.reportedDeleted])).toEqual([[TRIP, 'server_replaced', true]]);
     expect(getPrompts().notices).toEqual([]);
   });
+
+  // A Keep made without a known instance id; a later "deleted" from another database id makes the run adopt that id.
+  async function keepWithoutInstance() {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    await offline.reconcileOfflineCopies([], async () => ({ kind: 'not_found' }));
+    await offline.keepCopy(getPrompts().asks[0]);
+    expect([...mem.decisions.values()].map((d) => d.server_instance_id)).toEqual([null]);
+  }
+  const otherDb: TripStatusResult = { kind: 'deleted', serverInstanceId: 'restored-db-9', deletedAt: DELETED_AT };
+
+  it('control: with nothing changed meanwhile, the run adopts the observed instance id into the Keep', async () => {
+    await keepWithoutInstance();
+    await offline.reconcileOfflineCopies([], async () => otherDb);
+    expect([...mem.decisions.values()].map((d) => [d.trip_id, d.server_instance_id])).toEqual([[TRIP, 'restored-db-9']]);
+  });
+
+  it('a Keep deleted during the run (re-download) is not resurrected by adopting an instance id', async () => {
+    await keepWithoutInstance();
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP); // up to date: the server served it, Keep cleared
+    expect(mem.decisions.size).toBe(0);
+    g.release(otherDb);
+    await run;
+    expect(mem.decisions.size).toBe(0);
+    expect(await copyIds()).toEqual([TRIP]);
+  });
+
+  it('a Keep replaced during the run is not overwritten by adopting an instance id', async () => {
+    await keepWithoutInstance();
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    const [d] = [...mem.decisions.values()];
+    await offline.offlineStore.putDecision({ ...d, server_instance_id: 'chosen-meanwhile', decided_at: '2026-10-22T09:00:00.000Z' });
+    g.release(otherDb);
+    await run;
+    expect([...mem.decisions.values()].map((x) => x.server_instance_id)).toEqual(['chosen-meanwhile']);
+  });
 });
 
 describe('Decide later is session-only', () => {

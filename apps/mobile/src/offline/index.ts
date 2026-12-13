@@ -130,7 +130,13 @@ function runDeps(snap: Snapshot, current: ServerIdentity): ApplyDeps {
       if (await decisionUnchanged(tripId, serverKey)) await offlineStore.deleteDecision(tripId, serverKey);
     },
     saveDecision: async (d) => {
-      if (await decisionUnchanged(d.trip_id, d.server_key)) await offlineStore.putDecision(d);
+      // Only ever an update of the decision the plan was made from (adopting an observed instance id): if that
+      // decision was deleted (e.g. by a re-download) or replaced during the run, writing would resurrect or
+      // overwrite it.
+      const mine = (x: KeepDecision) => x.trip_id === d.trip_id && x.server_key === d.server_key;
+      const planned = snap.decisions.find(mine);
+      const stored = (await offlineStore.getDecisions()).find(mine);
+      if (planned && stored && sameDecision(planned, stored)) await offlineStore.putDecision(d);
     },
     now: () => new Date(),
   };
