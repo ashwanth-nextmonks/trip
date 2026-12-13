@@ -272,6 +272,36 @@ class TripStatus(BaseModel):
     )
 
 
+class SessionIdentity(BaseModel):
+    """The caller's server-verified identity. A namespace discriminator for offline copies, not a credential."""
+
+    model_config = ConfigDict(extra="forbid")
+    owner_id: str = Field(
+        description="Stable internal account id (users.id) of the verified caller; never an email or display name"
+    )
+    server_instance_id: str = Field(
+        description="Random id of this server database; the same value GET /v1/trips/{trip_id}/status returns"
+    )
+    auth_mode: Literal["dev"] = Field(description="How the caller was authenticated")
+
+
+@router.get("/session", response_model=SessionIdentity)
+def get_session(request: Request, db: DB, user: UserId, response: Response) -> SessionIdentity:
+    """The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.
+
+    It is a namespace discriminator so copies saved under one account or one server database are never shown under
+    another; it is not a credential and grants nothing. When OIDC replaces dev auth this must still return the
+    internal users.id mapped from the token subject, never the raw subject, email or display name. Read-only: does
+    not create the user."""
+    instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
+    response.headers.update(_NO_STORE)
+    return SessionIdentity(
+        owner_id=user,
+        server_instance_id=instance,
+        auth_mode=cast(Literal["dev"], request.app.state.settings.auth_mode),
+    )
+
+
 @router.get("/trips/{trip_id}/status", response_model=TripStatus)
 def trip_status(trip_id: str, db: DB, user: UserId, response: Response) -> TripStatus:
     """Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server
