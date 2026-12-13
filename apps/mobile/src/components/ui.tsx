@@ -59,8 +59,12 @@ export function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
-  return <Text style={muted ? s.muted : s.body}>{children}</Text>;
+export function Body({ children, muted, a11yLabel }: { children: ReactNode; muted?: boolean; a11yLabel?: string }) {
+  return (
+    <Text style={muted ? s.muted : s.body} accessibilityLabel={a11yLabel}>
+      {children}
+    </Text>
+  );
 }
 
 export function Banner({ children, tone = 'warn' }: { children: ReactNode; tone?: 'warn' | 'danger' | 'info' }) {
@@ -85,7 +89,8 @@ export function Button({
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  tone?: 'primary' | 'secondary' | 'danger';
+  /** `light`: for buttons on a coloured notice, where the secondary fill would not stand out (accent fill, dark text). */
+  tone?: 'primary' | 'secondary' | 'danger' | 'light';
   hint?: string;
   /** Screen-reader label when the visible label needs context (e.g. which trip it acts on). */
   a11yLabel?: string;
@@ -102,11 +107,12 @@ export function Button({
         s.button,
         tone === 'secondary' && s.buttonSecondary,
         tone === 'danger' && { backgroundColor: colors.danger },
+        tone === 'light' && { backgroundColor: colors.accent },
         disabled && s.buttonDisabled,
         pressed && !disabled && { opacity: 0.8 },
       ]}
     >
-      <Text style={[s.buttonText, disabled && { color: '#7d8b97' }]}>{label}</Text>
+      <Text style={[s.buttonText, tone === 'light' && { color: colors.bg }, disabled && { color: '#7d8b97' }]}>{label}</Text>
     </Pressable>
   );
 }

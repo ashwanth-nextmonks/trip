@@ -60,7 +60,7 @@ beforeEach(() => {
     if (m) return (status[decodeURIComponent(m[1])] ?? notFound)();
     return new Promise(() => {});
   });
-  jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+  jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockClear(); // a preset jest.fn: clear earlier tests' calls
 });
 afterEach(async () => {
   await act(async () => offline.removeAllOfflineData());
@@ -126,8 +126,9 @@ describe('a copy whose trip is missing from the list', () => {
       expect(b.props.accessibilityRole).toBe('button');
       expect(b.props.accessibilityLabel).toBe(name);
     }
-    expect(screen.UNSAFE_getAllByProps({ accessibilityLiveRegion: 'polite' }).length).toBeGreaterThan(0);
-    expect(announced()).toContainEqual(`Offline copy of ${TITLE} needs your decision. It has not been removed.`);
+    // Announced exactly once (no live region as well, which would make TalkBack read it twice).
+    expect(screen.UNSAFE_queryAllByProps({ accessibilityLiveRegion: 'polite' })).toHaveLength(0);
+    expect(announced().filter((m) => m === `Offline copy of ${TITLE} needs your decision. It has not been removed.`)).toHaveLength(1);
     expect(statusCalls(TRIP)).toBe(1);
   });
 
@@ -141,8 +142,8 @@ describe('a copy whose trip is missing from the list', () => {
     expect(mem.parts.size).toBe(0); // bookings part included
     expect(screen.queryByText('Saved on this device')).toBeNull();
     expect(keepButton()).toBeNull();
-    expect(announced()).toContainEqual(notice);
-    expect(screen.UNSAFE_getAllByProps({ accessibilityLiveRegion: 'polite' }).length).toBeGreaterThan(0);
+    expect(announced().filter((m) => m === notice)).toHaveLength(1); // once, and no live region reading it again
+    expect(screen.UNSAFE_queryAllByProps({ accessibilityLiveRegion: 'polite' })).toHaveLength(0);
     fireEvent.press(screen.getByRole('button', { name: `Dismiss notice about ${TITLE}` }));
     expect(screen.queryByText(notice)).toBeNull();
   });

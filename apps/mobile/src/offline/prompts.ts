@@ -25,9 +25,27 @@ function announce(message: string) {
   try {
     AccessibilityInfo.announceForAccessibility(message);
   } catch {
-    // announcements are best effort; the live region still carries the text
+    // announcements are best effort; the text stays on screen
   }
 }
+
+/**
+ * Mounted views that show prompts: `null` shows every trip's, a trip id only that trip's. A result is announced
+ * only while some mounted view shows it, so a check that finishes after the user left the screen that started it
+ * (e.g. the live trip screen after a 404) does not speak about something that is not on screen. The prompt itself
+ * is still kept and shown wherever the user goes next.
+ */
+const viewers = new Map<symbol, string | null>();
+
+export function registerPromptViewer(tripId: string | null): () => void {
+  const key = Symbol('prompt-viewer');
+  viewers.set(key, tripId);
+  return () => {
+    viewers.delete(key);
+  };
+}
+
+const shown = (tripId: string) => [...viewers.values()].some((v) => v === null || v === tripId);
 
 export const subscribePrompts = (l: () => void) => {
   listeners.add(l);
@@ -60,8 +78,8 @@ export function publishOutcome(
     ...result.removed.map((r) => ({ tripId: r.tripId, title: r.title, message: noticeText(r.title) })),
   ];
   set({ asks, notices });
-  for (const r of result.removed) announce(noticeText(r.title));
-  const fresh = visible.filter((a) => !before.has(a.tripId));
+  for (const r of result.removed) if (shown(r.tripId)) announce(noticeText(r.title));
+  const fresh = visible.filter((a) => !before.has(a.tripId) && shown(a.tripId));
   if (fresh.length === 1) announce(`Offline copy of ${askTitle(fresh[0])} needs your decision. It has not been removed.`);
   else if (fresh.length > 1) announce(`${fresh.length} offline copies need your decision. None has been removed.`);
 }
