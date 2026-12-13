@@ -1,0 +1,41 @@
+# Red proof: offline access (WP-OFFLINE-GAPS slices 2-5)
+# Run on the UNMODIFIED code at HEAD 5aaf1b9 (branch wp2/mobile-security-and-list-refresh), before any fix.
+# Command: npx jest --ci src/__tests__/offlineAccessRedProof.test.ts   (from apps/mobile)
+# Sanitized: test names, assertion and failure lines only; no absolute paths.
+
+  ● red proof: copies of another identity are never readable › a copy saved by another owner (owner-b) does not open for the current identity
+    Expected: not "ok"
+    > 33 |     expect((await loadOfflineTrip(mem, TRIP)).status).not.toBe('ok');
+  ● red proof: copies of another identity are never readable › a copy saved from another API URL does not open
+    Expected: not "ok"
+    > 38 |     expect((await loadOfflineTrip(mem, TRIP)).status).not.toBe('ok');
+  ● red proof: copies of another identity are never readable › a legacy copy with no recorded identity does not open, even though the app user is the default one
+    Expected: not "ok"
+    > 44 |     expect((await loadOfflineTrip(mem, TRIP)).status).not.toBe('ok');
+  ● red proof: copies of another identity are never readable › listing copies exposes no title or dates of another owner’s copy
+    Expected substring: not "vegas-pilot-2026"
+    Received string:        "[{\"tripId\":\"3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b\",\"state\":\"ok\",\"packageId\":\"60337f59d57e1f19dae806b6e8db25fddfd71048b82953cd07c25cefae0a193a\",\"title\":\"vegas-pilot-2026\",\"startDate\":\"2026-10-21\",\"endDate\":\"2026-10-27\",\"apiBaseUrl\":\"htt
+    > 50 |     expect(listed).not.toContain(TITLE);
+  ● red proof: copies of another identity are never readable › nothing of another owner’s copy is decrypted when listing or opening it
+    Expected number of calls: 0
+    Received number of calls: 5
+    > 60 |     expect(open).not.toHaveBeenCalled();
+  ● red proof: copies of another identity are never readable › reconciliation never puts another owner’s title into a question
+    Expected substring: not "vegas-pilot-2026"
+    Received string:        "{\"asks\":[{\"tripId\":\"3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b\",\"serverKey\":\"[\\\"htt
+    > 67 |     expect(JSON.stringify(getPrompts())).not.toContain(TITLE);
+  ● red proof: copies of another identity are never readable › downloading over another owner’s copy is refused and leaves that copy untouched
+    Received promise resolved instead of rejected
+    > 74 |     await expect(downloadPackage(mem, fakeIo('b', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+Tests:       7 failed, 7 total
+
+# GREEN after the fix (same test file, unchanged), on the commit that contains the fix:
+# Command: npx jest --ci --verbose src/__tests__/offlineAccessRedProof.test.ts   (exit 0)
+    √ a copy saved by another owner (owner-b) does not open for the current identity
+    √ a copy saved from another API URL does not open
+    √ a legacy copy with no recorded identity does not open, even though the app user is the default one
+    √ listing copies exposes no title or dates of another owner’s copy
+    √ nothing of another owner’s copy is decrypted when listing or opening it
+    √ reconciliation never puts another owner’s title into a question
+    √ downloading over another owner’s copy is refused and leaves that copy untouched
+Tests:       7 passed, 7 total

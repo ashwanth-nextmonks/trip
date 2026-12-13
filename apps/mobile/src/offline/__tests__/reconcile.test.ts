@@ -7,10 +7,11 @@ import type { TripStatusResult } from '../../api/client';
 import { clearAllSnapshots, loadSnapshot, saveSnapshot } from '../../storage/cache';
 import { trip as fixtureTrip, version as fixtureVersion } from '../../test-utils/fixtures';
 import { INSTANCE, NOW, OTHER, TRIP, fakeIo } from '../../test-utils/offline';
+import { resetTestAccess, setTestAccess, testBinding } from '../../test-utils/session';
 import { destroyKey, open } from '../crypto';
 import { keepCopy, offlineStore, reconcileOfflineCopies, removeAllOfflineData, removeCopyAfterAsk, removeTripOffline } from '../index';
 import type { memoryStore } from '../memoryStore';
-import { currentServer, downloadPackage, listCopies, sweep, type ServerIdentity } from '../package';
+import { currentServer, downloadPackage, listCopies, readableCopies, sweep, type ServerIdentity } from '../package';
 import { getPrompts, resetPrompts } from '../prompts';
 import { applyReconcile, planReconcile, serverKeyOf, type CopyForPlan, type ReconcileAction, type StatusOf } from '../reconcile';
 import type { KeepDecision } from '../types';
@@ -239,15 +240,17 @@ describe('no deletion from list data', () => {
 
   it('property: through the real store, random lists and non-confirming answers never delete a copy', async () => {
     for (let seed = 1; seed <= 25; seed++) {
+      // An "unauthorized" answer now locks the session (WP-OFFLINE-GAPS policy G); each round starts verified again.
+      resetTestAccess();
       const rnd = mulberry32(seed);
       await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: pick(rnd, [INSTANCE, null]) }), TRIP);
       await downloadPackage(offlineStore, fakeIo('a', OTHER, { server: pick(rnd, [currentServer(), CUR]) }), OTHER);
       const before = mem.parts.size;
-      const copies = await listCopies(offlineStore);
+      const copies = readableCopies(await listCopies(offlineStore)); // copies saved for CUR are locked here
       const answers = new Map(copies.map((c) => [c.tripId, nonConfirming(rnd, c)]));
       const listed = pick(rnd, [[], [TRIP], [OTHER], ['unrelated']]);
       await reconcileOfflineCopies(listed, async (id) => {
-        const a = answers.get(id)!;
+        const a = answers.get(id) ?? ({ kind: 'not_found' } as TripStatusResult); // locked copies are never checked
         // the real identity of these copies is currentServer(); never answer a deletion it would accept
         return a.kind === 'deleted' ? { ...a, serverInstanceId: 'not-the-copy-instance' } : a;
       });
@@ -286,19 +289,25 @@ describe('reconcileOfflineCopies with the device store', () => {
     expect(getPrompts().asks).toEqual([]);
   });
 
-  it('(d) a copy saved before identities were recorded is never auto-removed, even on "deleted"', async () => {
+  // WP-OFFLINE-GAPS (policies I and C): such copies are locked and excluded from reconciliation: kept, never
+  // checked, never asked about (a question would show their title). Previously asked as unknown/different_server.
+  it('(d) a copy saved before identities were recorded is never auto-removed, even on "deleted" (locked, not asked)', async () => {
     await downloadPackage(offlineStore, fakeIo('a', TRIP), TRIP);
     for (const r of mem.rows.values()) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
-    await reconcileOfflineCopies([], statusDeleted());
+    const statusOf = jest.fn(statusDeleted());
+    await reconcileOfflineCopies([], statusOf);
     expect(await copyIds()).toEqual([TRIP]);
-    expect(getPrompts().asks.map((a) => [a.tripId, a.reason])).toEqual([[TRIP, 'unknown_server']]);
+    expect(statusOf).not.toHaveBeenCalled();
+    expect(getPrompts().asks).toEqual([]);
   });
 
-  it('(d) a copy downloaded from another server URL is never auto-removed', async () => {
+  it('(d) a copy downloaded from another server URL is never auto-removed (locked, not asked)', async () => {
     await downloadPackage(offlineStore, fakeIo('a', TRIP, { server: { apiBaseUrl: 'https://old.synthetic.invalid', ownerId: currentServer().ownerId } }), TRIP);
-    await reconcileOfflineCopies([], statusDeleted());
+    const statusOf = jest.fn(statusDeleted());
+    await reconcileOfflineCopies([], statusOf);
     expect(await copyIds()).toEqual([TRIP]);
-    expect(getPrompts().asks[0]).toMatchObject({ reason: 'different_server', copyHost: 'old.synthetic.invalid' });
+    expect(statusOf).not.toHaveBeenCalled();
+    expect(getPrompts().asks).toEqual([]);
   });
 
   it('(g) Keep: no repeat question on later refreshes (reason flips too); asked again after the trip was seen and went missing again', async () => {
@@ -429,6 +438,8 @@ describe('applyReconcile', () => {
 // --- identity on stored copies and the decision store -----------------------------------------------------------
 describe('server identity and keep decisions on the device', () => {
   it('activation records the API base URL (normalised), owner and manifest instance id', async () => {
+    // The session must be verified as that identity for the copy to be readable (WP-OFFLINE-GAPS).
+    setTestAccess('verified', testBinding({ api_base_url: CUR.apiBaseUrl, owner_id: CUR.ownerId }), CUR.apiBaseUrl);
     await downloadPackage(offlineStore, fakeIo('a', TRIP, { server: { apiBaseUrl: 'https://api.synthetic.invalid//', ownerId: 'owner-1' } }), TRIP);
     expect((await listCopies(offlineStore))[0]).toMatchObject({
       tripId: TRIP,
@@ -441,28 +452,26 @@ describe('server identity and keep decisions on the device', () => {
     });
   });
 
-  it.each([null, '', 42])('a manifest without a usable instance id (%p) stores NULL', async (instance) => {
+  // WP-OFFLINE-GAPS: the instance recorded is the one GET /v1/session verified (previously: the manifest's, or NULL).
+  it.each([null, '', 42])('a manifest without a usable instance id (%p) records the verified session instance', async (instance) => {
     const io = fakeIo('a', TRIP);
     io.current.manifest.server_instance_id = instance as string | null;
     await downloadPackage(offlineStore, io, TRIP);
-    expect((await listCopies(offlineStore))[0].serverInstanceId).toBeNull();
+    expect((await listCopies(offlineStore))[0]).toMatchObject({ kind: 'readable', serverInstanceId: INSTANCE });
   });
 
-  it('an up-to-date refresh from the same URL and owner backfills a missing instance id, never overwrites one', async () => {
-    await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: null }), TRIP);
-    expect((await listCopies(offlineStore))[0].serverInstanceId).toBeNull();
-    expect((await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: 'fresh' }), TRIP)).status).toBe('up_to_date');
-    expect((await listCopies(offlineStore))[0].serverInstanceId).toBe('fresh');
-    await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: 'other' }), TRIP);
-    expect((await listCopies(offlineStore))[0].serverInstanceId).toBe('fresh');
-  });
-
-  it('no backfill when the refresh comes from a different URL or owner', async () => {
-    await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: null }), TRIP);
-    for (const server of [{ ...currentServer(), apiBaseUrl: 'https://other.synthetic.invalid' }, { ...currentServer(), ownerId: 'owner-2' }]) {
-      expect((await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: 'fresh', server }), TRIP)).status).toBe('up_to_date');
+  // WP-OFFLINE-GAPS policy I replaces the former instance backfill (two tests): a copy with any unknown identity
+  // field is never adopted by the current account, from the same or another URL/owner; the refresh is refused
+  // (LOCKED) without reading or changing the copy.
+  it('a copy with an unknown instance id is never adopted by a refresh (no backfill; LOCKED, copy unchanged)', async () => {
+    await downloadPackage(offlineStore, fakeIo('a', TRIP), TRIP);
+    for (const r of mem.rows.values()) Object.assign(r, { server_instance_id: null });
+    const before = JSON.stringify([...mem.rows.values()]);
+    for (const server of [undefined, { ...currentServer(), apiBaseUrl: 'https://other.synthetic.invalid' }, { ...currentServer(), ownerId: 'owner-2' }]) {
+      await expect(downloadPackage(offlineStore, fakeIo('a', TRIP, { server }), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
     }
-    expect((await listCopies(offlineStore))[0]).toMatchObject({ serverInstanceId: null, apiBaseUrl: currentServer().apiBaseUrl });
+    expect(JSON.stringify([...mem.rows.values()])).toBe(before);
+    expect((await listCopies(offlineStore)).map((c) => c.kind)).toEqual(['locked']);
   });
 
   it('re-downloading (new content or up to date) clears keep decisions', async () => {

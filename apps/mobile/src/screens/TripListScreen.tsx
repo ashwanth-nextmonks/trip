@@ -4,13 +4,16 @@ import { Alert, Pressable, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { Trip } from '../api/types';
+import { useAccessContext } from '../auth/useAccess';
+import { AccountPanel } from '../components/AccountPanel';
+import { LockedCopyCard } from '../components/LockedCopyCard';
 import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
 import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
 import { offlineStore, reconcileOfflineCopies, removeAllOfflineData } from '../offline';
-import { listCopies, type CopySummary } from '../offline/package';
+import { listCopies, type CopyView } from '../offline/package';
 import { clearAllSnapshots } from '../storage/cache';
 
 export function TripListScreen() {
@@ -46,7 +49,8 @@ export function TripListScreen() {
   }, [reloadTrips]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [offlineCopies, setOfflineCopies] = useState<CopySummary[]>([]);
+  const { generation } = useAccessContext();
+  const [offlineCopies, setOfflineCopies] = useState<CopyView[]>([]);
   const [copiesError, setCopiesError] = useState<string | null>(null);
   const loadOfflineCopies = useCallback(async () => {
     try {
@@ -55,7 +59,9 @@ export function TripListScreen() {
     } catch (e) {
       setCopiesError(`Offline copies on this device could not be read: ${describeError(e)}`);
     }
-  }, []);
+    // generation: a sign-out or account switch re-reads what this identity may see
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [generation]);
   useEffect(() => {
     (async () => {
       await loadOfflineCopies(); // shown at once; status checks below can take up to their timeout
@@ -175,7 +181,16 @@ export function TripListScreen() {
         <Card>
           <Heading>Saved on this device</Heading>
           {trips.offline && <Body muted>No connection. These offline copies can be read without a connection.</Body>}
-          {offlineCopies.map((c) => (
+          {offlineCopies.map((c, i) =>
+            c.kind === 'locked' ? (
+              <LockedCopyCard
+                key={c.tripId}
+                tripId={c.tripId}
+                sizeBytes={c.sizeBytes}
+                ordinal={offlineCopies.slice(0, i + 1).filter((x) => x.kind === 'locked').length}
+                onRemoved={() => void loadOfflineCopies()}
+              />
+            ) : (
             <View key={c.tripId} style={{ gap: 6 }}>
               <Body>{c.title ?? 'Offline copy that cannot be read on this device'}</Body>
               <Body muted>
@@ -189,7 +204,8 @@ export function TripListScreen() {
                 <Button label={`Open offline copy: ${c.title}`} tone="secondary" onPress={() => pushOnce(`/trip/${c.tripId}/offline`)} />
               )}
             </View>
-          ))}
+            ),
+          )}
           <Button label="Remove all offline copies from this device" tone="danger" onPress={removeLocalCopies} />
         </Card>
       )}
@@ -201,6 +217,7 @@ export function TripListScreen() {
       />
       {!!error && <ErrorText>{error}</ErrorText>}
       <Button label="Delete all my data" tone="danger" onPress={deleteMyData} disabled={busy || trips.offline} />
+      <AccountPanel />
     </Screen>
   );
 }

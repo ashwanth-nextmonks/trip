@@ -184,7 +184,7 @@ describe('self-repair and serialisation', () => {
     await downloadPackage(store, io, TRIP);
     await destroyKey(TRIP); // e.g. restored from backup without the keystore
     expect((await loadOfflineTrip(store, TRIP)).status).toBe('corrupt');
-    expect((await listCopies(store))[0].state).toBe('damaged');
+    expect((await listCopies(store))[0]).toMatchObject({ kind: 'readable', state: 'damaged' });
     const res = await downloadPackage(store, io, TRIP);
     expect(res).toMatchObject({ status: 'activated', repaired: true });
     expect((await loadOfflineTrip(store, TRIP)).status).toBe('ok');

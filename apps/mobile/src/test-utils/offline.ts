@@ -93,7 +93,10 @@ export function parts(
 
 export type Fake = Io & { calls: string[]; fail?: (name: PartName, n: number) => Error | null; free: number | null; current: ReturnType<typeof parts>; onPart?: () => Promise<void> };
 
-/** `server` defaults to the identity the app itself uses (API_URL + DEV_USER), as for a real download. */
+/**
+ * `server` defaults to the verified session binding, as for a real download (it throws LOCKED when the session is
+ * not verified). An explicit `server` without an instance id gets the default synthetic INSTANCE.
+ */
 export function fakeIo(variant = 'a', tripId = TRIP, opts: { instance?: string | null; server?: ServerIdentity } = {}): Fake {
   const io: Fake = {
     calls: [],
@@ -110,7 +113,7 @@ export function fakeIo(variant = 'a', tripId = TRIP, opts: { instance?: string |
     },
     freeBytes: async () => io.free,
     now: () => NOW,
-    server: () => opts.server ?? currentServer(),
+    server: () => (opts.server ? { serverInstanceId: INSTANCE, ...opts.server } : currentServer()),
   };
   return io;
 }

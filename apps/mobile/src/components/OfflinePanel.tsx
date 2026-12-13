@@ -6,14 +6,19 @@ import { describeError } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
 import { downloadTrip, offlineStore, removeTripOffline } from '../offline';
-import { OfflinePackageError, copyAge, copyFor, type CopySummary } from '../offline/package';
+import { useAccessContext } from '../auth/useAccess';
+import { OfflinePackageError, copyAge, copyFor, type CopyView } from '../offline/package';
+import { LockedCopyCard } from './LockedCopyCard';
 import { OfflineCopyPrompts } from './OfflineCopyPrompts';
 import { Body, Button, Card, ErrorText, Heading } from './ui';
 
 /** User-controlled offline copy of one trip: download, refresh, open and remove. Nothing downloads on its own. */
 export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: string; online: boolean; currentVersionId?: string }) {
   const pushOnce = usePushOnce();
-  const [copy, setCopy] = useState<CopySummary | null | undefined>(undefined);
+  const { state, generation } = useAccessContext();
+  const [view, setCopy] = useState<CopyView | null | undefined>(undefined);
+  const locked = view?.kind === 'locked' ? view : null;
+  const copy = view?.kind === 'readable' ? view : view === undefined ? undefined : null;
   const [unreadable, setUnreadable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -29,7 +34,9 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
       setUnreadable(true); // there may be a copy we cannot read: keep "Remove" available
       setError(`This device's offline copies could not be read: ${describeError(e)}`);
     }
-  }, [tripId]);
+    // generation: a sign-out or account switch re-reads what this identity may see
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tripId, generation]);
   useEffect(() => {
     refresh();
   }, [refresh]);
@@ -84,7 +91,9 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
     <Card>
       <Heading>Offline copy</Heading>
       <OfflineCopyPrompts tripId={tripId} onRemoved={() => void refresh()} />
-      {copy === undefined ? (
+      {locked ? (
+        <LockedCopyCard tripId={tripId} sizeBytes={locked.sizeBytes} onRemoved={() => void refresh()} />
+      ) : copy === undefined ? (
         <Body muted>Checking this device…</Body>
       ) : unreadable ? (
         <Body muted>Whether this trip is saved on this device is unknown right now (see the error below).</Body>
@@ -108,10 +117,11 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
         label={copy ? 'Refresh offline copy' : 'Download trip for offline use'}
         hint="Downloads itinerary, saved places and your bookings; the current copy is kept until the new one is checked"
         onPress={download}
-        disabled={busy || !online}
+        disabled={busy || !online || !!locked || state !== 'verified'}
       />
+      {state !== 'verified' && !locked && <Body muted>Sign in to download offline copies.</Body>}
       {ok && <Button label="Open offline copy" tone="secondary" onPress={() => pushOnce(`/trip/${tripId}/offline`)} />}
-      {(copy || unreadable) && <Button label="Remove offline copy" tone="danger" onPress={remove} disabled={busy} />}
+      {!locked && (copy || unreadable) && <Button label="Remove offline copy" tone="danger" onPress={remove} disabled={busy} />}
     </Card>
   );
 }

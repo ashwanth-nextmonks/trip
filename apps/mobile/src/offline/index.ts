@@ -1,12 +1,14 @@
 import { Paths } from 'expo-file-system';
 
 import { getTripStatus } from '../api/client';
+import { getAccessContext, session, type AccessContext } from '../auth/session';
 import { clearAllSnapshots, clearSnapshot } from '../storage/cache';
 import {
   currentServer,
   defaultIo,
   downloadPackage,
   listCopies,
+  readableCopies,
   removeAll,
   removeTrip,
   removeTripIfIdentity,
@@ -26,6 +28,7 @@ import {
   type ReconcileAction,
   type StatusOf,
 } from './reconcile';
+import { decideAccess } from './access';
 import { sqliteStore } from './sqliteStore';
 import type { KeepDecision } from './types';
 
@@ -110,7 +113,16 @@ const sameCopy = (a: CopySummary, b: CopySummary) =>
  * `basis` records, per trip, the copy state a question was planned from: the snapshot, or for a re-asked question
  * (the copy changed before a removal) the copy as it was re-read then.
  */
-function runDeps(snap: Snapshot, current: ServerIdentity, basis: Map<string, CopySummary>): ApplyDeps {
+/**
+ * The run may still act for the identity it started with: same generation, still `verified`, and the stored row
+ * still readable by that identity. Evaluated under the per-trip lock immediately before a removal.
+ */
+const stillSameIdentity = (ctx: AccessContext) => {
+  const now = getAccessContext();
+  return now.generation === ctx.generation && now.state === 'verified';
+};
+
+function runDeps(snap: Snapshot, current: ServerIdentity, basis: Map<string, CopySummary>, ctx: AccessContext): ApplyDeps {
   const planned = new Map(snap.copies.map((c) => [c.tripId, c]));
   const decisionUnchanged = async (tripId: string, serverKey: string) =>
     !decidedDuringRun(snap, await offlineStore.getDecisions(), tripId, serverKey);
@@ -122,13 +134,14 @@ function runDeps(snap: Snapshot, current: ServerIdentity, basis: Map<string, Cop
         api_base_url: c.apiBaseUrl,
         owner_id: c.ownerId,
         server_instance_id: c.serverInstanceId,
-      });
+      }, (row) => stillSameIdentity(ctx) && decideAccess(row, getAccessContext()).allowed);
       return res === 'removed' ? true : res === 'gone' ? false : 'changed';
     },
     reask: async (a) => {
       // Re-plan the copy as it is now against the same answer ("deleted" from the instance the old copy had).
       const instance = planned.get(a.tripId)?.serverInstanceId;
-      const fresh = (await listCopies(offlineStore)).filter((c) => c.tripId === a.tripId);
+      if (!stillSameIdentity(ctx)) return null;
+      const fresh = readableCopies(await listCopies(offlineStore)).filter((c) => c.tripId === a.tripId);
       if (!instance || fresh.length === 0) return null;
       basis.set(a.tripId, fresh[0]);
       const [again] = await planReconcile({
@@ -166,8 +179,8 @@ function runDeps(snap: Snapshot, current: ServerIdentity, basis: Map<string, Cop
 async function stillToAsk(asks: Ask[], snap: Snapshot, basis: ReadonlyMap<string, CopySummary>): Promise<Ask[]> {
   if (asks.length === 0) return asks;
   try {
-    const [copies, decisions] = await Promise.all([listCopies(offlineStore), offlineStore.getDecisions()]);
-    const now = new Map(copies.map((c) => [c.tripId, c]));
+    const [views, decisions] = await Promise.all([listCopies(offlineStore), offlineStore.getDecisions()]);
+    const now = new Map(readableCopies(views).map((c) => [c.tripId, c]));
     return asks.filter((a) => {
       const copy = now.get(a.tripId);
       const was = basis.get(a.tripId);
@@ -181,6 +194,7 @@ async function stillToAsk(asks: Ask[], snap: Snapshot, basis: ReadonlyMap<string
 }
 
 async function runReconcile(
+  ctx: AccessContext,
   copies: CopySummary[],
   decisions: KeepDecision[],
   listedIds: string[],
@@ -189,10 +203,25 @@ async function runReconcile(
 ): Promise<ApplyResult> {
   const snap: Snapshot = { copies, decisions };
   const basis = new Map(copies.map((c) => [c.tripId, c]));
-  const current = currentServer();
-  const actions = await planReconcile({ copies, listedIds, current, statusOf, decisions });
-  const result = await applyReconcile(actions, runDeps(snap, current, basis), only);
+  const current = currentServer(ctx);
+  // An authoritative 401/403 locks the session (copies, bookings and keys are kept) and never deletes anything.
+  const checked: StatusOf = async (tripId) => {
+    const r = await statusOf(tripId);
+    if (r.kind === 'unauthorized' && getAccessContext().generation === ctx.generation) void session.reject();
+    return r;
+  };
+  const actions = await planReconcile({ copies, listedIds, current, statusOf: checked, decisions });
+  const result = await applyReconcile(actions, runDeps(snap, current, basis, ctx), only);
+  if (!stillSameIdentity(ctx)) return { ...result, asks: [] }; // nothing more is said about the previous identity's copies
   return { ...result, asks: await stillToAsk(result.asks, snap, basis) };
+}
+
+/** Readable copies for a run, or null when reconciliation must not run (only for a verified identity). */
+async function runContext(): Promise<{ ctx: AccessContext; copies: CopySummary[] } | null> {
+  const ctx = getAccessContext();
+  if (ctx.state !== 'verified' || !ctx.binding) return null;
+  // Locked copies are excluded entirely: no status call, no question, no title.
+  return { ctx, copies: readableCopies(await listCopies(offlineStore, ctx)) };
 }
 
 let latestRun = 0;
@@ -205,8 +234,11 @@ let latestRun = 0;
 export async function reconcileOfflineCopies(listedIds: string[], statusOf: StatusOf = getTripStatus): Promise<ApplyResult | null> {
   const run = ++latestRun;
   try {
-    const [copies, decisions] = await Promise.all([listCopies(offlineStore), offlineStore.getDecisions()]);
-    const result = await runReconcile(copies, decisions, listedIds, statusOf);
+    const start = await runContext();
+    if (!start) return null;
+    const decisions = await offlineStore.getDecisions();
+    const result = await runReconcile(start.ctx, start.copies, decisions, listedIds, statusOf);
+    if (!stillSameIdentity(start.ctx)) return result; // the screens were torn down; publish nothing
     // A newer run speaks for the questions; an older one still reports what it removed.
     if (run === latestRun) publishOutcome(result);
     else publishOutcome({ asks: [], removed: result.removed, resolved: [] }, new Set(result.removed.map((r) => r.tripId)));
@@ -222,10 +254,13 @@ export async function reconcileOfflineCopies(listedIds: string[], statusOf: Stat
  */
 export async function reconcileOneCopy(tripId: string, statusOf: StatusOf = getTripStatus): Promise<ApplyResult | null> {
   try {
-    const copies = (await listCopies(offlineStore)).filter((c) => c.tripId === tripId);
+    const start = await runContext();
+    if (!start) return null;
+    const copies = start.copies.filter((c) => c.tripId === tripId);
     if (copies.length === 0) return null;
     const decisions = await offlineStore.getDecisions();
-    const result = await runReconcile(copies, decisions, [], statusOf, ['remove_confirmed']);
+    const result = await runReconcile(start.ctx, copies, decisions, [], statusOf, ['remove_confirmed']);
+    if (!stillSameIdentity(start.ctx)) return result;
     publishOutcome(result, new Set([tripId]));
     return result;
   } catch {
@@ -238,7 +273,7 @@ export async function noteTripOnServer(tripId: string): Promise<void> {
   try {
     await offlineStore.deleteDecision(tripId, serverKeyOf(currentServer()));
   } catch {
-    // best effort: a stale keep decision only means one question fewer
+    // best effort (also: no verified identity right now): a stale keep decision only means one question fewer
   }
   forgetTrip(tripId);
 }

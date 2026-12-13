@@ -158,12 +158,17 @@ describe('a copy whose trip is missing from the list', () => {
     expect(await copyIds()).toEqual([TRIP, OTHER].sort());
   });
 
-  it('(d) copy from another server: kept and asked even though this server says "deleted"', async () => {
+  // WP-OFFLINE-GAPS (policy C): a copy from another server is locked and excluded from reconciliation. It is kept
+  // and shown only as a generic locked row; no question (which would show its title), no status request.
+  it('(d) copy from another server: kept as a generic locked row, not asked, even though this server says "deleted"', async () => {
     await seed(TRIP, TITLE, { apiBaseUrl: 'https://old.synthetic.invalid', ownerId: currentServer().ownerId });
     status[TRIP] = deletedHere;
     await openList();
-    await waitFor(() => expect(keepButton()).toBeTruthy());
-    expect(screen.getByText(/saved from a different server or account \(old\.synthetic\.invalid\)/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Locked offline copy')).toBeTruthy());
+    await settle();
+    expect(keepButton()).toBeNull();
+    expect(statusCalls(TRIP)).toBe(0);
+    expect(screen.queryByText(new RegExp(TITLE))).toBeNull();
     expect(screen.queryByText(/was deleted/)).toBeNull();
     expect(await copyIds()).toEqual([TRIP]);
   });

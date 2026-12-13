@@ -56,14 +56,17 @@ describe('no status request for a copy recorded from another server (L4)', () =>
   it.each([
     ['another URL', { apiBaseUrl: 'https://old.synthetic.invalid', ownerId: currentServer().ownerId }],
     ['another owner', { apiBaseUrl: currentServer().apiBaseUrl, ownerId: 'someone-else' }],
-  ])('%s: the trip id is not sent; kept and asked as different_server', async (_n, server) => {
+  // WP-OFFLINE-GAPS: such a copy is now locked (policy B/C) and excluded from reconciliation, so it is no longer
+  // asked about (a question would show another identity's trip title).
+  ])('%s: the trip id is not sent; kept, locked, not asked', async (_n, server) => {
     await downloadPackage(offline.offlineStore, fakeIo('a', TRIP, { server }), TRIP);
     mockFetch.mockResolvedValue(reply({ trip_id: TRIP, state: 'deleted', deleted_at: DELETED_AT, server_instance_id: INSTANCE }));
     await offline.reconcileOfflineCopies([]);
     expect(statusPaths()).toEqual([]);
     expect(mockFetch).not.toHaveBeenCalled();
     expect(await copyIds()).toEqual([TRIP]);
-    expect(getPrompts().asks.map((a) => [a.reason, a.observedInstance, a.reportedDeleted])).toEqual([['different_server', null, false]]);
+    expect((await listCopies(offline.offlineStore)).map((c) => c.kind)).toEqual(['locked']);
+    expect(getPrompts().asks).toEqual([]);
   });
 
   it('a copy with an unknown (NULL) URL is still checked on the current server (unknown is not "elsewhere")', async () => {
@@ -107,7 +110,7 @@ describe('a copy whose download never finished (L7)', () => {
     const io = fakeIo('a', TRIP);
     io.fail = (name) => (name === 'places' ? new TypeError('Network request failed') : null);
     await expect(downloadPackage(offline.offlineStore, io, TRIP)).rejects.toThrow('Network request failed');
-    expect((await listCopies(offline.offlineStore)).map((c) => c.state)).toEqual(['interrupted']);
+    expect((await listCopies(offline.offlineStore)).map((c) => (c.kind === 'readable' ? c.state : c.kind))).toEqual(['interrupted']);
   }
 
   it('"deleted" from the current server: kept, asked with an accurate reason, never auto-deleted', async () => {

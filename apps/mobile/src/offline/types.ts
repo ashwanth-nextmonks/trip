@@ -75,7 +75,13 @@ export type KeepDecision = {
 export interface PackageStore {
   getPackages(tripId: string): Promise<PackageRow[]>;
   listAll(): Promise<PackageRow[]>;
-  putStaging(row: Omit<PackageRow, 'state' | 'activated_at' | 'last_checked_at' | keyof CopyIdentity>): Promise<void>;
+  /**
+   * The identity (when given) is recorded on the staged row too, so an unfinished download is bound to the account
+   * that started it; rows staged without one (older app versions) stay NULL = unknown = locked.
+   */
+  putStaging(row: Omit<PackageRow, 'state' | 'activated_at' | 'last_checked_at' | keyof CopyIdentity> & Partial<CopyIdentity>): Promise<void>;
+  /** Stored bytes of a trip's packages and parts (sealed sizes), computed without decrypting anything. */
+  sizeBytes(tripId: string): Promise<number>;
   /** Stored part payloads are opaque (encrypted) strings. */
   getPart(tripId: string, packageId: string, name: PartName): Promise<string | null>;
   /** Returns false (and stores nothing) when the package is not staged, e.g. removed mid-download. */

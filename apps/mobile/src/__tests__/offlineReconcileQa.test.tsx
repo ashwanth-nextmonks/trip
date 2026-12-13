@@ -19,6 +19,7 @@ import { decideLater, getPrompts, publishOutcome, registerPromptViewer, resetPro
 import { planReconcile, serverKeyOf, type Ask, type CopyForPlan, type ReconcileAction, type StatusOf } from '../offline/reconcile';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, NOW, OTHER, TRIP, fakeIo } from '../test-utils/offline';
+import { setTestAccess, testBinding } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -120,7 +121,7 @@ describe('identity look-alikes: a matching "deleted" answer from a not-exactly-e
 
   it('a copy recorded through the real download path matches the current server after trailing-slash normalisation only', async () => {
     await downloadPackage(offline.offlineStore, fakeIo('a', TRIP, { server: { ...currentServer(), apiBaseUrl: `${currentServer().apiBaseUrl}///` } }), TRIP);
-    expect((await listCopies(offline.offlineStore))[0].apiBaseUrl).toBe(currentServer().apiBaseUrl);
+    expect((await listCopies(offline.offlineStore))[0]).toMatchObject({ kind: 'readable', apiBaseUrl: currentServer().apiBaseUrl });
     await downloadPackage(
       offline.offlineStore,
       fakeIo('a', OTHER, { server: { ...currentServer(), apiBaseUrl: currentServer().apiBaseUrl.toUpperCase() } }),
@@ -128,7 +129,9 @@ describe('identity look-alikes: a matching "deleted" answer from a not-exactly-e
     );
     await offline.reconcileOfflineCopies([], async () => ({ kind: 'deleted', serverInstanceId: INSTANCE, deletedAt: DELETED_AT }));
     expect(await copyIds()).toEqual([OTHER]); // TRIP confirmed; the upper-case URL copy is a different server
-    expect(getPrompts().asks.map((a) => [a.tripId, a.reason])).toEqual([[OTHER, 'different_server']]);
+    // WP-OFFLINE-GAPS (policy C): that copy is locked and excluded from reconciliation, so it is not asked about.
+    expect((await listCopies(offline.offlineStore)).map((c) => c.kind)).toEqual(['locked']);
+    expect(getPrompts().asks).toEqual([]);
   });
 });
 
@@ -450,20 +453,25 @@ describe('state changes while a status call is pending (QA BUG-1/2/3 reproducers
     expect(await copyIds()).toEqual([]);
   });
 
-  it('BUG-3: re-downloaded from instance "restored-db-2" during the pending call, then "deleted" for the OLD instance => kept and asked', async () => {
+  // WP-OFFLINE-GAPS: a download is recorded with the VERIFIED instance, so "restored-db-2" first has to be verified
+  // (a new generation). The existing copy then belongs to another server: the re-download is refused (LOCKED) without
+  // touching it, and the pending run of the previous identity removes nothing and asks nothing (previously: the
+  // copy was re-downloaded from restored-db-2 and asked about as "server_replaced").
+  it('BUG-3: server re-verified as "restored-db-2" during the pending call, then "deleted" for the OLD instance => kept, not asked', async () => {
     await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
     const g = gate();
     const run = offline.reconcileOfflineCopies([], g.statusOf);
     await g.called;
-    await downloadPackage(offline.offlineStore, fakeIo('b', TRIP, { instance: 'restored-db-2' }), TRIP);
+    setTestAccess('verified', testBinding({ server_instance_id: 'restored-db-2' }));
+    await expect(downloadPackage(offline.offlineStore, fakeIo('b', TRIP, { instance: 'restored-db-2' }), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
     const partsBefore = [...mem.parts.keys()].sort();
     g.release({ kind: 'deleted', serverInstanceId: INSTANCE, deletedAt: DELETED_AT });
     const res = await run;
     expect(res?.removed).toEqual([]);
     expect(await copyIds()).toEqual([TRIP]);
-    expect((await listCopies(offline.offlineStore))[0].serverInstanceId).toBe('restored-db-2');
+    expect((await listCopies(offline.offlineStore)).map((c) => c.kind)).toEqual(['locked']);
     expect([...mem.parts.keys()].sort()).toEqual(partsBefore); // bookings part included
-    expect(getPrompts().asks.map((a) => [a.tripId, a.reason, a.reportedDeleted])).toEqual([[TRIP, 'server_replaced', true]]);
+    expect(getPrompts().asks).toEqual([]);
     expect(getPrompts().notices).toEqual([]);
   });
 

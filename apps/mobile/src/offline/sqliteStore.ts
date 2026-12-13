@@ -106,9 +106,18 @@ const impl: PackageStore = {
   },
   async putStaging(r) {
     await (await db()).runAsync(
-      `INSERT OR IGNORE INTO ${PKGS} (trip_id, package_id, state, manifest_sealed, trip_end_date) VALUES (?, ?, 'staging', ?, ?)`,
-      r.trip_id, r.package_id, r.manifest_sealed, r.trip_end_date,
+      `INSERT OR IGNORE INTO ${PKGS} (trip_id, package_id, state, manifest_sealed, trip_end_date, api_base_url, owner_id, server_instance_id)
+       VALUES (?, ?, 'staging', ?, ?, ?, ?, ?)`,
+      r.trip_id, r.package_id, r.manifest_sealed, r.trip_end_date, r.api_base_url ?? null, r.owner_id ?? null, r.server_instance_id ?? null,
     );
+  },
+  async sizeBytes(tripId) {
+    const r = await (await db()).getFirstAsync<{ n: number | null }>(
+      `SELECT COALESCE((SELECT SUM(length(manifest_sealed)) FROM ${PKGS} WHERE trip_id = ?), 0)
+            + COALESCE((SELECT SUM(length(payload)) FROM ${PARTS} WHERE trip_id = ?), 0) AS n`,
+      tripId, tripId,
+    );
+    return Number(r?.n ?? 0);
   },
   async getPart(tripId, packageId, name: PartName) {
     const r = await (await db()).getFirstAsync<{ payload: string }>(

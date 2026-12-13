@@ -1,4 +1,6 @@
-import { API_URL, ApiError, DEV_USER, api } from '../api/client';
+import { ApiError, api } from '../api/client';
+import { getAccessContext, normalizeBaseUrl, type AccessContext } from '../auth/session';
+import { bindingIdentity, decideAccess } from './access';
 import { IntegrityError, KeyMissingError, destroyAllKeys, destroyKey, open, seal, sha256Hex, utf8Length } from './crypto';
 import {
   PACKAGE_FORMAT,
@@ -32,7 +34,9 @@ export type DownloadCode =
   | 'PACKAGE_CHANGED'
   | 'INTEGRITY_FAILED'
   | 'CANCELLED'
-  | 'BUSY';
+  | 'BUSY'
+  /** No verified identity, or the stored copy belongs to another identity: nothing was read or changed. */
+  | 'LOCKED';
 
 export class OfflinePackageError extends Error {
   constructor(public code: DownloadCode, message: string) {
@@ -40,20 +44,32 @@ export class OfflinePackageError extends Error {
   }
 }
 
-/** The server this app is talking to right now: API base URL and owner (the development user until real auth). */
-export type ServerIdentity = { apiBaseUrl: string; ownerId: string };
+/**
+ * The server identity this app is verified against: API base URL, owner id and server instance id, all from the
+ * server's GET /v1/session answer (src/auth/session.ts). The instance is optional only for the pure planner's inputs.
+ */
+export type ServerIdentity = { apiBaseUrl: string; ownerId: string; serverInstanceId?: string | null };
 
-/** Trailing slashes do not make a different server. */
-export const normalizeBaseUrl = (url: string) => url.replace(/\/+$/, '');
+export { normalizeBaseUrl };
 
-export const currentServer = (): ServerIdentity => ({ apiBaseUrl: normalizeBaseUrl(API_URL), ownerId: DEV_USER });
+export const lockedError = (message = 'Sign in to use offline copies on this device.') => new OfflinePackageError('LOCKED', message);
+
+/** The verified binding as a ServerIdentity; throws LOCKED unless the session is verified right now. */
+export function currentServer(ctx: AccessContext = getAccessContext()): ServerIdentity {
+  const id = bindingIdentity(ctx);
+  if (ctx.state !== 'verified' || !id) throw lockedError();
+  return { apiBaseUrl: id.api_base_url!, ownerId: id.owner_id!, serverInstanceId: id.server_instance_id };
+}
 
 export type Io = {
   getManifest: (tripId: string) => Promise<Manifest>;
   getPart: (tripId: string, packageId: string, name: PartName) => Promise<string>;
   freeBytes: () => Promise<number | null>;
   now: () => Date;
-  /** Recorded on the copy at activation, so a later "deleted" answer can be matched to the server it came from. */
+  /**
+   * The verified identity the copy is recorded with (staging and activation), so only that identity can read it and
+   * a later "deleted" answer can be matched to the server it came from. Throws LOCKED when there is none.
+   */
   server: () => ServerIdentity;
 };
 
@@ -125,6 +141,18 @@ export function manifestInstance(m: Pick<Manifest, 'server_instance_id'>): strin
   return typeof id === 'string' && id.trim() !== '' ? id : null;
 }
 
+/** All three identity fields known and equal (a NULL never matches). */
+function sameIdentity(row: CopyIdentity, id: CopyIdentity): boolean {
+  return (
+    row.api_base_url !== null &&
+    row.owner_id !== null &&
+    row.server_instance_id !== null &&
+    row.api_base_url === id.api_base_url &&
+    row.owner_id === id.owner_id &&
+    row.server_instance_id === id.server_instance_id
+  );
+}
+
 /** True only for failures that prove the stored data unreadable; transient errors are not "damage". */
 const definitive = (e: unknown) => e instanceof KeyMissingError || e instanceof IntegrityError || e instanceof SyntaxError;
 
@@ -166,8 +194,32 @@ export type Progress = { done: number; total: number; resumed: number };
 export type DownloadResult = { status: 'up_to_date' | 'activated'; packageId: string; resumed: number; repaired: boolean };
 
 async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgress?: (p: Progress) => void): Promise<DownloadResult> {
+  // Authorization first: nothing is fetched, decrypted or written without a verified identity.
+  const start = getAccessContext();
+  if (start.state !== 'verified') throw lockedError();
+  const server = io.server();
+  const sameSignIn = () => {
+    if (getAccessContext().generation !== start.generation) {
+      throw lockedError('The sign-in changed during the download. Parts already checked were kept.');
+    }
+  };
   const manifest = validateManifest(await io.getManifest(tripId), tripId);
+  const sent = manifestInstance(manifest);
+  const verifiedInstance = server.serverInstanceId ?? null;
+  if (sent && verifiedInstance && sent !== verifiedInstance) {
+    throw lockedError('The server’s data changed since your sign-in was checked. Sign in again, then retry.');
+  }
+  const identity: CopyIdentity = {
+    api_base_url: normalizeBaseUrl(server.apiBaseUrl),
+    owner_id: server.ownerId,
+    server_instance_id: verifiedInstance ?? sent,
+  };
   let rows = await store.getPackages(tripId);
+  // Any stored row (copy or unfinished download) of another or unknown identity: refuse WITHOUT reading it. It is
+  // neither decrypted nor overwritten (legacy recovery is a later slice; the user can remove it after confirming).
+  if (rows.some((r) => !sameIdentity(r, identity))) {
+    throw lockedError('This device holds an offline copy of this trip saved by a different sign-in or server. Remove it first.');
+  }
   let repaired = false;
   const active = rows.find((r) => r.state === 'active');
   const nowIso = () => io.now().toISOString();
@@ -177,14 +229,9 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     rows = [];
     repaired = true;
   } else if (active?.package_id === manifest.package_id) {
+    // The old sealed manifest is kept. No instance backfill any more: a copy with an unknown identity is locked and
+    // never reaches this point (it is never adopted by the current account).
     await store.touch(tripId, active.package_id, nowIso());
-    // The old sealed manifest is kept here. If the copy was saved from this same URL and owner but without an
-    // instance id (older server), record the one this server just sent with the identical package.
-    const instance = manifestInstance(manifest);
-    if (instance) {
-      const { apiBaseUrl, ownerId } = io.server();
-      await store.backfillInstance(tripId, active.package_id, instance, normalizeBaseUrl(apiBaseUrl), ownerId);
-    }
     await store.deleteDecision(tripId); // the server just served this trip: an earlier "keep" no longer applies
     return { status: 'up_to_date', packageId: manifest.package_id, resumed: 0, repaired };
   }
@@ -209,12 +256,15 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   }
   if (!staged) {
     const sealedManifest = await seal(tripId, manifest.package_id, 'manifest', JSON.stringify(manifest));
-    await write(() => store.putStaging({ trip_id: tripId, package_id: manifest.package_id, manifest_sealed: sealedManifest, trip_end_date: manifest.trip_end_date }));
+    await write(() =>
+      store.putStaging({ trip_id: tripId, package_id: manifest.package_id, manifest_sealed: sealedManifest, trip_end_date: manifest.trip_end_date, ...identity }),
+    );
     staged = (await store.getPackages(tripId)).find((r) => r.package_id === manifest.package_id)!;
   }
   let resumed = 0;
   let done = 0;
   for (const entry of manifest.parts) {
+    sameSignIn();
     if ((await verifyPart(staged, manifest, entry.name, await store.getPart(tripId, manifest.package_id, entry.name))) !== null) {
       resumed += 1;
     } else {
@@ -244,14 +294,8 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
       throw new OfflinePackageError('INTEGRITY_FAILED', `Part "${entry.name}" could not be verified after saving.`);
     }
   }
-  const { apiBaseUrl, ownerId } = io.server();
-  await write(() =>
-    store.activate(tripId, manifest.package_id, nowIso(), {
-      api_base_url: normalizeBaseUrl(apiBaseUrl),
-      owner_id: ownerId,
-      server_instance_id: manifestInstance(manifest),
-    }),
-  );
+  sameSignIn();
+  await write(() => store.activate(tripId, manifest.package_id, nowIso(), identity));
   await store.deleteDecision(tripId); // re-downloaded: any earlier "keep" decision is cleared
   return { status: 'activated', packageId: manifest.package_id, resumed, repaired };
 }
@@ -290,7 +334,13 @@ export function removeTrip(store: PackageStore, tripId: string): Promise<void> {
  * under the same per-trip lock as downloads (so a re-download cannot slip in between the check and the removal).
  * 'gone': nothing stored any more; 'changed': kept, because the copy now records another (or no) identity.
  */
-export function removeTripIfIdentity(store: PackageStore, tripId: string, expected: CopyIdentity): Promise<'removed' | 'gone' | 'changed'> {
+export function removeTripIfIdentity(
+  store: PackageStore,
+  tripId: string,
+  expected: CopyIdentity,
+  /** Evaluated under the lock immediately before the removal; false keeps the copy ('changed'). */
+  guard?: (row: PackageRow) => boolean,
+): Promise<'removed' | 'gone' | 'changed'> {
   return exclusive(tripId, async () => {
     const rows = await store.getPackages(tripId);
     if (rows.length === 0) return 'gone';
@@ -300,7 +350,7 @@ export function removeTripIfIdentity(store: PackageStore, tripId: string, expect
       row.api_base_url === expected.api_base_url &&
       row.owner_id === expected.owner_id &&
       row.server_instance_id === expected.server_instance_id;
-    if (!same) return 'changed';
+    if (!same || (guard && !guard(row))) return 'changed';
     await purgeTrip(store, tripId);
     return 'removed';
   });
@@ -338,47 +388,89 @@ export type CopySummary = {
   lastCheckedAt: string | null;
 };
 
-/** What is on this device, per trip (decrypts only the manifests). */
-export async function listCopies(store: PackageStore): Promise<CopySummary[]> {
+/** A copy the current identity may not read: no title, dates, version or identity, and nothing was decrypted. */
+export type LockedCopy = { kind: 'locked'; tripId: string; packageId: string; sizeBytes: number };
+export type ReadableCopy = { kind: 'readable' } & CopySummary;
+export type CopyView = ReadableCopy | LockedCopy;
+
+/** Only the copies the current identity may read. */
+export const readableCopies = (views: readonly CopyView[]): ReadableCopy[] => views.filter((v): v is ReadableCopy => v.kind === 'readable');
+
+/**
+ * What is on this device, per trip. Access is decided BEFORE anything is decrypted: a trip is readable only when every
+ * stored row of it belongs to the current identity (offline/access.ts); only then is its manifest decrypted. Without
+ * an explicit `ctx` the live session is re-read afterwards, and a changed generation locks everything listed.
+ */
+export async function listCopies(store: PackageStore, ctx?: AccessContext): Promise<CopyView[]> {
+  const c = ctx ?? getAccessContext();
   const byTrip = new Map<string, PackageRow[]>();
   for (const r of await store.listAll()) byTrip.set(r.trip_id, [...(byTrip.get(r.trip_id) ?? []), r]);
-  const out: CopySummary[] = [];
+  const locked = async (tripId: string, packageId: string): Promise<LockedCopy> => ({
+    kind: 'locked',
+    tripId,
+    packageId,
+    sizeBytes: await store.sizeBytes(tripId),
+  });
+  const out: { view: CopyView; order: string }[] = [];
   for (const [tripId, rows] of byTrip) {
     const active = rows.find((r) => r.state === 'active');
     const row = active ?? rows[0];
+    const order = active?.activated_at ?? '';
+    if (!rows.every((r) => decideAccess(r, c).allowed)) {
+      out.push({ view: await locked(tripId, row.package_id), order });
+      continue;
+    }
     const m = await openManifest(row);
     out.push({
-      tripId,
-      state: !active ? 'interrupted' : m ? 'ok' : 'damaged',
-      packageId: row.package_id,
-      title: m?.title ?? null,
-      startDate: m?.trip_start_date ?? null,
-      endDate: m?.trip_end_date ?? null,
-      apiBaseUrl: row.api_base_url ?? null,
-      ownerId: row.owner_id ?? null,
-      serverInstanceId: row.server_instance_id ?? null,
-      versionId: m?.version_id ?? null,
-      versionNumber: m?.version_number ?? null,
-      totalBytes: m?.total_bytes ?? null,
-      activatedAt: active?.activated_at ?? null,
-      lastCheckedAt: active?.last_checked_at ?? null,
+      order,
+      view: {
+        kind: 'readable',
+        tripId,
+        state: !active ? 'interrupted' : m ? 'ok' : 'damaged',
+        packageId: row.package_id,
+        title: m?.title ?? null,
+        startDate: m?.trip_start_date ?? null,
+        endDate: m?.trip_end_date ?? null,
+        // Identity of the ACTIVE copy only: an unfinished download is never matched to a server by the planner
+        // (access above still uses every row's recorded identity).
+        apiBaseUrl: active?.api_base_url ?? null,
+        ownerId: active?.owner_id ?? null,
+        serverInstanceId: active?.server_instance_id ?? null,
+        versionId: m?.version_id ?? null,
+        versionNumber: m?.version_number ?? null,
+        totalBytes: m?.total_bytes ?? null,
+        activatedAt: active?.activated_at ?? null,
+        lastCheckedAt: active?.last_checked_at ?? null,
+      },
     });
   }
-  return out.sort((a, b) => (b.activatedAt ?? '').localeCompare(a.activatedAt ?? ''));
+  const sorted = out.sort((a, b) => b.order.localeCompare(a.order)).map((x) => x.view);
+  if (!ctx && getAccessContext().generation !== c.generation) {
+    // The identity changed while listing: nothing decrypted for the previous one is returned.
+    return Promise.all(sorted.map((v) => (v.kind === 'locked' ? v : locked(v.tripId, v.packageId))));
+  }
+  return sorted;
 }
 
-export async function copyFor(store: PackageStore, tripId: string): Promise<CopySummary | null> {
-  return (await listCopies(store)).find((c) => c.tripId === tripId) ?? null;
+export async function copyFor(store: PackageStore, tripId: string, ctx?: AccessContext): Promise<CopyView | null> {
+  return (await listCopies(store, ctx)).find((c) => c.tripId === tripId) ?? null;
 }
 
 export type LoadResult =
   | { status: 'none' }
+  /** Saved on this device but not readable by the current identity; nothing was decrypted. */
+  | { status: 'locked' }
   | { status: 'corrupt' }
   | { status: 'error'; message: string }
   | { status: 'ok'; trip: OfflineTrip };
 
-/** Reads the active package for display. Any failed check returns `corrupt`: partial data is never shown. */
-export async function loadOfflineTrip(store: PackageStore, tripId: string): Promise<LoadResult> {
+/**
+ * Reads the active package for display. Access is checked before decrypting; without an explicit `ctx` it is
+ * checked again afterwards, so a sign-out or account switch during the read returns `locked` and drops the text.
+ * Any failed integrity check returns `corrupt`: partial data is never shown.
+ */
+export async function loadOfflineTrip(store: PackageStore, tripId: string, ctx?: AccessContext): Promise<LoadResult> {
+  const c = ctx ?? getAccessContext();
   // Any failure that does not PROVE the copy unreadable (database busy, keystore unavailable…) is reported as an
   // error to retry; only definitive failures are "corrupt". Nothing here ever deletes data.
   let active;
@@ -387,6 +479,7 @@ export async function loadOfflineTrip(store: PackageStore, tripId: string): Prom
   try {
     active = await store.readActive(tripId);
     if (!active) return { status: 'none' };
+    if (!decideAccess(active.row, c).allowed) return { status: 'locked' };
     manifest = await openManifest(active.row);
     if (!manifest) return { status: 'corrupt' };
     for (const name of PART_NAMES) {
@@ -396,6 +489,10 @@ export async function loadOfflineTrip(store: PackageStore, tripId: string): Prom
     }
   } catch (e) {
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };
+  }
+  if (!ctx) {
+    const now = getAccessContext();
+    if (now.generation !== c.generation || !decideAccess(active.row, now).allowed) return { status: 'locked' };
   }
   return {
     status: 'ok',

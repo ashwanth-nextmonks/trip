@@ -2,6 +2,8 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 
+import { accessAllowedState } from '../auth/session';
+import { useAccessContext } from '../auth/useAccess';
 import { describeError } from '../hooks/useLoad';
 import { keepCopy, removeCopyAfterAsk } from '../offline';
 import { askTitle, decideLater, dismissNotice, getPrompts, registerPromptViewer, subscribePrompts } from '../offline/prompts';
@@ -140,7 +142,11 @@ function AskCard({ ask, onRemoved }: { ask: Ask; onRemoved?: (tripId: string) =>
  */
 export function OfflineCopyPrompts({ tripId, onRemoved }: { tripId?: string; onRemoved?: (tripId: string) => void }) {
   const { asks, notices } = usePrompts();
+  const { state } = useAccessContext();
   useFocusEffect(useCallback(() => registerPromptViewer(tripId ?? null), [tripId]));
+  // Questions and notices name trips: nothing is shown while copies are locked. (They are also cleared whenever the
+  // session generation changes, and runs for a previous identity publish nothing; this is a further safeguard.)
+  if (!accessAllowedState(state)) return null;
   const mine = <T extends { tripId: string }>(xs: T[]) => (tripId ? xs.filter((x) => x.tripId === tripId) : xs);
   return (
     <>

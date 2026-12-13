@@ -36,11 +36,17 @@ export function memoryStore(): PackageStore & {
           state: 'staging',
           activated_at: null,
           last_checked_at: null,
-          api_base_url: null,
-          owner_id: null,
-          server_instance_id: null,
+          api_base_url: r.api_base_url ?? null,
+          owner_id: r.owner_id ?? null,
+          server_instance_id: r.server_instance_id ?? null,
         });
       }
+    },
+    async sizeBytes(t) {
+      let n = 0;
+      for (const r of rows.values()) if (r.trip_id === t) n += r.manifest_sealed.length;
+      for (const [k, v] of parts) if (k.startsWith(`${t}|`)) n += v.length;
+      return n;
     },
     async getPart(t, p, n: PartName) {
       return parts.get(pk(t, p, n)) ?? null;

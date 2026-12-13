@@ -4,6 +4,7 @@
 import { STATUS_TIMEOUT_MS, getTripStatus, parseTripStatus } from '../api/client';
 import { offlineStore, reconcileOfflineCopies, removeAllOfflineData } from '../offline';
 import { destroyKey } from '../offline/crypto';
+import { getAccessContext } from '../auth/session';
 import { downloadPackage, listCopies } from '../offline/package';
 import { getPrompts, resetPrompts } from '../offline/prompts';
 import { INSTANCE, TRIP, fakeIo } from '../test-utils/offline';
@@ -122,8 +123,6 @@ describe('(e) end to end: no failure of the status check removes a copy', () => 
     ['network error', () => Promise.reject(new TypeError('Network request failed'))],
     ['500', () => reply({ detail: { code: 'INTERNAL', message: 'x' } }, 500)],
     ['503', () => reply(null, 503)],
-    ['401', () => reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401)],
-    ['403', () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403)],
     ['404 without tombstone', notFound],
     ['malformed JSON', () => ({ ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('bad')) })],
     ['{}', () => reply({})],
@@ -137,6 +136,21 @@ describe('(e) end to end: no failure of the status check removes a copy', () => 
     await reconcileOfflineCopies([]);
     expect((await listCopies(offlineStore)).map((c) => c.tripId)).toEqual([TRIP]);
     expect(getPrompts().asks.map((a) => a.tripId)).toEqual([TRIP]);
+    expect(getPrompts().notices).toEqual([]);
+  });
+
+  // WP-OFFLINE-GAPS policy G: an authoritative 401/403 locks the session (copy, bookings and key kept) instead of
+  // asking about the copy; the question would name a trip the session may no longer show.
+  it.each([
+    ['401', () => reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401)],
+    ['403', () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403)],
+  ])('%s: kept, session locked, not asked', async (_n, res) => {
+    await downloadPackage(offlineStore, fakeIo('a', TRIP), TRIP);
+    mockFetch.mockImplementation(async () => res());
+    await reconcileOfflineCopies([]);
+    expect(getAccessContext().state).toBe('rejected');
+    expect((await listCopies(offlineStore)).map((c) => [c.tripId, c.kind])).toEqual([[TRIP, 'locked']]);
+    expect(getPrompts().asks).toEqual([]);
     expect(getPrompts().notices).toEqual([]);
   });
 
