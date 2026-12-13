@@ -1,5 +1,7 @@
 import { randomUUID } from 'expo-crypto';
 
+import { createAuthClient, type AuthClient } from '../auth';
+
 // Development: set EXPO_PUBLIC_API_URL to your computer's LAN IP (never localhost on a phone).
 // Any non-development build must use an explicit https:// URL; otherwise every request fails closed.
 export const APP_VARIANT = process.env.EXPO_PUBLIC_APP_VARIANT ?? (__DEV__ ? 'development' : 'production');
@@ -10,8 +12,53 @@ export function apiConfigError(url: string = API_URL, variant: string = APP_VARI
   if (variant !== 'development' && !url.startsWith('https://')) return 'This build requires a secure (https) server address.';
   return null;
 }
-// Development-only identity; the server refuses this auth mode outside development/test.
+// Default development user (first launch of a development build only); the server refuses this auth mode outside
+// development/test. Requests take their identity from the current AuthClient, never from this constant directly.
 export const DEV_USER = process.env.EXPO_PUBLIC_DEV_USER || 'dev-traveler';
+
+let authClient: AuthClient | null = null;
+
+/** The AuthClient that supplies request headers (created on first use for this build's variant). */
+export function getAuthClient(): AuthClient {
+  authClient ??= createAuthClient(APP_VARIANT, DEV_USER);
+  return authClient;
+}
+
+export function setAuthClient(client: AuthClient): void {
+  authClient = client;
+}
+
+/** Called when the CURRENT credential was rejected (401/403); registered by src/auth/session.ts. */
+let unauthorizedListener: (() => void) | null = null;
+export function setUnauthorizedListener(fn: (() => void) | null): void {
+  unauthorizedListener = fn;
+}
+
+const sameHeaders = (a: Record<string, string>, b: Record<string, string>) => {
+  const ka = Object.keys(a).sort();
+  const kb = Object.keys(b).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i] && a[k] === b[k]);
+};
+
+/**
+ * A 401/403 locks the session only if the request was sent by the current client with the headers it would send
+ * now: a stale request from before a sign-out or account switch must not lock the identity that replaced it.
+ */
+async function handleUnauthorized(client: AuthClient, sent: Record<string, string>): Promise<void> {
+  let current = false;
+  try {
+    current = client === getAuthClient() && sameHeaders(sent, await client.headers());
+  } catch {
+    current = false; // cannot tell whether it was the current credential: do not lock on a maybe-stale answer
+  }
+  if (!current) return;
+  try {
+    await client.onUnauthorized(sent);
+  } catch {
+    // clearing the credential is best effort; the session is still locked below
+  }
+  unauthorizedListener?.();
+}
 
 export class ApiError extends Error {
   constructor(
@@ -32,7 +79,14 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<Response> {
   const configError = apiConfigError();
   if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
-  const headers: Record<string, string> = { 'X-Dev-User': DEV_USER, Accept: 'application/json' };
+  const client = getAuthClient();
+  let authHeaders: Record<string, string>;
+  try {
+    authHeaders = client.peekHeaders?.() ?? (await client.headers());
+  } catch {
+    authHeaders = {}; // identity unreadable: send none (the server answers 401), never a guessed one
+  }
+  const headers: Record<string, string> = { ...authHeaders, Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method === 'POST' || method === 'PATCH') headers['Idempotency-Key'] = idempotencyKey ?? randomUUID();
   let res: Response;
@@ -47,6 +101,7 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
   if (!res.ok) {
+    if (res.status === 401 || res.status === 403) await handleUnauthorized(client, authHeaders);
     const data = await res.json().catch(() => null);
     const detail = data && typeof data.detail === 'object' && data.detail !== null ? data.detail : {};
     const message = typeof detail.message === 'string' ? detail.message : `Request failed (${res.status})`;
