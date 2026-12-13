@@ -16,7 +16,7 @@ RANDOM_IDS = [
     "B75845C6-803A-5748-8E47-704321F0D1C0",
     "8a40edbb212f11d84321906f336f45cc",
     "3d4a9921305e144bf7b216c197ef4d8762d9da23907cd5defa87f8c886d4321b",
-    "4321432143214321",
+    "4321a2b3c4d5e6f708192a3b4c5d6e7f80912345",  # sha1-length
 ]
 
 
@@ -38,6 +38,12 @@ def test_random_identifiers_containing_the_value_are_not_leaks(ident):
         str({"duration_s": QA_DURATION_S}),
         f"{RANDOM_IDS[0]} {QA_DURATION_S}",
         f"{RANDOM_IDS[0]}|{QA_DURATION_S}",
+        # Plain numbers are never treated as identifiers, however long.
+        json.dumps({"duration_ns": QA_DURATION_S * 10**12}),
+        json.dumps({"ratio": 0.43210000000000004}),
+        "eta_4321000000000000",
+        "4321432143214321",
+        "/legs/4321abcdef01234567/",
     ],
 )
 def test_real_leaks_are_caught(body):
