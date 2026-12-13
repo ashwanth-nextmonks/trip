@@ -201,7 +201,7 @@ npm run lint ; npm run typecheck ; npm test ; npx expo-doctor
 | `RuntimeError: AUTH_MODE=dev is only allowed when APP_ENV is development or test` | Set `$env:APP_ENV = "development"` in that terminal |
 | `RuntimeError: AUTH_MODE=oidc requires ...` or `OIDC_ALGORITHMS must not include ...` | OIDC configuration is incomplete or unsafe. Locally, use `$env:AUTH_MODE = "dev"` |
 | `RuntimeError: AI_PROVIDER is not a registered provider` / `... EDIT_PROPOSER_AI are both set and disagree` | Use `mock` or `disabled`; remove the old `EDIT_PROPOSER_AI` variable |
-| Consent or AI endpoints fail with `no such table: ai_usage` / `no such column: ai_consents.provider_id` | Run `.\.venv\Scriptslembic upgrade head` and restart uvicorn |
+| Consent or AI endpoints fail with `no such table: ai_usage` / `no such column: ai_consents.provider_id` | Run `.\.venv\Scripts\alembic upgrade head` and restart uvicorn |
 | App says "AI assistant is turned off on this server" | `AI_PROVIDER=disabled` or `AI_MONTHLY_TOKEN_CAP=0`. The rule-based editor still works |
 | Release build says "This build uses development sign-in, which is only allowed in development builds." | Release builds refuse `EXPO_PUBLIC_AUTH_MODE=dev`. No production sign-in exists yet (ADR 0003) |
 | App shows "Cannot reach the trip server" | Wrong `EXPO_PUBLIC_API_URL` (emulator `http://10.0.2.2:8000`; USB phone `http://127.0.0.1:8000` with `adb reverse tcp:8000 tcp:8000`), or the API is not running. Restart Metro with `-c` after editing `.env` |
