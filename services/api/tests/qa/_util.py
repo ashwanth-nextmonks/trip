@@ -8,12 +8,13 @@ import re
 import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
 
+from app import clock
 from app.db import Base, Database
 from app.engine.validators import ACK_RESOLUTIONS
 from app.live_intel.contracts import FactEnvelope, RouteLegFact
@@ -224,7 +225,7 @@ def envelope(
     provider: str = "qa-licensed-router",
     fetched_now: bool = False,
 ) -> FactEnvelope:
-    now = datetime.now(UTC)
+    now = clock.utcnow()  # the server's clock, so freshness is judged against the same instant
     checked, expires = (
         (now - timedelta(hours=2), now - timedelta(hours=1))
         if expired
@@ -245,6 +246,22 @@ def envelope(
 
 
 QA_DURATION_S = 4321  # distinctive value: must never surface in any response
+
+# Random identifiers (uuids, md5/sha256 hex) are scrubbed before searching for a leaked value: a plain substring
+# check failed whenever a generated id happened to contain "4321" (about 1 fresh trip in 150 in a measured run).
+_RANDOM_ID_RE = re.compile(
+    r"(?<![0-9A-Za-z])(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9a-fA-F]{16,})"
+    r"(?![0-9A-Za-z])"
+)
+
+
+def leaked(value: int | str, text: str) -> bool:
+    """True when `value` appears anywhere in `text` outside a random identifier."""
+    return str(value) in _RANDOM_ID_RE.sub("<id>", text)
+
+
+def assert_no_duration_leak(text: str, value: int | str = QA_DURATION_S) -> None:
+    assert not leaked(value, text), f"{value} leaked into: {_RANDOM_ID_RE.sub('<id>', text)[:2000]}"
 
 
 class KnownRouting:
