@@ -8,6 +8,7 @@ import { useAccessContext } from '../auth/useAccess';
 import { AccountPanel } from '../components/AccountPanel';
 import { LockedCopyCard } from '../components/LockedCopyCard';
 import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
+import { RetentionAdviceCard } from '../components/RetentionAdviceCard';
 import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
@@ -181,6 +182,7 @@ export function TripListScreen() {
         <Card>
           <Heading>Saved on this device</Heading>
           {trips.offline && <Body muted>No connection. These offline copies can be read without a connection.</Body>}
+          <RetentionAdviceCard copies={offlineCopies} onChanged={() => void loadOfflineCopies()} />
           {offlineCopies.map((c, i) =>
             c.kind === 'locked' ? (
               <LockedCopyCard

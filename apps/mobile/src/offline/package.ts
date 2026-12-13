@@ -24,8 +24,8 @@ import {
 export const STORAGE_RESERVE_BYTES = 200 * 1024 * 1024;
 /** After this long without a successful refresh the copy is called out as possibly out of date. */
 export const STALE_AFTER_MS = 24 * 3600 * 1000;
-/** Device copies are removed this long after the trip's last day (same rule as docs/PRIVACY.md). */
-export const RETAIN_AFTER_TRIP_DAYS = 30;
+// There is deliberately no age-based deletion: a trip's age never removes its copy or key (WP-OFFLINE-GAPS slice 7).
+// Old copies only get a storage recommendation (offline/retention.ts).
 
 export type DownloadCode =
   | 'INVALID_MANIFEST'
@@ -297,6 +297,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   sameSignIn();
   await write(() => store.activate(tripId, manifest.package_id, nowIso(), identity));
   await store.deleteDecision(tripId); // re-downloaded: any earlier "keep" decision is cleared
+  await store.deleteRetentionChoice(tripId); // new package: a storage choice made for the old one no longer applies
   return { status: 'activated', packageId: manifest.package_id, resumed, repaired };
 }
 
@@ -620,27 +621,14 @@ export async function loadOfflineTrip(store: PackageStore, tripId: string, ctx?:
 }
 
 /**
- * Startup housekeeping:
- * - removes copies 30 days after the trip's last day (readable without decrypting);
- * - removes parts left without a package row.
- * It deliberately takes no server data: what the server lists (or fails to list) never removes a copy. Only a
- * confirmed deletion does, via offline/reconcile.ts.
+ * Startup housekeeping: removes only parts left without a package row (crash leftovers). It never removes a copy:
+ * not because of the trip's age (old copies get a storage recommendation instead, offline/retention.ts), and not
+ * because of anything the server lists or fails to list. Only the user, or a confirmed deletion from the copy's own
+ * server (offline/reconcile.ts), removes a copy. Always returns [] (no trip removed); `_now` is kept for callers.
  */
-export async function sweep(store: PackageStore, now: Date): Promise<string[]> {
-  const removed: string[] = [];
-  const tripIds = [...new Set((await store.listAll()).map((r) => r.trip_id))];
-  for (const tripId of tripIds) {
-    const rows = await store.getPackages(tripId);
-    const end = rows[0]?.trip_end_date;
-    const expired = end ? now.getTime() > new Date(`${end}T00:00:00Z`).getTime() + (RETAIN_AFTER_TRIP_DAYS + 1) * 86_400_000 : false;
-    if (expired) {
-      if (inFlight.has(tripId)) continue;
-      await removeTrip(store, tripId);
-      removed.push(tripId);
-    }
-  }
+export async function sweep(store: PackageStore, _now?: Date): Promise<string[]> {
   await store.deleteOrphans();
-  return removed;
+  return [];
 }
 
 /** Freshness of the device copy itself (when it was last confirmed against the server). */

@@ -1,9 +1,10 @@
 import * as SQLite from 'expo-sqlite';
 
-import type { CopyIdentity, KeepDecision, PackageRow, PackageStore, PartName } from './types';
+import type { CopyIdentity, KeepDecision, PackageRow, PackageStore, PartName, RetentionChoice } from './types';
 
 // App-private SQLite database. Payloads and the manifest are sealed (see crypto.ts); only ids, state, the trip end
-// date (retention), timestamps, the server identity a copy came from and keep decisions are in clear. SQLite gives crash-safe, atomic activation. secure_delete zeroes
+// date (storage recommendation only; age never deletes a copy), timestamps, the server identity a copy came from,
+// keep decisions and retention choices are in clear. SQLite gives crash-safe, atomic activation. secure_delete zeroes
 // deleted content and the WAL is truncated after deletions, so removed (already unreadable) ciphertext does not
 // linger. Android backup of this database is disabled in app.json.
 const SCHEMA = `
@@ -42,20 +43,34 @@ CREATE TABLE IF NOT EXISTS offline_keep_decisions (
 const PKGS = 'offline_packages_v2';
 const PARTS = 'offline_parts_v2';
 const DECISIONS = 'offline_keep_decisions';
-/** Bumped by `migrate`; databases at an older version get the missing columns added. */
-export const SCHEMA_VERSION = 1;
+const RETENTION = 'offline_retention_choices';
+/** Bumped by `migrate`; databases at an older version get the missing parts added (additive only). */
+export const SCHEMA_VERSION = 2;
 const IDENTITY_COLUMNS = ['api_base_url', 'owner_id', 'server_instance_id'] as const;
 
 /**
- * Version 1 adds the server identity columns (nullable: rows that existed before stay NULL = unknown, which means
- * "ask the user", never "deleted"). Guarded by PRAGMA user_version and idempotent per column, so an interrupted
- * upgrade simply completes on the next open.
+ * Additive, idempotent upgrades guarded by PRAGMA user_version; an interrupted upgrade simply completes on the next
+ * open, and no step drops or rewrites existing rows.
+ * - Version 1 adds the server identity columns (nullable: rows that existed before stay NULL = unknown = locked).
+ * - Version 2 adds the retention-choice table (WP-OFFLINE-GAPS slice 7: age never deletes a copy; an old copy only
+ *   gets a storage recommendation, and the user's Keep / Decide later answer is stored here).
  */
 async function migrate(d: SQLite.SQLiteDatabase): Promise<void> {
-  const v = await d.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if ((v?.user_version ?? 0) >= SCHEMA_VERSION) return;
-  const have = new Set((await d.getAllAsync<{ name: string }>(`PRAGMA table_info(${PKGS})`)).map((c) => c.name));
-  for (const col of IDENTITY_COLUMNS) if (!have.has(col)) await d.execAsync(`ALTER TABLE ${PKGS} ADD COLUMN ${col} TEXT`);
+  const v = (await d.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version ?? 0;
+  if (v >= SCHEMA_VERSION) return;
+  if (v < 1) {
+    const have = new Set((await d.getAllAsync<{ name: string }>(`PRAGMA table_info(${PKGS})`)).map((c) => c.name));
+    for (const col of IDENTITY_COLUMNS) if (!have.has(col)) await d.execAsync(`ALTER TABLE ${PKGS} ADD COLUMN ${col} TEXT`);
+  }
+  if (v < 2) {
+    await d.execAsync(`CREATE TABLE IF NOT EXISTS ${RETENTION} (
+      trip_id TEXT PRIMARY KEY NOT NULL,
+      package_id TEXT NOT NULL,
+      choice TEXT NOT NULL CHECK (choice IN ('keep', 'later')),
+      decided_at TEXT NOT NULL,
+      remind_after TEXT NOT NULL
+    )`);
+  }
   await d.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
 
@@ -199,6 +214,7 @@ const impl: PackageStore = {
   },
   async deleteTrip(tripId) {
     const d = await db();
+    await d.runAsync(`DELETE FROM ${RETENTION} WHERE trip_id = ?`, tripId);
     await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ?`, tripId);
     await d.runAsync(`DELETE FROM ${PKGS} WHERE trip_id = ?`, tripId);
     await d.runAsync(`DELETE FROM ${PARTS} WHERE trip_id = ?`, tripId); // belt and braces besides the cascade
@@ -214,6 +230,7 @@ const impl: PackageStore = {
   },
   async deleteAll() {
     const d = await db();
+    await d.runAsync(`DELETE FROM ${RETENTION}`);
     await d.runAsync(`DELETE FROM ${DECISIONS}`);
     await d.runAsync(`DELETE FROM ${PARTS}`);
     await d.runAsync(`DELETE FROM ${PKGS}`);
@@ -239,6 +256,20 @@ const impl: PackageStore = {
     const d = await db();
     if (serverKey === undefined) await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ?`, tripId);
     else await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ? AND server_key = ?`, tripId, serverKey);
+  },
+  async getRetentionChoices() {
+    return (await db()).getAllAsync<RetentionChoice>(`SELECT trip_id, package_id, choice, decided_at, remind_after FROM ${RETENTION}`);
+  },
+  async putRetentionChoice(c) {
+    // Only while that package is the trip's active copy: a choice is never stored for a copy that is gone or replaced.
+    await (await db()).runAsync(
+      `INSERT OR REPLACE INTO ${RETENTION} (trip_id, package_id, choice, decided_at, remind_after)
+       SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ${PKGS} WHERE trip_id = ? AND package_id = ? AND state = 'active')`,
+      c.trip_id, c.package_id, c.choice, c.decided_at, c.remind_after, c.trip_id, c.package_id,
+    );
+  },
+  async deleteRetentionChoice(tripId) {
+    await (await db()).runAsync(`DELETE FROM ${RETENTION} WHERE trip_id = ?`, tripId);
   },
 };
 

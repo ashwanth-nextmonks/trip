@@ -44,7 +44,7 @@ export type KnownIdentity = { api_base_url: string; owner_id: string; server_ins
 
 /**
  * One row per package. At most one `active` package per trip; `staging` holds an in-progress download. Only ids,
- * state, the trip end date (for the retention sweep), timestamps and the server identity are stored in clear; the
+ * state, the trip end date (for the storage recommendation; age never deletes a copy), timestamps and the server identity are stored in clear; the
  * manifest, including the trip title, is sealed like the parts. Identity columns are NULL for rows written before
  * they existed and for staged (not yet activated) packages.
  */
@@ -68,6 +68,19 @@ export type KeepDecision = {
   server_key: string;
   server_instance_id: string | null;
   decided_at: string;
+};
+
+/**
+ * The user's answer to the storage recommendation for an old copy (offline/retention.ts). Bound to the package it
+ * was given for: a re-download (new package_id) makes it void. `remind_after` is when the recommendation may be
+ * shown again. Stored next to the copies; removed with the copy and with every copy. No trip content.
+ */
+export type RetentionChoice = {
+  trip_id: string;
+  package_id: string;
+  choice: 'keep' | 'later';
+  decided_at: string;
+  remind_after: string;
 };
 
 /**
@@ -106,12 +119,19 @@ export interface PackageStore {
    * `identity` and at least one field is NULL. A known field is never overwritten. Returns whether the row changed.
    */
   bindLegacyIdentity(tripId: string, packageId: string, identity: KnownIdentity): Promise<boolean>;
-  /** Removes the trip's packages, parts and keep decisions. */
+  /** Removes the trip's packages, parts, keep decisions and retention choice. */
   deleteTrip(tripId: string): Promise<void>;
   /** Removes parts whose package row no longer exists. Returns how many were removed. */
   deleteOrphans(): Promise<number>;
-  /** Removes every package, part and keep decision. */
+  /** Removes every package, part, keep decision and retention choice. */
   deleteAll(): Promise<void>;
+  getRetentionChoices(): Promise<RetentionChoice[]>;
+  /**
+   * Stores (or replaces) the trip's retention choice, only while the trip's ACTIVE package is `choice.package_id`
+   * (a choice never outlives, or is attached to another version of, the copy it is about).
+   */
+  putRetentionChoice(choice: RetentionChoice): Promise<void>;
+  deleteRetentionChoice(tripId: string): Promise<void>;
   getDecisions(): Promise<KeepDecision[]>;
   /** Stores (or replaces) a decision, only while the trip still has a copy on the device. */
   putDecision(decision: KeepDecision): Promise<void>;

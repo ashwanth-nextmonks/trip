@@ -1,14 +1,16 @@
-import type { KeepDecision, PackageRow, PackageStore, PartName } from './types';
+import type { KeepDecision, PackageRow, PackageStore, PartName, RetentionChoice } from './types';
 
 /** In-memory PackageStore with the same contract as the SQLite one (used by unit tests). */
 export function memoryStore(): PackageStore & {
   parts: Map<string, string>;
   rows: Map<string, PackageRow>;
   decisions: Map<string, KeepDecision>;
+  retention: Map<string, RetentionChoice>;
 } {
   const rows = new Map<string, PackageRow>();
   const parts = new Map<string, string>();
   const decisions = new Map<string, KeepDecision>();
+  const retention = new Map<string, RetentionChoice>();
   const rk = (t: string, p: string) => `${t}|${p}`;
   const pk = (t: string, p: string, n: string) => `${t}|${p}|${n}`;
   const dk = (t: string, s: string) => JSON.stringify([t, s]);
@@ -23,6 +25,7 @@ export function memoryStore(): PackageStore & {
     rows,
     parts,
     decisions,
+    retention,
     async getPackages(tripId) {
       return [...rows.values()].filter((r) => r.trip_id === tripId).map((r) => ({ ...r }));
     },
@@ -106,6 +109,7 @@ export function memoryStore(): PackageStore & {
       for (const r of [...rows.values()]) if (r.trip_id === t) dropPackage(t, r.package_id);
       for (const k of [...parts.keys()]) if (k.startsWith(`${t}|`)) parts.delete(k);
       dropDecisions(t);
+      retention.delete(t);
     },
     async deleteOrphans() {
       let n = 0;
@@ -122,6 +126,16 @@ export function memoryStore(): PackageStore & {
       rows.clear();
       parts.clear();
       decisions.clear();
+      retention.clear();
+    },
+    async getRetentionChoices() {
+      return [...retention.values()].map((c) => ({ ...c }));
+    },
+    async putRetentionChoice(c) {
+      if (rows.get(rk(c.trip_id, c.package_id))?.state === 'active') retention.set(c.trip_id, { ...c });
+    },
+    async deleteRetentionChoice(t) {
+      retention.delete(t);
     },
     async getDecisions() {
       return [...decisions.values()].map((d) => ({ ...d }));

@@ -484,7 +484,7 @@ describe('teardown: previously decrypted content is cleared on sign-out (real ro
 
   it('render the copy, sign out: the old title is gone, prompts cleared, cached keys dropped, back at the root', async () => {
     await seed();
-    // Retention housekeeping is not under test here (the synthetic trip ended more than 30 days before today).
+    // Startup housekeeping is not under test here (it only removes orphaned parts and legacy snapshots).
     jest.spyOn(offline, 'startupHousekeeping').mockResolvedValue();
     // The real layout declares every app route; this test provides only two of them. Other warnings still print.
     const warn = console.warn;

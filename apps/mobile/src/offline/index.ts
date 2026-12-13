@@ -30,8 +30,9 @@ import {
   type StatusOf,
 } from './reconcile';
 import { decideAccess } from './access';
+import { remindAfter, type RetentionAdvice } from './retention';
 import { sqliteStore } from './sqliteStore';
-import type { KeepDecision } from './types';
+import type { KeepDecision, RetentionChoice } from './types';
 
 export const offlineStore = sqliteStore;
 
@@ -75,9 +76,9 @@ export const removeAllOfflineData = async (): Promise<void> => {
 };
 
 /**
- * Run at app start. Applies the retention rule to offline copies, removes orphaned parts, and retires the legacy
- * automatic snapshots (an unencrypted copy written without the user asking; replaced by the user-controlled,
- * encrypted offline package).
+ * Run at app start. Removes orphaned parts and retires the legacy automatic snapshots (an unencrypted copy written
+ * without the user asking; replaced by the user-controlled, encrypted offline package). It never removes an offline
+ * copy: a trip's age only leads to a storage recommendation on the trip list (offline/retention.ts).
  */
 export async function startupHousekeeping(now: Date = new Date()): Promise<void> {
   try {
@@ -90,6 +91,21 @@ export async function startupHousekeeping(now: Date = new Date()): Promise<void>
   } catch {
     // ignore
   }
+}
+
+/**
+ * The user's answer to the storage recommendation: "Keep" (asked again after 180 days) or "Decide later" (after 30
+ * days), for this package only. Stored only while that package is still the trip's active copy. "Remove" is
+ * `removeTripOffline` (this device only; the trip on the server is never deleted).
+ */
+export async function chooseRetention(advice: Pick<RetentionAdvice, 'tripId' | 'packageId'>, choice: RetentionChoice['choice'], now: Date = new Date()): Promise<void> {
+  await offlineStore.putRetentionChoice({
+    trip_id: advice.tripId,
+    package_id: advice.packageId,
+    choice,
+    decided_at: now.toISOString(),
+    remind_after: remindAfter(choice, now),
+  });
 }
 
 /** What the device held when a run started; the status calls that follow can take up to their timeout. */

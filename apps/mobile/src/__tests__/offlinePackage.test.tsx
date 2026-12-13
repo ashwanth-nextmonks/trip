@@ -270,12 +270,16 @@ describe('removal, retention and reconciliation', () => {
     await expect(open(TRIP, pkg, name, payload)).rejects.toThrow();
   });
 
-  it('copies are removed 30 days after the trip ends', async () => {
+  it('copies are never removed because of the trip’s age (formerly: removed 30 days after the trip ends)', async () => {
+    // WP-OFFLINE-GAPS slice 7 replaced the 30-day deletion with a storage recommendation (offline/retention.ts).
+    // Former expectation: sweep(store, 2026-11-28T12:00Z) returned [TRIP] and left no rows or parts.
     const store = memoryStore();
     await downloadPackage(store, fakeIo(), TRIP);
+    const before = store.rows.size + store.parts.size;
     expect(await sweep(store, new Date('2026-11-26T00:00:00Z'))).toEqual([]); // end 10-27 + 30 days
-    expect(await sweep(store, new Date('2026-11-28T12:00:00Z'))).toEqual([TRIP]);
-    expect(store.rows.size + store.parts.size).toBe(0);
+    expect(await sweep(store, new Date('2026-11-28T12:00:00Z'))).toEqual([]);
+    expect(store.rows.size + store.parts.size).toBe(before);
+    expect((await loadOfflineTrip(store, TRIP)).status).toBe('ok');
   });
 
   it('the sweep never removes a copy because its trip is missing from a server list', async () => {

@@ -133,7 +133,8 @@ describe('real SQLite store: server identity and keep decisions (WP-OFFLINE)', (
       INSERT INTO offline_packages_v2 VALUES ('${TRIP}', 'p-old', 'active', 'sealed', '2026-10-27', '${NOW.toISOString()}', NULL);`);
     const [row] = await fresh.listAll();
     expect(row).toMatchObject({ trip_id: TRIP, package_id: 'p-old', api_base_url: null, owner_id: null, server_instance_id: null });
-    expect(await old.getAllAsync<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    // Was { user_version: 1 }; WP-OFFLINE-GAPS slice 7 adds the additive version 2 (retention choices) on top.
+    expect(await old.getAllAsync<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
     // and the decision table exists and works against the upgraded rows
     await fresh.putDecision(decision(TRIP));
     expect(await fresh.getDecisions()).toEqual([decision(TRIP)]);
@@ -149,6 +150,60 @@ describe('real SQLite store: server identity and keep decisions (WP-OFFLINE)', (
     await store.backfillInstance(TRIP, 'p1', 'fresh', IDENTITY.api_base_url, 'owner-1');
     await store.backfillInstance(TRIP, 'p1', 'later', IDENTITY.api_base_url, 'owner-1');
     expect((await store.getPackages(TRIP))[0]).toMatchObject({ ...IDENTITY, server_instance_id: 'fresh' });
+  });
+
+  it('a version-1 database is upgraded to version 2 additively: packages, parts, identities and decisions survive', async () => {
+    let fresh!: PackageStore;
+    let SQLite!: { openDatabaseAsync: (n: string) => Promise<{ execAsync(s: string): Promise<void>; getAllAsync<T>(s: string): Promise<T[]> }> };
+    jest.isolateModules(() => {
+      SQLite = require('expo-sqlite');
+      (SQLite as unknown as { resetDatabases(): void }).resetDatabases();
+      fresh = require('../offline/sqliteStore').sqliteStore;
+    });
+    const old = await SQLite.openDatabaseAsync('offline-packages.db');
+    // Exactly what a version-1 build created (its SCHEMA plus the version-1 identity columns).
+    await old.execAsync(`
+      CREATE TABLE offline_packages_v2 (trip_id TEXT NOT NULL, package_id TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('staging', 'active')), manifest_sealed TEXT NOT NULL, trip_end_date TEXT NOT NULL,
+        activated_at TEXT, last_checked_at TEXT, api_base_url TEXT, owner_id TEXT, server_instance_id TEXT, PRIMARY KEY (trip_id, package_id));
+      CREATE TABLE offline_parts_v2 (trip_id TEXT NOT NULL, package_id TEXT NOT NULL, name TEXT NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY (trip_id, package_id, name));
+      CREATE TABLE offline_keep_decisions (trip_id TEXT NOT NULL, server_key TEXT NOT NULL, server_instance_id TEXT, decided_at TEXT NOT NULL,
+        PRIMARY KEY (trip_id, server_key));
+      INSERT INTO offline_packages_v2 VALUES ('${TRIP}', 'p-v1', 'active', 'sealed', '2025-01-02', '${NOW.toISOString()}', NULL,
+        'https://api.synthetic.invalid', 'owner-1', 'instance-1');
+      INSERT INTO offline_parts_v2 VALUES ('${TRIP}', 'p-v1', 'itinerary', 'sealed-part');
+      INSERT INTO offline_keep_decisions VALUES ('${TRIP}', 'k1', NULL, '${NOW.toISOString()}');
+      PRAGMA user_version = 1;`);
+    expect(await fresh.listAll()).toEqual([
+      expect.objectContaining({ trip_id: TRIP, package_id: 'p-v1', trip_end_date: '2025-01-02', ...IDENTITY }),
+    ]);
+    expect(await fresh.getPart(TRIP, 'p-v1', 'itinerary')).toBe('sealed-part');
+    expect(await fresh.getDecisions()).toEqual([{ trip_id: TRIP, server_key: 'k1', server_instance_id: null, decided_at: NOW.toISOString() }]);
+    expect(await old.getAllAsync<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 2 }]);
+    // The new table works, enforces its CHECK, and needs the active package it is about.
+    const choice = { trip_id: TRIP, package_id: 'p-v1', choice: 'keep' as const, decided_at: NOW.toISOString(), remind_after: '2027-04-20T08:00:00.000Z' };
+    await fresh.putRetentionChoice({ ...choice, package_id: 'not-stored' });
+    expect(await fresh.getRetentionChoices()).toEqual([]);
+    await fresh.putRetentionChoice(choice);
+    expect(await fresh.getRetentionChoices()).toEqual([choice]);
+    await expect(old.execAsync(`INSERT OR REPLACE INTO offline_retention_choices VALUES ('${TRIP}', 'p-v1', 'forever', 'x', 'y')`)).rejects.toThrow(/CHECK/);
+    // Opening again is a no-op (already at version 2): nothing is dropped.
+    expect((await fresh.listAll()).length).toBe(1);
+  });
+
+  it('retention choices are removed with the copy and with every copy', async () => {
+    const at = NOW.toISOString();
+    for (const [trip, pkg] of [[TRIP, 'p1'], [OTHER, 'p2']]) {
+      await store.putStaging({ trip_id: trip, package_id: pkg, manifest_sealed: 'sealed', trip_end_date: '2026-10-27' });
+      await store.activate(trip, pkg, at, IDENTITY);
+      await store.putRetentionChoice({ trip_id: trip, package_id: pkg, choice: 'later', decided_at: at, remind_after: at });
+    }
+    expect((await store.getRetentionChoices()).map((c) => c.trip_id).sort()).toEqual([TRIP, OTHER].sort());
+    await store.deleteTrip(TRIP);
+    expect((await store.getRetentionChoices()).map((c) => c.trip_id)).toEqual([OTHER]);
+    await store.deleteAll();
+    expect(await store.getRetentionChoices()).toEqual([]);
   });
 
   it('bindLegacyIdentity fills only NULL fields of the active row and never overwrites a known one (WP-OFFLINE-GAPS)', async () => {
