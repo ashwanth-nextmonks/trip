@@ -278,12 +278,20 @@ describe('removal, retention and reconciliation', () => {
     expect(store.rows.size + store.parts.size).toBe(0);
   });
 
-  it('copies of trips that no longer exist on the server are removed', async () => {
+  it('the sweep never removes a copy because its trip is missing from a server list', async () => {
+    // Old rule: sweep(store, now, [OTHER]) removed TRIP. Absence from a list is not a deletion (ADR 0003); only a
+    // confirmed deletion removes a copy (offline/reconcile.ts). The list parameter is gone.
     const store = memoryStore();
     await downloadPackage(store, fakeIo('a', TRIP), TRIP);
     await downloadPackage(store, fakeIo('a', OTHER), OTHER);
-    expect(await sweep(store, NOW, [OTHER])).toEqual([TRIP]);
-    expect((await listCopies(store)).map((c) => c.tripId)).toEqual([OTHER]);
+    const parts = store.parts.size;
+    expect(sweep.length).toBe(2);
+    // @ts-expect-error -- sweep takes no server list any more; an extra argument is ignored
+    expect(await sweep(store, NOW, [OTHER])).toEqual([]);
+    expect(await sweep(store, NOW)).toEqual([]);
+    expect((await listCopies(store)).map((c) => c.tripId).sort()).toEqual([TRIP, OTHER].sort());
+    expect(store.parts.size).toBe(parts);
+    expect((await loadOfflineTrip(store, TRIP)).status).toBe('ok');
   });
 
   it('orphaned parts are swept', async () => {

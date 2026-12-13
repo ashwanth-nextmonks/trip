@@ -1,6 +1,6 @@
 // Adversarial QA for the trip-list refresh (WP-02): failed imports, failed refetches, overlapping focus/pull reloads,
 // unmount during a request, delete-all-my-data, and that offline copies are reconciled only against a fresh,
-// successful server list. Uses the real expo-router Stack so focus events come from navigation.
+// successful server list (and even then never removed for being absent from it: WP-OFFLINE). Uses the real expo-router Stack so focus events come from navigation.
 // Synthetic data only: no real places, dates of travel, bookings or locations.
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react-native';
 import { router, Stack } from 'expo-router';
@@ -12,6 +12,7 @@ import type { Trip } from '../api/types';
 import { describeError, useLoad } from '../hooks/useLoad';
 import * as offline from '../offline';
 import { downloadPackage, listCopies } from '../offline/package';
+import { getPrompts } from '../offline/prompts';
 import { HistoryScreen } from '../screens/HistoryScreen';
 import { SourceScreen } from '../screens/SourceScreen';
 import { TripListScreen } from '../screens/TripListScreen';
@@ -72,6 +73,14 @@ beforeEach(() => {
       }
       return reply([...serverTrips]);
     }
+    const status = /^\/v1\/trips\/([^/]+)\/status$/.exec(pathname);
+    if (method === 'GET' && status) {
+      // No tombstones on this fake server: a trip it does not have is a plain 404, which is not a deletion.
+      const t = serverTrips.find((x) => x.id === decodeURIComponent(status[1]));
+      return t
+        ? reply({ trip_id: t.id, state: 'active', deleted_at: null, server_instance_id: 'synthetic-instance-1' })
+        : reply({ detail: { code: 'TRIP_NOT_FOUND', message: 'Trip not found' } }, 404);
+    }
     if (method === 'POST' && pathname === '/v1/trips/import-pilot-fixture') {
       if (importMode === 'offline') throw networkDown();
       if (importMode === 'error') return serverError();
@@ -127,7 +136,7 @@ async function leaveAndReturn() {
 
 let reconcile: jest.SpyInstance;
 beforeEach(() => {
-  reconcile = jest.spyOn(offline, 'reconcileWithServer');
+  reconcile = jest.spyOn(offline, 'reconcileOfflineCopies');
 });
 afterEach(() => {
   reconcile.mockRestore();
@@ -209,7 +218,7 @@ describe('overlapping focus and pull-to-refresh reloads', () => {
     expect(screen.queryByText('No trips yet.')).toBeNull();
     expect(spinnerShown()).toBe(false);
     expect(control().props.refreshing).toBe(false);
-    // The stale empty list must never reach reconciliation (it would delete every offline copy).
+    // The stale empty list must never reach reconciliation (it would put every offline copy in question).
     expect(reconciledWith()).not.toContainEqual([]);
     expect(reconciledWith().at(-1)).toEqual([TRIP_A.id, TRIP_B.id].sort());
   });
@@ -317,14 +326,14 @@ describe('offline copies vs. stale lists', () => {
     return app;
   };
   afterEach(async () => {
-    await offline.removeAllOfflineData();
+    await act(async () => offline.removeAllOfflineData()); // also clears questions shown by the still-mounted list
     jest.useRealTimers();
   });
 
   const copyIds = async () => (await listCopies(offline.offlineStore)).map((c) => c.tripId).sort();
   const seedCopy = (tripId: string) => act(async () => void (await downloadPackage(offline.offlineStore, fakeIo('a', tripId), tripId)));
 
-  it('import succeeds but the list refetch fails offline: the new trip’s copy survives until a fresh list', async () => {
+  it('import succeeds but the list refetch fails offline: copies survive; a fresh list only asks about the missing one', async () => {
     serverTrips = [TRIP_A];
     await openListPinned();
     await seedCopy(TRIP_X.id); // a copy of the trip about to exist on the server
@@ -353,7 +362,13 @@ describe('offline copies vs. stale lists', () => {
     await settle();
     await settle();
     expect(reconciledWith().at(-1)).toEqual([TRIP_A.id, TRIP_X.id].sort());
-    expect(await copyIds()).toEqual([TRIP_X.id]); // the imported trip's copy kept; the gone one removed
+    // WP-OFFLINE: absence from the list (and the 404 status that follows) is not a deletion. Both copies are kept;
+    // only the unlisted one was checked, and the user is asked about it.
+    expect(await copyIds()).toEqual([TRIP_X.id, GONE_ID].sort());
+    expect(callsTo('GET', `/v1/trips/${GONE_ID}/status`)).toBe(1);
+    expect(callsTo('GET', `/v1/trips/${TRIP_X.id}/status`)).toBe(0);
+    expect(getPrompts().asks.map((a) => [a.tripId, a.reason])).toEqual([[GONE_ID, 'not_found']]);
+    expect(screen.getByRole('button', { name: 'Keep vegas-pilot-2026 on this device' })).toBeTruthy();
   });
 
   it('a superseded empty response never deletes copies', async () => {

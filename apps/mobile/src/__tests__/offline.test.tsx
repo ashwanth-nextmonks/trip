@@ -5,13 +5,27 @@ import { loadTripView, TripOverviewScreen } from '../screens/TripOverviewScreen'
 import { loadSnapshot, saveSnapshot } from '../storage/cache';
 import * as offline from '../offline';
 import { startupHousekeeping } from '../offline';
+import { destroyKey } from '../offline/crypto';
+import { downloadPackage, listCopies } from '../offline/package';
+import { getPrompts, resetPrompts } from '../offline/prompts';
 import { trip, version } from '../test-utils/fixtures';
+import { INSTANCE, NOW, TRIP, fakeIo } from '../test-utils/offline';
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch as unknown as typeof fetch;
 const reply = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
 
-beforeEach(() => mockFetch.mockReset());
+beforeEach(() => {
+  mockFetch.mockReset();
+  resetPrompts();
+});
+afterEach(async () => {
+  await offline.removeAllOfflineData();
+  await destroyKey(TRIP);
+});
+
+const tripNotFound = { ok: false, status: 404, json: async () => ({ detail: { code: 'TRIP_NOT_FOUND', message: 'Trip not found' } }) };
+const statusCalls = () => mockFetch.mock.calls.filter(([u]) => new URL(String(u)).pathname === `/v1/trips/${TRIP}/status`).length;
 
 describe('offline behaviour of the live trip screen', () => {
   it('writes no automatic copy to the device when online', async () => {
@@ -40,12 +54,34 @@ describe('offline behaviour of the live trip screen', () => {
     spy.mockRestore();
   });
 
-  it("the API's TRIP_NOT_FOUND removes the offline copy of a trip deleted elsewhere", async () => {
-    const spy = jest.spyOn(offline, 'removeTripOffline').mockResolvedValue(undefined);
-    mockFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: { code: 'TRIP_NOT_FOUND', message: 'Trip not found' } }) });
-    await expect(loadTripView('t1')).rejects.toBeTruthy();
-    expect(spy).toHaveBeenCalledWith('t1');
-    spy.mockRestore();
+  it("the API's TRIP_NOT_FOUND alone deletes nothing: the copy and legacy snapshot stay, the status is checked, the user is asked", async () => {
+    // Old rule: this 404 removed the offline copy and the snapshot. A 404 is not proof of deletion (ADR 0003).
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    await saveSnapshot({ trip: { ...trip, id: TRIP }, version, bookings: trip.bookings, savedAt: NOW.toISOString() }, NOW);
+    const remove = jest.spyOn(offline, 'removeTripOffline');
+    mockFetch.mockResolvedValue(tripNotFound); // the trip and its status: 404 everywhere, no tombstone
+    await expect(loadTripView(TRIP)).rejects.toMatchObject({ code: 'TRIP_NOT_FOUND' });
+    await waitFor(() => expect(getPrompts().asks.map((a) => [a.tripId, a.reason])).toEqual([[TRIP, 'not_found']]));
+    expect(statusCalls()).toBe(1);
+    expect(remove).not.toHaveBeenCalled();
+    expect((await listCopies(offline.offlineStore)).map((c) => c.tripId)).toEqual([TRIP]);
+    expect(await loadSnapshot(TRIP, NOW)).not.toBeNull();
+    remove.mockRestore();
+  });
+
+  it('after a 404, only a confirmed deletion from the copy’s own server removes the copy and the snapshot', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    await saveSnapshot({ trip: { ...trip, id: TRIP }, version, bookings: trip.bookings, savedAt: NOW.toISOString() }, NOW);
+    mockFetch.mockImplementation(async (url: string) =>
+      new URL(String(url)).pathname.endsWith('/status')
+        ? { ok: true, status: 200, json: async () => ({ trip_id: TRIP, state: 'deleted', deleted_at: '2026-10-20T00:00:00+00:00', server_instance_id: INSTANCE }) }
+        : tripNotFound,
+    );
+    await expect(loadTripView(TRIP)).rejects.toMatchObject({ code: 'TRIP_NOT_FOUND' });
+    await waitFor(() => expect(getPrompts().notices.map((n) => n.tripId)).toEqual([TRIP]));
+    expect(await listCopies(offline.offlineStore)).toEqual([]);
+    expect(await loadSnapshot(TRIP, NOW)).toBeNull();
+    expect(getPrompts().asks).toEqual([]);
   });
 
   it('startup removes legacy unencrypted snapshots written by earlier builds', async () => {

@@ -16,6 +16,7 @@ jest.unmock('../offline/sqliteStore');
 jest.mock('expo-sqlite', () => require('../test-utils/sqljsExpo'));
 
 let store: PackageStore;
+const IDENTITY = { api_base_url: 'https://api.synthetic.invalid', owner_id: 'owner-1', server_instance_id: 'instance-1' };
 
 beforeEach(() => {
   jest.isolateModules(() => {
@@ -92,13 +93,13 @@ describe('real SQLite store under concurrency', () => {
     const at = NOW.toISOString();
     await store.putStaging({ trip_id: TRIP, package_id: 'p1', manifest_sealed: 'sealed', trip_end_date: '2026-10-27' });
     await store.putStaging({ trip_id: OTHER, package_id: 'p2', manifest_sealed: 'sealed', trip_end_date: '2026-10-27' });
-    await Promise.all([store.activate(TRIP, 'p1', at), store.touch(OTHER, 'p2', at), store.deleteOrphans(), store.readActive(TRIP)]);
+    await Promise.all([store.activate(TRIP, 'p1', at, IDENTITY), store.touch(OTHER, 'p2', at), store.deleteOrphans(), store.readActive(TRIP)]);
     expect((await store.readActive(TRIP))?.row.state).toBe('active');
     expect((await store.getPackages(OTHER))[0].last_checked_at).toBe(at);
   });
 
   it('a failed operation does not block the operations queued after it', async () => {
-    const failing = store.activate(TRIP, 'missing', NOW.toISOString());
+    const failing = store.activate(TRIP, 'missing', NOW.toISOString(), IDENTITY);
     const next = store.listAll();
     await expect(failing).rejects.toThrow('activation target missing');
     await expect(next).resolves.toEqual([]);
@@ -112,3 +113,61 @@ describe('real SQLite store under concurrency', () => {
   });
 });
 
+describe('real SQLite store: server identity and keep decisions (WP-OFFLINE)', () => {
+  const decision = (trip_id: string, server_key = 'k1') => ({ trip_id, server_key, server_instance_id: null, decided_at: NOW.toISOString() });
+
+  it('a database from before the identity columns is upgraded once; its copies read as identity unknown (NULL)', async () => {
+    let fresh!: PackageStore;
+    let SQLite!: { openDatabaseAsync: (n: string) => Promise<{ execAsync(s: string): Promise<void>; getAllAsync<T>(s: string): Promise<T[]> }> };
+    jest.isolateModules(() => {
+      // Same module registry for both, so they share one fake engine; the store opens its database lazily.
+      SQLite = require('expo-sqlite');
+      (SQLite as unknown as { resetDatabases(): void }).resetDatabases();
+      fresh = require('../offline/sqliteStore').sqliteStore;
+    });
+    const old = await SQLite.openDatabaseAsync('offline-packages.db');
+    await old.execAsync(`
+      CREATE TABLE offline_packages_v2 (trip_id TEXT NOT NULL, package_id TEXT NOT NULL,
+        state TEXT NOT NULL CHECK (state IN ('staging', 'active')), manifest_sealed TEXT NOT NULL, trip_end_date TEXT NOT NULL,
+        activated_at TEXT, last_checked_at TEXT, PRIMARY KEY (trip_id, package_id));
+      INSERT INTO offline_packages_v2 VALUES ('${TRIP}', 'p-old', 'active', 'sealed', '2026-10-27', '${NOW.toISOString()}', NULL);`);
+    const [row] = await fresh.listAll();
+    expect(row).toMatchObject({ trip_id: TRIP, package_id: 'p-old', api_base_url: null, owner_id: null, server_instance_id: null });
+    expect(await old.getAllAsync<{ user_version: number }>('PRAGMA user_version')).toEqual([{ user_version: 1 }]);
+    // and the decision table exists and works against the upgraded rows
+    await fresh.putDecision(decision(TRIP));
+    expect(await fresh.getDecisions()).toEqual([decision(TRIP)]);
+  });
+
+  it('activation stores the identity; backfill only fills a NULL instance for the same URL and owner', async () => {
+    await store.putStaging({ trip_id: TRIP, package_id: 'p1', manifest_sealed: 'sealed', trip_end_date: '2026-10-27' });
+    expect((await store.getPackages(TRIP))[0]).toMatchObject({ api_base_url: null, owner_id: null, server_instance_id: null });
+    await store.activate(TRIP, 'p1', NOW.toISOString(), { ...IDENTITY, server_instance_id: null });
+    await store.backfillInstance(TRIP, 'p1', 'x', 'https://other.synthetic.invalid', 'owner-1');
+    await store.backfillInstance(TRIP, 'p1', 'x', IDENTITY.api_base_url, 'owner-2');
+    expect((await store.getPackages(TRIP))[0].server_instance_id).toBeNull();
+    await store.backfillInstance(TRIP, 'p1', 'fresh', IDENTITY.api_base_url, 'owner-1');
+    await store.backfillInstance(TRIP, 'p1', 'later', IDENTITY.api_base_url, 'owner-1');
+    expect((await store.getPackages(TRIP))[0]).toMatchObject({ ...IDENTITY, server_instance_id: 'fresh' });
+  });
+
+  it('decisions need a copy, and are removed with the copy and with every copy', async () => {
+    await store.putDecision(decision(TRIP));
+    expect(await store.getDecisions()).toEqual([]);
+    await downloadPackage(store, fakeIo('a', TRIP), TRIP);
+    await downloadPackage(store, fakeIo('a', OTHER), OTHER);
+    await store.putDecision(decision(TRIP));
+    await store.putDecision({ ...decision(TRIP), server_instance_id: 'i2' }); // replaces
+    await store.putDecision(decision(TRIP, 'k2'));
+    await store.putDecision(decision(OTHER));
+    expect((await store.getDecisions()).filter((d) => d.trip_id === TRIP)).toHaveLength(2);
+    await store.deleteDecision(TRIP, 'k2');
+    expect((await store.getDecisions()).map((d) => [d.trip_id, d.server_key, d.server_instance_id]).sort()).toEqual(
+      [[OTHER, 'k1', null], [TRIP, 'k1', 'i2']].sort(),
+    );
+    await removeTrip(store, TRIP);
+    expect((await store.getDecisions()).map((d) => d.trip_id)).toEqual([OTHER]);
+    await store.deleteAll();
+    expect(await store.getDecisions()).toEqual([]);
+  });
+});

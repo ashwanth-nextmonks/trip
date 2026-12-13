@@ -137,7 +137,7 @@ describe('trip list refresh', () => {
   });
 
   it('a failed refetch keeps the shown list and does not reconcile offline copies against it', async () => {
-    const reconcile = jest.spyOn(offline, 'reconcileWithServer');
+    const reconcile = jest.spyOn(offline, 'reconcileOfflineCopies');
     serverTrips = [TRIP_A];
     await openList();
     expect(reconcile).toHaveBeenCalledTimes(1);

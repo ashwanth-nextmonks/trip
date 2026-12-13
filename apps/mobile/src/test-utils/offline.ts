@@ -2,16 +2,22 @@
 import { createHash } from 'crypto';
 
 import { ApiError } from '../api/client';
-import type { Io } from '../offline/package';
+import { currentServer, type Io, type ServerIdentity } from '../offline/package';
 import type { Manifest, PartName } from '../offline/types';
 
 export const TRIP = '3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b';
 export const OTHER = '9b8a7c6d-1e2f-4a3b-8c9d-0e1f2a3b4c5d';
 export const NOW = new Date('2026-10-22T08:00:00Z');
+/** Synthetic server database id sent in manifests and status answers by default. */
+export const INSTANCE = 'synthetic-instance-1';
 const sha = (t: string) => createHash('sha256').update(t, 'utf8').digest('hex');
 const bytes = (t: string) => Buffer.byteLength(t, 'utf8');
 
-export function parts(variant = 'a', tripId = TRIP, opts: { status?: string; stale?: boolean; conflicting?: boolean } = {}) {
+export function parts(
+  variant = 'a',
+  tripId = TRIP,
+  opts: { status?: string; stale?: boolean; conflicting?: boolean; instance?: string | null } = {},
+) {
   const itinerary = {
     trip: { id: tripId, title: 'vegas-pilot-2026', start_date: '2026-10-21', end_date: '2026-10-27' },
     version: { id: 'v2', number: 2, status: opts.status ?? 'published_unverified', approved: true, content_sha256: 'x', published_at: '2026-10-21T00:00:00+00:00' },
@@ -79,16 +85,20 @@ export function parts(variant = 'a', tripId = TRIP, opts: { status?: string; sta
     maps: { status: 'not_included', reason: 'No licensed offline map provider is configured.' },
     audio: { status: 'not_included', reason: 'No approved narration.' },
   };
+  // null = a server from before migration 0006, which sends no instance id at all.
+  const instance = opts.instance === undefined ? INSTANCE : opts.instance;
+  if (instance !== null) manifest.server_instance_id = instance;
   return { manifest, text };
 }
 
 export type Fake = Io & { calls: string[]; fail?: (name: PartName, n: number) => Error | null; free: number | null; current: ReturnType<typeof parts>; onPart?: () => Promise<void> };
 
-export function fakeIo(variant = 'a', tripId = TRIP): Fake {
+/** `server` defaults to the identity the app itself uses (API_URL + DEV_USER), as for a real download. */
+export function fakeIo(variant = 'a', tripId = TRIP, opts: { instance?: string | null; server?: ServerIdentity } = {}): Fake {
   const io: Fake = {
     calls: [],
     free: 10 * 1024 ** 3,
-    current: parts(variant, tripId),
+    current: parts(variant, tripId, { instance: opts.instance }),
     getManifest: async () => io.current.manifest,
     getPart: async (_t, packageId, name) => {
       io.calls.push(name);
@@ -100,6 +110,7 @@ export function fakeIo(variant = 'a', tripId = TRIP): Fake {
     },
     freeBytes: async () => io.free,
     now: () => NOW,
+    server: () => opts.server ?? currentServer(),
   };
   return io;
 }
