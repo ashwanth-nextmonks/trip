@@ -10,7 +10,8 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import Connection, func, insert, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .engine.content import BookingView, Itinerary, bookings_hash, content_hash
@@ -29,11 +30,13 @@ from .engine.validators import (
 )
 from .live_intel.contracts import RoutingProvider
 from .models import (
+    SERVER_INSTANCE_SINGLETON,
     Acknowledgement,
     AIConsent,
     AuditEvent,
     Booking,
     RawImport,
+    ServerInstance,
     TravelerProfile,
     Trip,
     TripVersion,
@@ -79,6 +82,35 @@ def ensure_user(db: Session, user_id: str) -> User:
         db.add(user)
         db.flush()
     return user
+
+
+def server_instance_id(db: Session) -> str:
+    """This database's random instance id (one row in `server_instance`, inserted by migration 0006).
+
+    Databases built without migrations (tests use create_all) get the row lazily on first use. The insert runs on
+    its own short connection and commits at once, so read-only requests that call this never leave it pending and
+    every caller sees the same id; if a concurrent request wins the insert, its row is read back. Call this before
+    the session writes anything (on SQLite a second writer would wait for the session's write lock)."""
+    row = db.get(ServerInstance, SERVER_INSTANCE_SINGLETON)
+    if row is not None:
+        return row.instance_id
+    bind = db.get_bind()
+    engine = bind.engine if isinstance(bind, Connection) else bind
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                insert(ServerInstance).values(
+                    singleton=SERVER_INSTANCE_SINGLETON, instance_id=new_id(), created_at=utcnow()
+                )
+            )
+    except IntegrityError:
+        pass  # another request created it first; use theirs
+    instance = db.scalar(
+        select(ServerInstance.instance_id).where(ServerInstance.singleton == SERVER_INSTANCE_SINGLETON)
+    )
+    if instance is None:
+        raise RuntimeError("server_instance row could not be created")
+    return instance
 
 
 def get_trip(db: Session, user_id: str, trip_id: str, *, lock: bool = False) -> Trip:
