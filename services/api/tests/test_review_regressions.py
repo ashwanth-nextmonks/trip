@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
+from app import clock
 from app.config import Settings, load_settings
 from app.engine.content import BookingView, Itinerary, Stop
 from app.engine.validators import ValidationContext, publish_blockers, validate
@@ -300,7 +301,7 @@ def test_idempotency_records_expire(api, imported, database):
     api.post(f"{T(imported)}/travelers", json=body, key="expiring-key-1")
     with database.sessionmaker() as s:
         rec = s.scalars(select(IdempotencyRecord).where(IdempotencyRecord.key == "expiring-key-1")).one()
-        rec.created_at = datetime.now(UTC) - timedelta(days=2)
+        rec.created_at = clock.utcnow() - timedelta(days=2)
         s.commit()
     r = api.post(f"{T(imported)}/travelers", json=body, key="expiring-key-1")
     assert r.status_code == 201 and r.headers.get("Idempotent-Replay") is None
@@ -407,7 +408,7 @@ def test_retention_purge(api, imported, draft, database):
         f"{T(imported)}/versions/{draft['id']}/proposals", json={"text": "skip Hoover Dam", "expected_revision": 1}
     )
     api.post(f"{T(imported)}/proposals/{p.json()['id']}/reject")
-    later = datetime.now(UTC) + timedelta(days=401)
+    later = clock.utcnow() + timedelta(days=401)
     with database.sessionmaker() as s:
         result = purge_expired(s, later)
         assert result["idempotency_deleted"] >= 1 and result["proposal_text_redacted"] == 1

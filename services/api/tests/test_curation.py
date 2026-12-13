@@ -13,8 +13,8 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app import clock
 from app.models import UserRole
-from app.places.curation_api import clock
 from app.places.models import CurationAuditEvent, DataProvider, FactProposal, Place, PlaceFact, Source, SourceSnapshot
 from app.retention import purge_expired
 from tests.conftest import Api
@@ -30,15 +30,9 @@ def sha(text: str) -> str:
 
 @pytest.fixture
 def at(client):
-    """Pin the curation clock: `at(datetime)` moves it."""
-    state = {"now": NOW}
-    client.app.dependency_overrides[clock] = lambda: state["now"]
-
-    def move(now: datetime) -> None:
-        state["now"] = now
-
-    yield move
-    client.app.dependency_overrides.pop(clock, None)
+    """Freeze the app clock (request handlers, read paths and column defaults) at NOW; `at(datetime)` moves it."""
+    with clock.freeze(NOW) as frozen:
+        yield frozen.move_to
 
 
 def grant(database, user: str, *roles: str) -> None:

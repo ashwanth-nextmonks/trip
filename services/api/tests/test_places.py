@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from app import clock
 from app.engine.content import Itinerary
 from app.engine.validators import ValidationContext, validate
 from app.places import enrichment
@@ -32,6 +33,13 @@ from app.places.seed import PILOT_CATALOG, load_fixture
 from tests.test_api_m1 import T, stop_key
 
 NOW = datetime(2026, 10, 12, 23, 0, tzinfo=UTC)
+
+
+@pytest.fixture(autouse=True)
+def _frozen_clock():
+    """The seeded catalog's facts are fresh at NOW; read paths must judge them at NOW, not the real date."""
+    with clock.freeze(NOW):
+        yield
 
 
 def pid(db, slug):
