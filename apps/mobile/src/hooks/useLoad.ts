@@ -22,23 +22,27 @@ export function useLoad<T>(loader: () => Promise<T>, deps: unknown[]): LoadState
   const [offline, setOffline] = useState(false);
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
+  // Only the most recent request may write state; an older one resolving later must not replace newer data.
+  const seq = useRef(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(loader, deps);
 
   const reload = useCallback(async () => {
+    const id = ++seq.current;
+    const current = () => alive.current && id === seq.current;
     setLoading(true);
     try {
       const value = await run();
-      if (!alive.current) return;
+      if (!current()) return;
       setData(value);
       setError(null);
       setOffline(false);
     } catch (e) {
-      if (!alive.current) return;
+      if (!current()) return;
       setError(describeError(e));
       setOffline(e instanceof OfflineError);
     } finally {
-      if (alive.current) setLoading(false);
+      if (current()) setLoading(false);
     }
   }, [run]);
 

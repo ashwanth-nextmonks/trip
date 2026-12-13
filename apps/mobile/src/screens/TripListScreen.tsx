@@ -1,5 +1,5 @@
-import { Link, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Link, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
 import { api } from '../api/client';
@@ -16,6 +16,28 @@ export function TripListScreen() {
   const router = useRouter();
   const pushOnce = usePushOnce();
   const trips = useLoad(() => api.get<Trip[]>('/v1/trips'), []);
+  const reloadTrips = trips.reload; // stable: the loader has no dependencies
+  // The list stays mounted under the stack, so refetch whenever it regains focus. The first focus is the mount,
+  // which useLoad already fetches for.
+  const focusedBefore = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusedBefore.current) {
+        focusedBefore.current = true;
+        return;
+      }
+      void reloadTrips();
+    }, [reloadTrips]),
+  );
+  const [pulling, setPulling] = useState(false);
+  const pullToRefresh = useCallback(async () => {
+    setPulling(true);
+    try {
+      await reloadTrips();
+    } finally {
+      setPulling(false);
+    }
+  }, [reloadTrips]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [offlineCopies, setOfflineCopies] = useState<CopySummary[]>([]);
@@ -60,6 +82,7 @@ export function TripListScreen() {
     setError(null);
     try {
       const trip = await api.post<Trip>('/v1/trips/import-pilot-fixture');
+      void trips.reload();
       router.push(`/trip/${trip.id}`);
     } catch (e) {
       setError(describeError(e));
@@ -100,7 +123,7 @@ export function TripListScreen() {
     );
 
   return (
-    <Screen>
+    <Screen refreshing={pulling} onRefresh={pullToRefresh}>
       <Title>Your trips</Title>
       <Banner>Pilot build · development sign-in only. Travel times, access and bookings are not independently verified.</Banner>
       <Link href="/sos" asChild>
@@ -109,7 +132,7 @@ export function TripListScreen() {
         </Pressable>
       </Link>
       <Button label="Search places" tone="secondary" onPress={() => router.push('/search')} />
-      {trips.loading && <Loading />}
+      {trips.loading && !pulling && <Loading />}
       {!!trips.error && <ErrorText>{trips.error}</ErrorText>}
       {trips.data?.map((t) => (
         <Card key={t.id}>
