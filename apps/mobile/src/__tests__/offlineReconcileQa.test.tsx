@@ -506,6 +506,47 @@ describe('state changes while a status call is pending (QA BUG-1/2/3 reproducers
     await run;
     expect([...mem.decisions.values()].map((x) => x.server_instance_id)).toEqual(['chosen-meanwhile']);
   });
+
+  it('a copy re-downloaded with new content during the run is not asked about', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    const io = fakeIo('b', TRIP);
+    io.now = () => new Date(NOW.getTime() + 60_000);
+    await downloadPackage(offline.offlineStore, io, TRIP);
+    g.release({ kind: 'not_found' });
+    const res = await run;
+    expect(res?.asks).toEqual([]);
+    expect(getPrompts().asks).toEqual([]);
+    expect(decisionAnnouncements()).toEqual([]);
+    expect(await copyIds()).toEqual([TRIP]);
+  });
+
+  it('a copy refreshed (unchanged content) during the run is not asked about', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    const io = fakeIo('a', TRIP);
+    io.now = () => new Date(NOW.getTime() + 60_000);
+    expect((await downloadPackage(offline.offlineStore, io, TRIP)).status).toBe('up_to_date');
+    g.release({ kind: 'not_found' });
+    const res = await run;
+    expect(res?.asks).toEqual([]);
+    expect(getPrompts().asks).toEqual([]);
+    expect(decisionAnnouncements()).toEqual([]);
+  });
+
+  it('control: a copy left alone during the run is still asked about', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const g = gate();
+    const run = offline.reconcileOfflineCopies([], g.statusOf);
+    await g.called;
+    g.release({ kind: 'not_found' });
+    expect((await run)?.asks.map((a) => a.tripId)).toEqual([TRIP]);
+    expect(getPrompts().asks.map((a) => a.tripId)).toEqual([TRIP]);
+  });
 });
 
 describe('Decide later is session-only', () => {

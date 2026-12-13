@@ -96,7 +96,21 @@ const decidedDuringRun = (snap: Snapshot, now: readonly KeepDecision[], tripId: 
  * the plan was made from): a removal happens only if the copy still has the identity the deletion was matched
  * against, and a decision the user saved during the run is never undone or overwritten.
  */
-function runDeps(snap: Snapshot, current: ServerIdentity): ApplyDeps {
+/** The copy is still the one a question was planned from: same package, activation, last check and server identity. */
+const sameCopy = (a: CopySummary, b: CopySummary) =>
+  a.packageId === b.packageId &&
+  a.state === b.state &&
+  a.activatedAt === b.activatedAt &&
+  a.lastCheckedAt === b.lastCheckedAt &&
+  a.apiBaseUrl === b.apiBaseUrl &&
+  a.ownerId === b.ownerId &&
+  a.serverInstanceId === b.serverInstanceId;
+
+/**
+ * `basis` records, per trip, the copy state a question was planned from: the snapshot, or for a re-asked question
+ * (the copy changed before a removal) the copy as it was re-read then.
+ */
+function runDeps(snap: Snapshot, current: ServerIdentity, basis: Map<string, CopySummary>): ApplyDeps {
   const planned = new Map(snap.copies.map((c) => [c.tripId, c]));
   const decisionUnchanged = async (tripId: string, serverKey: string) =>
     !decidedDuringRun(snap, await offlineStore.getDecisions(), tripId, serverKey);
@@ -116,6 +130,7 @@ function runDeps(snap: Snapshot, current: ServerIdentity): ApplyDeps {
       const instance = planned.get(a.tripId)?.serverInstanceId;
       const fresh = (await listCopies(offlineStore)).filter((c) => c.tripId === a.tripId);
       if (!instance || fresh.length === 0) return null;
+      basis.set(a.tripId, fresh[0]);
       const [again] = await planReconcile({
         copies: fresh,
         listedIds: [],
@@ -143,15 +158,23 @@ function runDeps(snap: Snapshot, current: ServerIdentity): ApplyDeps {
 }
 
 /**
- * Questions still worth asking once the run is over: not about a copy that was removed meanwhile, and not about
- * one the user chose to keep meanwhile (no prompt and no announcement for either).
+ * Questions still worth asking once the run is over: not about a copy that was removed meanwhile, not about one
+ * the user chose to keep meanwhile, and not about one that was downloaded or refreshed meanwhile (a different
+ * package, activation, last check or server identity than the question was planned from: the server just served
+ * it, or the copy is another one). No prompt and no announcement for any of these.
  */
-async function stillToAsk(asks: Ask[], snap: Snapshot): Promise<Ask[]> {
+async function stillToAsk(asks: Ask[], snap: Snapshot, basis: ReadonlyMap<string, CopySummary>): Promise<Ask[]> {
   if (asks.length === 0) return asks;
   try {
     const [copies, decisions] = await Promise.all([listCopies(offlineStore), offlineStore.getDecisions()]);
-    const present = new Set(copies.map((c) => c.tripId));
-    return asks.filter((a) => present.has(a.tripId) && !decidedDuringRun(snap, decisions, a.tripId, a.serverKey));
+    const now = new Map(copies.map((c) => [c.tripId, c]));
+    return asks.filter((a) => {
+      const copy = now.get(a.tripId);
+      const was = basis.get(a.tripId);
+      if (!copy) return false;
+      if (was && !sameCopy(was, copy)) return false;
+      return !decidedDuringRun(snap, decisions, a.tripId, a.serverKey);
+    });
   } catch {
     return asks; // could not re-read: asking is the safe side (nothing is removed by a question)
   }
@@ -165,10 +188,11 @@ async function runReconcile(
   only?: readonly ReconcileAction['type'][],
 ): Promise<ApplyResult> {
   const snap: Snapshot = { copies, decisions };
+  const basis = new Map(copies.map((c) => [c.tripId, c]));
   const current = currentServer();
   const actions = await planReconcile({ copies, listedIds, current, statusOf, decisions });
-  const result = await applyReconcile(actions, runDeps(snap, current), only);
-  return { ...result, asks: await stillToAsk(result.asks, snap) };
+  const result = await applyReconcile(actions, runDeps(snap, current, basis), only);
+  return { ...result, asks: await stillToAsk(result.asks, snap, basis) };
 }
 
 let latestRun = 0;

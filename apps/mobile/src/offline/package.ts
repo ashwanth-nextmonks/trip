@@ -321,6 +321,8 @@ export async function removeAll(store: PackageStore): Promise<void> {
 export type CopySummary = {
   tripId: string;
   state: 'ok' | 'damaged' | 'interrupted';
+  /** The package row summarised (the active one, else an unfinished download). */
+  packageId: string;
   title: string | null;
   /** From the copy itself (sealed manifest); null when it cannot be read. */
   startDate: string | null;
@@ -348,6 +350,7 @@ export async function listCopies(store: PackageStore): Promise<CopySummary[]> {
     out.push({
       tripId,
       state: !active ? 'interrupted' : m ? 'ok' : 'damaged',
+      packageId: row.package_id,
       title: m?.title ?? null,
       startDate: m?.trip_start_date ?? null,
       endDate: m?.trip_end_date ?? null,
