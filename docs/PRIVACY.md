@@ -8,7 +8,10 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 | Original itinerary import (exact text) | Server `raw_imports` | Immutable source of truth | Until the trip or account is deleted |
 | Itinerary versions, fixed times, acknowledgements | Server | Planning, history, approval | Until the trip or account is deleted |
 | Traveler profiles (label, age, pet, mobility, allergies, diet, pace) | Server | Flag conflicts only where a verified source exists | Until the traveler, trip or account is deleted (hard delete) |
-| AI permissions (scope, policy version, text hash, timestamps) | Server | Proof of consent | Until the trip or account is deleted |
+| AI permissions (scope, policy version, text hash, **AI provider id and consent text version**, timestamps) | Server | Proof of consent, for the provider named in the text | Until the trip or account is deleted |
+| AI usage records (provider id, model id, status, token counts, timestamp; **no prompt or response text**) | Server `ai_usage` | Per-user rate limit and global monthly budget | 400 days. Deleting a trip detaches its rows (`trip_id` cleared); deleting the account anonymises them (`user_id` and `trip_id` cleared) so the global budget still counts their tokens |
+| Sign-in identity (OIDC mode, not yet usable) | Server `users.id` | Account key | `oidc_` + SHA-256 of issuer and subject; the raw subject is never stored. Removed with the account |
+| Sign-in access token (OIDC mode, not yet usable) | Device, expo-secure-store (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) | Authenticating API calls | Cleared on sign-out, on a 401 from the server and on "Delete all my data". Never logged |
 | Text typed into change requests | Server `edit_proposals.input_text` | Show what was asked | Redacted 30 days after the proposal is decided |
 | Stored write responses (idempotency) | Server | Safe retries | 24 hours; deleted with the trip or traveler |
 | Audit log (ids, actions, field names; no profile contents) | Server | Accountability | 400 days, or until the trip or account is deleted |
@@ -28,7 +31,10 @@ Not a legal review. Before any real deployment, a privacy/legal review is still 
 - `share_profiles_with_ai` adds traveler labels, pet status, mobility needs and pace. **Ages, allergies and diet are never sent.**
 - Consent is bound to the exact text shown (SHA-256) and to the policy version.
 - Revoking either scope takes effect immediately and voids pending AI proposals.
-- M1 uses an on-server mock model. A third-party model provider needs a new consent text that names that provider.
+- The consent text names the AI provider that processes the data (ADR 0003). Each grant records that provider's id and the consent text version. If the server switches `AI_PROVIDER`, earlier grants stop counting and the user is asked again before any AI call. Grants made before 2026-12-13 named no provider and must be given again.
+- M1 still uses only the on-server mock model. A third-party provider additionally needs owner approval, data-processing terms and a legal review of its consent wording before it is registered.
+- When AI is turned off (`AI_PROVIDER=disabled`) or the monthly budget is used up, no data is sent to any model, and the app says the assistant is unavailable. The rule-based editor keeps working.
+- Model API keys live only in the server environment (`AI_API_KEY`, reserved). They are redacted in settings output and are never returned by the API or bundled into the app.
 
 ## Deletion
 - `DELETE /v1/trips/{id}` removes the trip and everything under it (database cascades plus explicit audit cleanup).
@@ -44,3 +50,5 @@ Offline data on the device is encrypted (see the table above and `docs/OFFLINE_P
 
 ## Authentication
 M1 uses development-only header authentication. The server refuses it unless `APP_ENV` is explicitly `development` or `test`, and checks this per request. Production authentication is a prerequisite for any real deployment.
+
+An OIDC bearer-token mode exists as a seam (ADR 0003): tokens are verified on the server with an asymmetric-algorithm allow-list, and a production server refuses to start with dev auth or incomplete OIDC settings. No sign-in provider is chosen and key fetching is not wired, so this mode currently refuses every request (503) rather than letting anyone in.

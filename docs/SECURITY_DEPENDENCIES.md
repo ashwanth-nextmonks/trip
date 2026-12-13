@@ -5,6 +5,8 @@ Last reviewed: 2026-10-21 (Python 3.11.9, Node 24.14.0 / npm 11.16.0, Windows 11
 ## Python (services/api)
 `pip-audit -r services/api/requirements.txt` → **No known vulnerabilities found.**
 
+Added 2026-12-13 (WP-ARCH, ADR 0003): `PyJWT==2.15.1` and `cryptography==51.0.1` for local OIDC token verification; `cffi` and `pycparser` arrive as unpinned transitive dependencies of cryptography. No vendor auth or AI SDK was added. pip-audit for these pins runs in the CI `dependency audit` job (not run locally for this change).
+
 Upstream deprecation: `starlette.testclient` warns that `httpx` support is deprecated in favour of `httpx2`. Test-only; filtered in `pyproject.toml`.
 
 ## Mobile (apps/mobile, Expo SDK 54 / React Native 0.81.5)

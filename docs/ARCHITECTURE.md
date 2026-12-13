@@ -5,6 +5,8 @@
 - `services/api`: **one** FastAPI service (a modular monolith; no microservices), Pydantic, SQLAlchemy 2, Alembic. Modules:
   - `app/engine` — deterministic trip engine: content, ops, validators, diff, timezones.
   - `app/proposers` — rule parser and AI boundary.
+  - `app/ai` — pluggable LLM provider seam: provider protocol, registry (`AI_PROVIDER`), usage caps (ADR 0003).
+  - `app/auth.py` — `TokenVerifier` seam: dev header or OIDC bearer tokens (ADR 0003).
   - `app/places` — CR-005 place registry, matching, enrichment, reservations, narration.
   - `app/live_intel` — CR-003 contracts.
 - `packages/contracts`: generated OpenAPI and JSON schemas; CI checks for drift.
@@ -22,10 +24,10 @@
 - **People and permissions:** travelers, consents.
 - **Places and bookings:** bookings (timezone confirmation), reservations (private matching), places (read-only catalog search/detail/narration), place-suggestions.
 - **Account:** me/dashboard, deletion.
-- **Rules:** writes need idempotency keys and revision numbers. Publishing requires explicit approval with a content hash. Dev header auth is development-only; production auth is required before deployment.
+- **Rules:** writes need idempotency keys and revision numbers. Publishing requires explicit approval with a content hash. Dev header auth is development-only; an OIDC bearer-token verifier exists but has no provider wired, so production auth is still required before deployment (ADR 0003).
 
 ## Data (PostgreSQL + PostGIS target; SQLite for unit tests)
-- **Trip domain:** users, trips, raw_imports (immutable), bookings (fixed times), trip_versions (immutable JSON snapshots after Draft), traveler_profiles, ai_consents, edit_proposals, acknowledgements, audit_events, idempotency_records.
+- **Trip domain:** users, trips, raw_imports (immutable), bookings (fixed times), trip_versions (immutable JSON snapshots after Draft), traveler_profiles, ai_consents (bound to the AI provider), ai_usage (rate and budget accounting, no content), edit_proposals, acknowledgements, audit_events, idempotency_records.
 - **Shared destination graph (CR-005):**
   - **Identity:** places (stable id, type, status `active | candidate | merged | retired`, coordinates only with a sourced fact), place_aliases, place_external_ids.
   - **Graph and knowledge:** place_relationships, place_facts (versioned, claim status, provenance, freshness), accommodations, place_status_events (CR-003), narration_scripts.
@@ -36,6 +38,7 @@
 
 ## Intelligence boundary
 - LLM outputs are structured proposals only, in a closed op schema. Models cannot set times, zones or notes, and cannot link places.
+- The model sits behind an `LLMProvider` chosen by `AI_PROVIDER` (`mock` default, or `disabled`). Disabled mode, an exhausted monthly budget and per-user rate limits are explicit "AI unavailable" states; the manual and rule-based flows never depend on AI.
 - Validators reject:
   - infeasible schedules and missing routing data;
   - changed bookings;
