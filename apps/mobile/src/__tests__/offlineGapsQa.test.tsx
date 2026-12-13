@@ -9,6 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 import { AccessibilityInfo, Alert, Text } from 'react-native';
 
 import Layout from '../../app/_layout';
+import OfflineRoute from '../../app/trip/[tripId]/offline';
 import { ApiError, OfflineError, getAuthClient, setAuthClient } from '../api/client';
 import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
 import { BINDING_KEY, createSession, getAccessContext, session, type SessionDeps } from '../auth/session';
@@ -22,7 +23,6 @@ import type { memoryStore } from '../offline/memoryStore';
 import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage, type ServerIdentity } from '../offline/package';
 import { getPrompts, resetPrompts } from '../offline/prompts';
 import type { CopyIdentity } from '../offline/types';
-import { OfflineTripScreen } from '../screens/OfflineTripScreen';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
 import { setTestAccess, testBinding } from '../test-utils/session';
@@ -467,7 +467,7 @@ describe('QA: deep links to /trip/<id>/offline through the real root layout', ()
   const routes = () => ({
     _layout: Layout,
     index: () => <Text>Home stub</Text>,
-    'trip/[tripId]/offline': () => <OfflineTripScreen tripId={TRIP} />,
+    'trip/[tripId]/offline': OfflineRoute, // the real route file (route params parsed by routeId)
   });
   const offlineNetwork = () => mockFetch.mockImplementation(async () => {
     throw new TypeError('Network request failed');
