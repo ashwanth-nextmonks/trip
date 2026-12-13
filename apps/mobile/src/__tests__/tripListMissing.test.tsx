@@ -2,7 +2,7 @@
 // from the server it came from (with a notice); otherwise it is kept and the user is asked inline, with accessible
 // Keep / Remove / Decide later. Uses the real expo-router Stack. Synthetic data only.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { AccessibilityInfo, Alert, RefreshControl, Text } from 'react-native';
 
@@ -187,6 +187,59 @@ describe('a copy whose trip is missing from the list', () => {
     expect(statusCalls(TRIP)).toBe(0);
     expect(keepButton()).toBeNull();
     expect(await copyIds()).toEqual([TRIP]);
+  });
+});
+
+// The list is the stack root and stays mounted under pushed screens (SOS, a live trip). A check that finishes while
+// another screen is in front must not speak over it; the result is shown (not announced again) when the list is back.
+describe('announcements only while the list is focused', () => {
+  const decisionMsg = `Offline copy of ${TITLE} needs your decision. It has not been removed.`;
+  const noticeMsg = `Trip ${TITLE} was deleted on the server; removed from this device.`;
+
+  async function blurDuringCheck(answer: StatusReply) {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    status[TRIP] = () => held.then(answer);
+    await openList();
+    await waitFor(() => expect(statusCalls(TRIP)).toBe(1)); // the check is running
+    await act(async () => router.push('/other'));
+    await settle();
+    expect(screen.getByText('Other stub')).toBeTruthy();
+    status[TRIP] = answer; // later checks (refetch on refocus) answer at once
+    await act(async () => release());
+    await settle();
+  }
+
+  it('a question found while another screen is in front is not announced, and is shown when the list is back', async () => {
+    await seed(TRIP, TITLE);
+    await blurDuringCheck(notFound);
+    expect(getPrompts().asks.map((a) => a.tripId)).toEqual([TRIP]); // kept, just not spoken
+    expect(announced()).toEqual([]);
+
+    await act(async () => router.back());
+    await settle();
+    await waitFor(() => expect(keepButton()).toBeTruthy());
+    expect(announced()).toEqual([]); // not announced on return either: it is on screen, in reading order
+    expect(await copyIds()).toEqual([TRIP]);
+  });
+
+  it('a removal notice made while another screen is in front is not announced, and is shown when the list is back', async () => {
+    await seed(TRIP, TITLE);
+    await blurDuringCheck(deletedHere);
+    expect(await copyIds()).toEqual([]);
+    expect(announced()).toEqual([]);
+
+    await act(async () => router.back());
+    await settle();
+    await waitFor(() => expect(screen.getByText(noticeMsg)).toBeTruthy());
+    expect(announced()).toEqual([]);
+  });
+
+  it('while focused the same results are still announced once', async () => {
+    await seed(TRIP, TITLE);
+    await openList();
+    await waitFor(() => expect(keepButton()).toBeTruthy());
+    expect(announced().filter((m) => m === decisionMsg)).toHaveLength(1);
   });
 });
 

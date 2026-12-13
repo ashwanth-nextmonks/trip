@@ -30,10 +30,11 @@ function announce(message: string) {
 }
 
 /**
- * Mounted views that show prompts: `null` shows every trip's, a trip id only that trip's. A result is announced
- * only while some mounted view shows it, so a check that finishes after the user left the screen that started it
- * (e.g. the live trip screen after a 404) does not speak about something that is not on screen. The prompt itself
- * is still kept and shown wherever the user goes next.
+ * Focused views that show prompts: `null` shows every trip's, a trip id only that trip's. Views register on focus
+ * and unregister on blur (a screen under a pushed one, e.g. the trip list under SOS, stays mounted but is not on
+ * screen). A result is announced only while some focused view shows it, so a check that finishes after the user
+ * left the screen that started it does not speak about something that is not on screen. The prompt itself is still
+ * kept and shown wherever the user goes next, without a second announcement.
  */
 const viewers = new Map<symbol, string | null>();
 

@@ -48,5 +48,8 @@ jest.mock('expo-sqlite/kv-store', () => {
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
   useLocalSearchParams: () => ({}),
+  // Without a navigator a rendered screen counts as focused for as long as it is mounted. Focus changes are tested
+  // with the real expo-router Stack (jest.unmock('expo-router')).
+  useFocusEffect: (effect) => require('react').useEffect(effect, [effect]),
   Link: ({ children }) => children,
 }));

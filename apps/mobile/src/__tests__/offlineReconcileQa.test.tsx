@@ -3,7 +3,7 @@
 // (API base URL, owner, server instance id) stored on the copy. Everything else keeps the copy and asks. These tests
 // try to trick that rule: look-alike URLs and ids, odd bodies, stalled responses, overlapping runs, and screen
 // flows. Synthetic data only; this is simulation (Jest), not evidence of device behaviour.
-import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { act, screen, waitFor } from '@testing-library/react-native';
 import { Stack } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { AccessibilityInfo, RefreshControl, Text } from 'react-native';
@@ -513,6 +513,8 @@ describe('Decide later is session-only', () => {
 
 // --- 5. screen reader labels ----------------------------------------------------------------------------------
 describe('accessible labels name the trip', () => {
+  // A screen inside the real Stack: the prompts register for announcements on navigation focus.
+  const renderPrompts = () => renderRouter({ _layout: () => <Stack />, index: () => <OfflineCopyPrompts /> }, { initialUrl: '/' });
   const askWith = (title: string | null): Ask => ({
     tripId: TRIP,
     serverKey: serverKeyOf(CUR),
@@ -527,7 +529,7 @@ describe('accessible labels name the trip', () => {
 
   it.each(['Zion & Bryce "loop" <2026>', 'Ruta del Sol — día 3 🏜️', 'x'.repeat(300)])('title %#', (title) => {
     publishOutcome({ asks: [askWith(title)], removed: [], resolved: [] });
-    render(<OfflineCopyPrompts />);
+    renderPrompts();
     for (const name of [`Keep ${title} on this device`, `Remove ${title} from this device`, `Decide later about ${title}`]) {
       expect(screen.getByRole('button', { name }).props.accessibilityLabel).toBe(name);
     }
@@ -537,7 +539,7 @@ describe('accessible labels name the trip', () => {
 
   it('an unreadable copy (no title) still gets distinct, descriptive labels', () => {
     publishOutcome({ asks: [askWith(null)], removed: [], resolved: [] });
-    render(<OfflineCopyPrompts />);
+    renderPrompts();
     const t = 'Offline copy that cannot be read on this device';
     expect(screen.getByRole('button', { name: `Keep ${t} on this device` })).toBeTruthy();
     expect(screen.getByRole('button', { name: `Remove ${t} from this device` })).toBeTruthy();

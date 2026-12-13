@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 
 import { describeError } from '../hooks/useLoad';
@@ -132,12 +133,14 @@ function AskCard({ ask, onRemoved }: { ask: Ask; onRemoved?: (tripId: string) =>
 
 /**
  * Inline (non-modal) questions about offline copies the server could not confirm, and notices about copies removed
- * after a confirmed deletion. With `tripId`, only that trip's. While mounted, results it shows are announced to
- * screen readers (once, by publishOutcome; no live regions).
+ * after a confirmed deletion. With `tripId`, only that trip's. While its screen is FOCUSED, new results it shows are
+ * announced to screen readers (once, by publishOutcome; no live regions). Screens stay mounted under the stack
+ * (the trip list is its root), so mounting alone must not count: nothing is spoken over SOS or another trip.
+ * Returning to the screen does not announce again; the result is simply on screen, in reading order.
  */
 export function OfflineCopyPrompts({ tripId, onRemoved }: { tripId?: string; onRemoved?: (tripId: string) => void }) {
   const { asks, notices } = usePrompts();
-  useEffect(() => registerPromptViewer(tripId ?? null), [tripId]);
+  useFocusEffect(useCallback(() => registerPromptViewer(tripId ?? null), [tripId]));
   const mine = <T extends { tripId: string }>(xs: T[]) => (tripId ? xs.filter((x) => x.tripId === tripId) : xs);
   return (
     <>
