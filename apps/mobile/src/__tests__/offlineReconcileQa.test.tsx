@@ -467,6 +467,19 @@ describe('state changes while a status call is pending (QA BUG-1/2/3 reproducers
     expect(getPrompts().notices).toEqual([]);
   });
 
+  // Documented in docs/OFFLINE_PACKAGE.md ("Unfinished downloads on a confirmed deletion"): pins that behaviour.
+  it('a confirmed deletion of the active copy also removes an unfinished download of the same trip (documented)', async () => {
+    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
+    const newer = fakeIo('b', TRIP);
+    newer.fail = (name) => (name === 'places' ? new TypeError('Network request failed') : null);
+    await expect(downloadPackage(offline.offlineStore, newer, TRIP)).rejects.toThrow();
+    expect((await mem.listAll()).map((r) => r.state).sort()).toEqual(['active', 'staging']);
+    const res = await offline.reconcileOfflineCopies([], async () => ({ kind: 'deleted', serverInstanceId: INSTANCE, deletedAt: DELETED_AT }));
+    expect(res?.removed.map((r) => r.tripId)).toEqual([TRIP]);
+    expect(await mem.listAll()).toEqual([]);
+    expect(mem.parts.size).toBe(0);
+  });
+
   // A Keep made without a known instance id; a later "deleted" from another database id makes the run adopt that id.
   async function keepWithoutInstance() {
     await downloadPackage(offline.offlineStore, fakeIo('a', TRIP), TRIP);
