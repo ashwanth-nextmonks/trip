@@ -31,6 +31,7 @@ from .models import (
     RawImport,
     TravelerProfile,
     Trip,
+    TripTombstone,
     TripVersion,
     User,
     utcnow,
@@ -253,22 +254,72 @@ def get_trip(trip_id: str, db: DB, user: UserId) -> dict[str, Any]:
     return {**trip_json(db, trip), "bookings": [booking_json(b) for b in bookings]}
 
 
+_NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+
+
+class TripStatus(BaseModel):
+    """Whether one of the caller's trips exists on this server or was deleted by them here. Never trip content."""
+
+    model_config = ConfigDict(extra="forbid")
+    trip_id: str
+    state: Literal["active", "deleted"]
+    deleted_at: str | None = Field(description="ISO 8601 UTC instant of the owner's delete; null while active")
+    server_instance_id: str = Field(description="Random id of this server database; changes if it is reset")
+
+
+@router.get("/trips/{trip_id}/status", response_model=TripStatus)
+def trip_status(trip_id: str, db: DB, user: UserId, response: Response) -> TripStatus:
+    """Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server);
+    anything else, including another user's trip or tombstone and a reset database, is the usual 404, so the
+    answer never reveals whether someone else's trip exists. Read-only: does not create the user."""
+    instance = svc.server_instance_id(db)  # first: may insert the singleton on a database built without migrations
+    trip = db.scalars(select(Trip.id).where(Trip.id == trip_id, Trip.owner_id == user)).first()
+    tomb = (
+        None
+        if trip is not None
+        else db.scalars(
+            select(TripTombstone).where(TripTombstone.trip_id == trip_id, TripTombstone.owner_id == user)
+        ).first()
+    )
+    if trip is None and tomb is None:
+        err = svc.http(404, "TRIP_NOT_FOUND", "Trip not found")
+        err.headers = dict(_NO_STORE)
+        raise err
+    response.headers.update(_NO_STORE)
+    return TripStatus(
+        trip_id=trip_id,
+        state="active" if trip is not None else "deleted",
+        deleted_at=iso(tomb.deleted_at) if tomb is not None else None,
+        server_instance_id=instance,
+    )
+
+
 @router.delete("/trips/{trip_id}", status_code=204)
 def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
-    """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents."""
-    trip = svc.get_trip(db, user, trip_id)
+    """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free
+    tombstone is written in the same commit so the owner's other devices get positive confirmation via /status.
+    Deleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged)."""
+    trip = svc.get_trip(db, user, trip_id, lock=True)
     db.execute(sa_delete(AuditEvent).where(AuditEvent.trip_id == trip.id))
     db.execute(sa_delete(Trip).where(Trip.id == trip.id))
+    db.merge(TripTombstone(trip_id=trip.id, owner_id=user, deleted_at=utcnow()))
     svc.audit(db, user, None, "trip.deleted")
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as err:  # a concurrent delete of the same trip committed its tombstone first
+        db.rollback()
+        raise svc.http(404, "TRIP_NOT_FOUND", "Trip not found") from err
     return Response(status_code=204)
 
 
 @router.delete("/me", status_code=204)
 def delete_me(db: DB, user: UserId) -> Response:
-    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows)."""
+    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows, and trip
+    tombstones). No tombstones are written for the erased trips: the user's other devices then get 404 for them
+    and must ask before removing an offline copy."""
     db.execute(sa_delete(AuditEvent).where(AuditEvent.user_id == user))
     db.execute(sa_delete(IdempotencyRecord).where(IdempotencyRecord.user_id == user))
+    db.execute(sa_delete(TripTombstone).where(TripTombstone.owner_id == user))
     db.execute(sa_delete(Trip).where(Trip.owner_id == user))
     db.execute(sa_delete(User).where(User.id == user))
     db.commit()

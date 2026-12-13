@@ -874,6 +874,49 @@
         "title": "TravelerPatch",
         "type": "object"
       },
+      "TripStatus": {
+        "additionalProperties": false,
+        "description": "Whether one of the caller's trips exists on this server or was deleted by them here. Never trip content.",
+        "properties": {
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 UTC instant of the owner's delete; null while active",
+            "title": "Deleted At"
+          },
+          "server_instance_id": {
+            "description": "Random id of this server database; changes if it is reset",
+            "title": "Server Instance Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "deleted"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trip_id": {
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip_id",
+          "state",
+          "deleted_at",
+          "server_instance_id"
+        ],
+        "title": "TripStatus",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1626,7 +1669,7 @@
     },
     "/v1/me": {
       "delete": {
-        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows).",
+        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows, and trip\ntombstones). No tombstones are written for the erased trips: the user's other devices then get 404 for them\nand must ask before removing an offline copy.",
         "operationId": "delete_me_v1_me_delete",
         "parameters": [
           {
@@ -2383,7 +2426,7 @@
     },
     "/v1/trips/{trip_id}": {
       "delete": {
-        "description": "Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents.",
+        "description": "Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free\ntombstone is written in the same commit so the owner's other devices get positive confirmation via /status.\nDeleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged).",
         "operationId": "delete_trip_v1_trips__trip_id__delete",
         "parameters": [
           {
@@ -3673,6 +3716,63 @@
           }
         },
         "summary": "Link Reservation"
+      }
+    },
+    "/v1/trips/{trip_id}/status": {
+      "get": {
+        "description": "Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server);\nanything else, including another user's trip or tombstone and a reset database, is the usual 404, so the\nanswer never reveals whether someone else's trip exists. Read-only: does not create the user.",
+        "operationId": "trip_status_v1_trips__trip_id__status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trip Status"
       }
     },
     "/v1/trips/{trip_id}/travelers": {
