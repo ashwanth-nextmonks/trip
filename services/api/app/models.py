@@ -134,6 +134,36 @@ class AIConsent(Base):
     consent_text_sha256: Mapped[str] = mapped_column(String(64))
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Consent is to a named provider: a row only counts while it matches the running provider (NULL = pre-WP-ARCH).
+    provider_id: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    consent_text_version: Mapped[str | None] = mapped_column(String(80), nullable=True)  # "<provider>:<policy>"
+
+
+AI_USAGE_STATUSES = ("reserved", "ok", "error", "invalid")
+
+
+class AIUsage(Base):
+    """One row per AI provider call, for per-user rate limits and the monthly token budget (app/ai/budget.py).
+    Holds counts only: never prompt or response text."""
+
+    __tablename__ = "ai_usage"
+    __table_args__ = (
+        CheckConstraint("status IN ('reserved', 'ok', 'error', 'invalid')", name="ck_ai_usage_status"),
+        Index("ix_ai_usage_user_created", "user_id", "created_at"),
+        Index("ix_ai_usage_created", "created_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    # Both FKs are SET NULL: rows outlive their trip (per-user rate limit still applies) and their user (anonymised,
+    # still counted in the global monthly budget). The delete handlers also null them explicitly.
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    trip_id: Mapped[str | None] = mapped_column(ForeignKey("trips.id", ondelete="SET NULL"), nullable=True, index=True)
+    provider_id: Mapped[str] = mapped_column(String(40))
+    model_id: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(10))
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    usage_source: Mapped[str | None] = mapped_column(String(10), nullable=True)  # reported | estimated
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 PUBLISHED_WHERE = "status IN ('published_unverified','travel_ready')"

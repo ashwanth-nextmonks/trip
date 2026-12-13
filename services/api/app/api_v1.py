@@ -1,4 +1,4 @@
-"""/v1 HTTP API for M1: import, travelers, consent, versions, proposals, validation, approval."""
+"""/v1 HTTP API: import, travelers, consent, versions, proposals, validation, approval, AI status."""
 
 from __future__ import annotations
 
@@ -7,15 +7,20 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, Header, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import select
+from sqlalchemy import update as sa_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import services as svc
+from .ai import budget
+from .ai.provider import LLMProvider, LLMTimeoutError
+from .ai.registry import check_provider
+from .auth import OIDC_USER_PREFIX, InvalidTokenError, TokenVerifier, VerifierUnavailableError
 from .config import FIXTURE_PATH
 from .engine.content import Itinerary, canonical_json, content_hash
 from .engine.diff import diff_itineraries
@@ -24,6 +29,7 @@ from .engine.timezones import is_valid_zone
 from .live_intel.contracts import LIVE_INTEL_MODELS, RoutingProvider
 from .models import (
     AIConsent,
+    AIUsage,
     AuditEvent,
     Booking,
     EditProposal,
@@ -54,15 +60,56 @@ def get_routing(request: Request) -> RoutingProvider:
     return request.app.state.routing  # type: ignore[no-any-return]
 
 
+def _bearer_challenge(message: str, *, invalid: bool) -> HTTPException:
+    """401 with an RFC 6750 challenge. Never echoes the token or any claim."""
+    challenge = 'Bearer error="invalid_token"' if invalid else 'Bearer realm="trip-api"'
+    return HTTPException(401, {"code": "UNAUTHENTICATED", "message": message}, headers={"WWW-Authenticate": challenge})
+
+
+def _oidc_user(request: Request) -> str:
+    verifier: TokenVerifier | None = getattr(request.app.state, "token_verifier", None)
+    if verifier is None:
+        raise svc.http(503, "AUTH_UNAVAILABLE", "Sign-in is not available right now")
+    header = request.headers.get("authorization")
+    if not header:
+        raise _bearer_challenge("Sign in required (Authorization: Bearer token)", invalid=False)
+    scheme, _, token = header.partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not token or " " in token:
+        raise _bearer_challenge("Authorization header must be 'Bearer <token>'", invalid=True)
+    try:
+        return verifier.verify(token).user_id
+    except InvalidTokenError as err:
+        raise _bearer_challenge("The sign-in token is invalid or expired; sign in again", invalid=True) from err
+    except VerifierUnavailableError as err:
+        raise svc.http(503, "AUTH_UNAVAILABLE", "Sign-in cannot be verified right now; try again later") from err
+
+
 def current_user(
     request: Request, x_dev_user: Annotated[str | None, Header(pattern=r"^[A-Za-z0-9_-]{1,64}$")] = None
 ) -> str:
+    settings = request.app.state.settings
+    if settings.auth_mode == "oidc":
+        # X-Dev-User is ignored: only a verified bearer token identifies a user.
+        return _oidc_user(request)
+    if settings.auth_mode != "dev":
+        raise svc.http(503, "AUTH_UNAVAILABLE", "Authentication is not configured")
     # Development-only authentication. Re-checked per request so no code path can enable it elsewhere.
-    if not request.app.state.settings.dev_auth_allowed:
+    if not settings.dev_auth_allowed:
         raise svc.http(503, "AUTH_UNAVAILABLE", "Development authentication is disabled in this environment")
     if not x_dev_user:
         raise svc.http(401, "UNAUTHENTICATED", "X-Dev-User header required (development auth)")
+    if x_dev_user.lower().startswith(OIDC_USER_PREFIX):
+        # The oidc_ namespace belongs to verified sign-ins; a dev header must not impersonate one.
+        raise svc.http(401, "UNAUTHENTICATED", "X-Dev-User values starting with 'oidc_' are reserved")
     return x_dev_user
+
+
+def ai_provider(request: Request) -> LLMProvider | None:
+    """The running AI provider (None = disabled). `app.state.model_client` may hold a full LLMProvider or a legacy
+    text client (wrapped under the mock identity)."""
+    client = request.app.state.model_client
+    return None if client is None else ai.as_provider(client)
 
 
 DB = Annotated[Session, Depends(get_db)]
@@ -258,6 +305,9 @@ def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
     """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents."""
     trip = svc.get_trip(db, user, trip_id)
     db.execute(sa_delete(AuditEvent).where(AuditEvent.trip_id == trip.id))
+    # Usage rows (counts only) are kept with the user so the rate limit and monthly budget survive the deletion.
+    # Explicit (not just the FK's SET NULL) so behaviour does not depend on SQLite's foreign_keys pragma.
+    db.execute(sa_update(AIUsage).where(AIUsage.trip_id == trip.id).values(trip_id=None))
     db.execute(sa_delete(Trip).where(Trip.id == trip.id))
     svc.audit(db, user, None, "trip.deleted")
     db.commit()
@@ -266,9 +316,14 @@ def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
 
 @router.delete("/me", status_code=204)
 def delete_me(db: DB, user: UserId) -> Response:
-    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows)."""
+    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows). AI usage rows
+    (provider, model, status, token counts, timestamp; no content) are anonymised, not deleted, so the global monthly
+    budget still counts their tokens; retention purges them after 400 days."""
     db.execute(sa_delete(AuditEvent).where(AuditEvent.user_id == user))
     db.execute(sa_delete(IdempotencyRecord).where(IdempotencyRecord.user_id == user))
+    db.execute(sa_update(AIUsage).where(AIUsage.user_id == user).values(user_id=None, trip_id=None))
+    owned = select(Trip.id).where(Trip.owner_id == user)
+    db.execute(sa_update(AIUsage).where(AIUsage.trip_id.in_(owned)).values(trip_id=None))  # any other caller's rows
     db.execute(sa_delete(Trip).where(Trip.owner_id == user))
     db.execute(sa_delete(User).where(User.id == user))
     db.commit()
@@ -446,31 +501,58 @@ class ConsentRequest(BaseModel):
     consent_text_sha256: str = Field(description="sha256 of the exact text shown to the user")
 
 
+def _ai_disabled_error() -> HTTPException:
+    return svc.http(503, "AI_PROPOSER_UNAVAILABLE", budget.DISABLED_MESSAGE, reason="disabled")
+
+
 @router.get("/meta/consent-texts")
-def consent_texts() -> dict[str, Any]:
+def consent_texts(request: Request) -> dict[str, Any]:
+    """Exact consent texts for the AI provider this server runs; their sha256 is what a grant must reference."""
+    provider = ai_provider(request)
+    if provider is None:
+        return {
+            "policy_version": svc.CONSENT_POLICY_VERSION,
+            "provider": None,
+            "available": False,
+            "message": budget.DISABLED_MESSAGE,
+            "scopes": {k: {"text": None, "sha256": None, "available": False} for k in svc.CONSENT_SCOPES},
+        }
+    texts = svc.consent_texts_for(provider.display_name)
     return {
         "policy_version": svc.CONSENT_POLICY_VERSION,
-        "scopes": {k: {"text": v, "sha256": svc.sha256_text(v)} for k, v in svc.CONSENT_TEXTS.items()},
+        "provider": {"id": provider.provider_id, "display_name": provider.display_name},
+        "available": True,
+        "message": None,
+        "scopes": {k: {"text": v, "sha256": svc.sha256_text(v), "available": True} for k, v in texts.items()},
     }
 
 
 @router.get("/trips/{trip_id}/consents")
-def list_consents(trip_id: str, db: DB, user: UserId) -> dict[str, Any]:
+def list_consents(trip_id: str, request: Request, db: DB, user: UserId) -> dict[str, Any]:
+    """Consent to the provider running now. After a provider switch every scope reads false until re-granted."""
     trip = svc.get_trip(db, user, trip_id)
-    return {scope: svc.has_consent(db, user, trip.id, scope) for scope in svc.CONSENT_TEXTS}
+    provider = ai_provider(request)
+    pid = provider.provider_id if provider else None
+    return {scope: svc.has_consent(db, user, trip.id, scope, pid) for scope in svc.CONSENT_SCOPES}
 
 
 @router.post("/trips/{trip_id}/consents", status_code=201)
-def grant_consent(trip_id: str, body: ConsentRequest, db: DB, user: UserId, key: IdemKey) -> JSONResponse:
+def grant_consent(
+    trip_id: str, body: ConsentRequest, request: Request, db: DB, user: UserId, key: IdemKey
+) -> JSONResponse:
     def run() -> tuple[int, Any]:
         trip = svc.get_trip(db, user, trip_id)
+        provider = ai_provider(request)
+        if provider is None:
+            raise _ai_disabled_error()
+        pid = provider.provider_id
         if body.policy_version != svc.CONSENT_POLICY_VERSION:
             raise svc.http(409, "CONSENT_POLICY_OUTDATED", "Consent text has changed; show the current text")
-        if body.consent_text_sha256 != svc.sha256_text(svc.CONSENT_TEXTS[body.scope]):
+        if body.consent_text_sha256 != svc.sha256_text(svc.consent_texts_for(provider.display_name)[body.scope]):
             raise svc.http(422, "CONSENT_TEXT_MISMATCH", "Consent must reference the exact text shown")
-        if body.scope == "share_profiles_with_ai" and not svc.has_consent(db, user, trip.id, "ai_edit_proposals"):
+        if body.scope == "share_profiles_with_ai" and not svc.has_consent(db, user, trip.id, "ai_edit_proposals", pid):
             raise svc.http(409, "CONSENT_PREREQUISITE", "Grant ai_edit_proposals first")
-        if not svc.has_consent(db, user, trip.id, body.scope):
+        if not svc.has_consent(db, user, trip.id, body.scope, pid):
             db.add(
                 AIConsent(
                     user_id=user,
@@ -478,9 +560,19 @@ def grant_consent(trip_id: str, body: ConsentRequest, db: DB, user: UserId, key:
                     scope=body.scope,
                     policy_version=body.policy_version,
                     consent_text_sha256=body.consent_text_sha256,
+                    provider_id=pid,
+                    consent_text_version=svc.consent_text_version(pid),
                 )
             )
-            svc.audit(db, user, trip.id, "consent.granted", scope=body.scope, policy_version=body.policy_version)
+            svc.audit(
+                db,
+                user,
+                trip.id,
+                "consent.granted",
+                scope=body.scope,
+                policy_version=body.policy_version,
+                provider_id=pid,
+            )
         db.flush()
         return 201, {"scope": body.scope, "granted": True}
 
@@ -491,6 +583,7 @@ def grant_consent(trip_id: str, body: ConsentRequest, db: DB, user: UserId, key:
 def revoke_consent(trip_id: str, scope: ConsentScope, db: DB, user: UserId) -> dict[str, Any]:
     trip = svc.get_trip(db, user, trip_id)
     scopes = [scope] + (["share_profiles_with_ai"] if scope == "ai_edit_proposals" else [])
+    # Revokes matching grants for every provider (and legacy rows without one), not only the current provider's.
     now = utcnow()
     for row in db.scalars(
         select(AIConsent).where(
@@ -661,6 +754,85 @@ class ProposalRequest(BaseModel):
     expected_revision: int
 
 
+UNAVAILABLE_MESSAGE = "The AI assistant is unavailable. Try again or use the rule parser."
+
+
+def _rate_limited(retry_after_s: int) -> HTTPException:
+    return HTTPException(
+        429,
+        {"code": "AI_RATE_LIMITED", "message": budget.RATE_LIMITED_MESSAGE, "retry_after_s": retry_after_s},
+        headers={"Retry-After": str(retry_after_s)},
+    )
+
+
+def _ai_ops(
+    db: Session, request: Request, user: str, trip: Trip, current: Itinerary, text: str
+) -> tuple[list[dict[str, Any]], str, str, str, list[str]]:
+    """Gate and run one AI call: provider configured -> consent -> rate/budget reservation -> call -> settle.
+
+    The usage row is committed as soon as the call settles (ok, invalid or error), before anything else can fail, so
+    every provider call is counted even if the request later errors. Refusals (503/429) reserve nothing and, being
+    raised, are never stored as idempotent responses. Returns (ops, origin, model_id, parse_status, messages)."""
+    provider = ai_provider(request)
+    if provider is None:
+        raise _ai_disabled_error()
+    try:
+        check_provider(provider)  # also guards a provider swapped in after startup
+    except RuntimeError as err:
+        raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", UNAVAILABLE_MESSAGE, reason="provider_unavailable") from err
+    pid = provider.provider_id
+    if not svc.has_consent(db, user, trip.id, "ai_edit_proposals", pid):
+        raise svc.http(
+            403,
+            "CONSENT_REQUIRED",
+            "Grant 'ai_edit_proposals' before using AI proposals",
+            scope="ai_edit_proposals",
+        )
+    settings = request.app.state.settings
+    try:
+        usage = budget.check_and_reserve(db, user, trip.id, provider, settings, utcnow())
+    except budget.AIUnavailable as refusal:
+        if refusal.reason == "rate_limited":
+            raise _rate_limited(refusal.retry_after_s or 60) from refusal
+        if refusal.reason == "budget_exhausted":
+            raise svc.http(
+                503, "AI_PROPOSER_UNAVAILABLE", budget.BUDGET_EXHAUSTED_MESSAGE, reason="budget_exhausted"
+            ) from refusal
+        raise _ai_disabled_error() from refusal
+    share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai", pid)
+    profiles = (
+        [
+            ai.ProfileSummary(label=p.label, is_pet=p.is_pet, mobility_needs=tuple(p.mobility_needs), pace=p.pace)
+            for p in db.scalars(select(TravelerProfile).where(TravelerProfile.trip_id == trip.id))
+        ]
+        if share
+        else None
+    )
+    origin = provider.op_origin
+    try:
+        req = ai.build_request(current, text, profiles, timeout_s=settings.ai_timeout_s)
+        response = ai.call_model(provider, req)
+    except Exception as err:  # noqa: BLE001 - provider outage must not become a 500 or a guess
+        budget.settle(usage, err)
+        db.commit()
+        timed_out = isinstance(err, LLMTimeoutError) or isinstance(err.__cause__, TimeoutError)
+        reason = "provider_timeout" if timed_out else "provider_unavailable"
+        raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", UNAVAILABLE_MESSAGE, reason=reason) from err
+    model_id = response.model_id[:80]
+    try:
+        result = ai.parse_output(response.text)
+    except ValueError as err:
+        budget.settle(usage, response, output_valid=False)
+        db.commit()
+        return [], origin, model_id, "invalid", [f"Model output rejected: {err}"]
+    budget.settle(usage, response)
+    db.commit()
+    if not result.ops:
+        # Never relay model free text to the user: it is unverified and may contain claims.
+        return [], origin, model_id, "unparsed", [AI_UNPARSED_MESSAGE]
+    return result.ops, origin, model_id, "parsed", []
+
+
 def build_proposal(
     db: Session,
     request: Request,
@@ -677,42 +849,7 @@ def build_proposal(
     svc.require_draft(v, body.expected_revision)
     current = Itinerary.model_validate(v.content)
     if body.proposer == "ai":
-        if request.app.state.model_client is None:
-            raise svc.http(503, "AI_PROPOSER_UNAVAILABLE", "AI proposals are disabled; use the rule parser")
-        if not svc.has_consent(db, user, trip.id, "ai_edit_proposals"):
-            raise svc.http(
-                403,
-                "CONSENT_REQUIRED",
-                "Grant 'ai_edit_proposals' before using AI proposals",
-                scope="ai_edit_proposals",
-            )
-        share = svc.has_consent(db, user, trip.id, "share_profiles_with_ai")
-        profiles = (
-            [
-                ai.ProfileSummary(label=p.label, is_pet=p.is_pet, mobility_needs=tuple(p.mobility_needs), pace=p.pace)
-                for p in db.scalars(select(TravelerProfile).where(TravelerProfile.trip_id == trip.id))
-            ]
-            if share
-            else None
-        )
-        client: ai.ModelClient = request.app.state.model_client
-        try:
-            result = ai.propose(client, current, body.text, profiles)
-            raw_ops, origin, model_id = result.ops, "mock_ai", client.model_id
-            parse_status = "parsed" if raw_ops else "unparsed"
-            # Never relay model free text to the user: it is unverified and may contain claims.
-            messages = [] if raw_ops else [AI_UNPARSED_MESSAGE]
-        except ai.ProviderUnavailableError as err:
-            raise svc.http(
-                503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
-            ) from err
-        except ValueError as err:
-            raw_ops, origin, model_id = [], "mock_ai", client.model_id
-            parse_status, messages = "invalid", [f"Model output rejected: {err}"]
-        except Exception as err:  # noqa: BLE001 - provider outage must not become a 500 or a guess
-            raise svc.http(
-                503, "AI_PROPOSER_UNAVAILABLE", "The AI assistant is unavailable. Try again or use the rule parser."
-            ) from err
+        raw_ops, origin, model_id, parse_status, messages = _ai_ops(db, request, user, trip, current, body.text)
     else:
         parsed = rule_parser.parse(current, body.text)
         raw_ops, origin, model_id = parsed.ops, "rule_parser", rule_parser.PARSER_VERSION
@@ -825,6 +962,13 @@ def audit_log(trip_id: str, db: DB, user: UserId) -> list[dict[str, Any]]:
 
 
 # --- meta ---------------------------------------------------------------------------------------
+@router.get("/meta/ai")
+def ai_meta(request: Request, db: DB) -> dict[str, Any]:
+    """Public AI availability: available | disabled | budget_exhausted, and which provider (never keys or URLs).
+    Per-user rate limits are not reported here."""
+    return budget.ai_status(db, ai_provider(request), request.app.state.settings, utcnow())
+
+
 @router.get("/meta/edit-ops-schema")
 def edit_ops_schema() -> dict[str, Any]:
     return EditOpList.json_schema()

@@ -1626,7 +1626,7 @@
     },
     "/v1/me": {
       "delete": {
-        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows).",
+        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows). AI usage rows\n(provider, model, status, token counts, timestamp; no content) are anonymised, not deleted, so the global monthly\nbudget still counts their tokens; retention purges them after 400 days.",
         "operationId": "delete_me_v1_me_delete",
         "parameters": [
           {
@@ -1715,8 +1715,30 @@
         "summary": "Dashboard"
       }
     },
+    "/v1/meta/ai": {
+      "get": {
+        "description": "Public AI availability: available | disabled | budget_exhausted, and which provider (never keys or URLs).\nPer-user rate limits are not reported here.",
+        "operationId": "ai_meta_v1_meta_ai_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ai Meta V1 Meta Ai Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ai Meta"
+      }
+    },
     "/v1/meta/consent-texts": {
       "get": {
+        "description": "Exact consent texts for the AI provider this server runs; their sha256 is what a grant must reference.",
         "operationId": "consent_texts_v1_meta_consent_texts_get",
         "responses": {
           "200": {
@@ -2774,6 +2796,7 @@
     },
     "/v1/trips/{trip_id}/consents": {
       "get": {
+        "description": "Consent to the provider running now. After a provider switch every scope reads false until re-granted.",
         "operationId": "list_consents_v1_trips__trip_id__consents_get",
         "parameters": [
           {

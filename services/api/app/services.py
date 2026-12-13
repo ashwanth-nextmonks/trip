@@ -42,22 +42,38 @@ from .models import (
     utcnow,
 )
 from .places import service as place_service
+from .proposers.ai import MOCK_DISPLAY_NAME
 
 PUBLISHED_STATUSES = ("published_unverified", "travel_ready")
-CONSENT_POLICY_VERSION = "2026-10-12.2"
-CONSENT_TEXTS: dict[str, str] = {
-    "ai_edit_proposals": (
-        "Allow the AI assistant to process this trip's dates, day numbers, place names and the change you type, "
-        "in order to propose itinerary edits. In this version the assistant runs on our server; if a third-party "
-        "model provider is added you will be asked again. Proposals are never applied or published without your "
-        "explicit approval. You can revoke this at any time."
-    ),
-    "share_profiles_with_ai": (
-        "Also share each traveler's label, pet status, mobility needs and pace with the AI assistant. Ages, "
-        "allergies and diet are never shared. Avoid putting other personal details in traveler labels. You can "
-        "revoke this at any time."
-    ),
-}
+# Bumped when consent became provider-specific (WP-ARCH): earlier grants named no provider and no longer count.
+CONSENT_POLICY_VERSION = "2026-12-13.1"
+CONSENT_SCOPES = ("ai_edit_proposals", "share_profiles_with_ai")
+
+
+def consent_texts_for(display_name: str) -> dict[str, str]:
+    """The exact consent texts for one AI provider. They name who processes the data, so a different provider has a
+    different text (and sha256) and needs a fresh grant."""
+    return {
+        "ai_edit_proposals": (
+            f"Allow the AI assistant to process this trip's dates, day numbers, place names and the change you type, "
+            f"in order to propose itinerary edits. This data is processed by {display_name}. If the server switches "
+            f"to a different AI provider you will be asked again. Proposals are never applied or published without "
+            f"your explicit approval. You can revoke this at any time."
+        ),
+        "share_profiles_with_ai": (
+            f"Also share each traveler's label, pet status, mobility needs and pace with the AI assistant, processed "
+            f"by {display_name}. Ages, allergies and diet are never shared. Avoid putting other personal details in "
+            f"traveler labels. You can revoke this at any time."
+        ),
+    }
+
+
+# Texts for the default (mock) provider; kept as a module constant for callers and tests that grant under it.
+CONSENT_TEXTS: dict[str, str] = consent_texts_for(MOCK_DISPLAY_NAME)
+
+
+def consent_text_version(provider_id: str) -> str:
+    return f"{provider_id}:{CONSENT_POLICY_VERSION}"
 
 
 def http(status: int, code: str, message: str, **extra: Any) -> HTTPException:
@@ -450,7 +466,11 @@ def published_is_stale(db: Session, trip: Trip) -> bool:
 
 
 # --- consent ------------------------------------------------------------------------------------
-def has_consent(db: Session, user_id: str, trip_id: str, scope: str) -> bool:
+def has_consent(db: Session, user_id: str, trip_id: str, scope: str, provider_id: str | None) -> bool:
+    """Active consent for this scope, given under the current policy to the provider now running. Rows from another
+    provider, an older policy or before consent named a provider (NULL) do not count. No provider: never consented."""
+    if provider_id is None:
+        return False
     return (
         db.scalars(
             select(AIConsent).where(
@@ -459,6 +479,7 @@ def has_consent(db: Session, user_id: str, trip_id: str, scope: str) -> bool:
                 AIConsent.scope == scope,
                 AIConsent.revoked_at.is_(None),
                 AIConsent.policy_version == CONSENT_POLICY_VERSION,
+                AIConsent.provider_id == provider_id,
             )
         ).first()
         is not None

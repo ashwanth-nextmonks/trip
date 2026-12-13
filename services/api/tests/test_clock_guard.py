@@ -137,7 +137,7 @@ def test_app_refuses_to_start_with_fake_now_outside_test(env_clock, tmp_path, ap
     env_clock.setenv(clock.FAKE_NOW_ENV, "2027-06-01T12:00:00Z")
     url = f"sqlite:///{(tmp_path / 'boot.db').as_posix()}"
     with pytest.raises(RuntimeError, match="TRIP_FAKE_NOW"):
-        create_app(Settings(app_env=app_env, database_url=url, auth_mode="dev", edit_proposer_ai="mock"))
+        create_app(Settings(app_env=app_env, database_url=url, auth_mode="dev", ai_provider="mock"))
     create_app(make_settings(url))  # APP_ENV=test boots
 
 

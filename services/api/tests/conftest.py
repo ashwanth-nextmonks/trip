@@ -42,7 +42,11 @@ def database(tmp_path) -> Iterator[Database]:
 
 
 def make_settings(url: str, ai: str = "mock") -> Settings:
-    return Settings(app_env="test", database_url=url, auth_mode="dev", edit_proposer_ai=ai)
+    # Functional suites (incl. hypothesis property tests) send far more AI requests per minute than a person can;
+    # the per-user rate limit and monthly cap are exercised with explicit settings in tests/test_ai_providers.py.
+    return Settings(
+        app_env="test", database_url=url, auth_mode="dev", ai_provider=ai, ai_user_requests_per_minute=1_000_000
+    )
 
 
 class Api:
