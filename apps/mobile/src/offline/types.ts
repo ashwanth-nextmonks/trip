@@ -39,6 +39,9 @@ export type CopyIdentity = {
   server_instance_id: string | null;
 };
 
+/** A fully known identity (the verified binding's). */
+export type KnownIdentity = { api_base_url: string; owner_id: string; server_instance_id: string };
+
 /**
  * One row per package. At most one `active` package per trip; `staging` holds an in-progress download. Only ids,
  * state, the trip end date (for the retention sweep), timestamps and the server identity are stored in clear; the
@@ -97,6 +100,12 @@ export interface PackageStore {
    * equal the given ones. No-op otherwise (never overwrites a known id, never fills in an unknown URL or owner).
    */
   backfillInstance(tripId: string, packageId: string, instanceId: string, apiBaseUrl: string, ownerId: string): Promise<void>;
+  /**
+   * Legacy recovery (offline/package.ts `recoverLegacyPackage`): in ONE atomic step, fills only the NULL identity
+   * fields of the ACTIVE row (tripId, packageId) with `identity`, and only when every non-null field already equals
+   * `identity` and at least one field is NULL. A known field is never overwritten. Returns whether the row changed.
+   */
+  bindLegacyIdentity(tripId: string, packageId: string, identity: KnownIdentity): Promise<boolean>;
   /** Removes the trip's packages, parts and keep decisions. */
   deleteTrip(tripId: string): Promise<void>;
   /** Removes parts whose package row no longer exists. Returns how many were removed. */

@@ -92,7 +92,13 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
       <Heading>Offline copy</Heading>
       <OfflineCopyPrompts tripId={tripId} onRemoved={() => void refresh()} />
       {locked ? (
-        <LockedCopyCard tripId={tripId} sizeBytes={locked.sizeBytes} onRemoved={() => void refresh()} />
+        <LockedCopyCard
+          tripId={tripId}
+          sizeBytes={locked.sizeBytes}
+          unknownOrigin={!!locked.unknownOrigin}
+          onRemoved={() => void refresh()}
+          onRecovered={() => void refresh()}
+        />
       ) : copy === undefined ? (
         <Body muted>Checking this device…</Body>
       ) : unreadable ? (

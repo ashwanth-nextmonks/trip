@@ -151,6 +151,24 @@ describe('real SQLite store: server identity and keep decisions (WP-OFFLINE)', (
     expect((await store.getPackages(TRIP))[0]).toMatchObject({ ...IDENTITY, server_instance_id: 'fresh' });
   });
 
+  it('bindLegacyIdentity fills only NULL fields of the active row and never overwrites a known one (WP-OFFLINE-GAPS)', async () => {
+    const at = NOW.toISOString();
+    const legacy = { api_base_url: null, owner_id: null, server_instance_id: null };
+    await store.putStaging({ trip_id: TRIP, package_id: 'p1', manifest_sealed: 'sealed', trip_end_date: '2026-10-27' });
+    expect(await store.bindLegacyIdentity(TRIP, 'p1', IDENTITY)).toBe(false); // staging rows are not bound
+    await store.activate(TRIP, 'p1', at, legacy);
+    expect(await store.bindLegacyIdentity(TRIP, 'other-package', IDENTITY)).toBe(false);
+    expect(await store.bindLegacyIdentity(TRIP, 'p1', IDENTITY)).toBe(true);
+    expect((await store.getPackages(TRIP))[0]).toMatchObject(IDENTITY);
+    expect(await store.bindLegacyIdentity(TRIP, 'p1', IDENTITY)).toBe(false); // nothing NULL any more: no-op
+
+    // another owner's known owner id is never overwritten, even with a NULL instance
+    await store.putStaging({ trip_id: OTHER, package_id: 'p2', manifest_sealed: 'sealed', trip_end_date: '2026-10-27' });
+    await store.activate(OTHER, 'p2', at, { ...IDENTITY, owner_id: 'owner-b', server_instance_id: null });
+    expect(await store.bindLegacyIdentity(OTHER, 'p2', IDENTITY)).toBe(false);
+    expect((await store.getPackages(OTHER))[0]).toMatchObject({ ...IDENTITY, owner_id: 'owner-b', server_instance_id: null });
+  });
+
   it('decisions need a copy, and are removed with the copy and with every copy', async () => {
     await store.putDecision(decision(TRIP));
     expect(await store.getDecisions()).toEqual([]);

@@ -193,18 +193,23 @@ export function OfflineTripView({ trip, now }: { trip: OfflineTrip; now: Date })
 }
 
 /** Size of the locked copy (read without decrypting); nothing else about it is known to this screen. */
-function LockedTrip({ tripId, onRemoved }: { tripId: string; onRemoved: () => void }) {
+function LockedTrip({ tripId, onRemoved, onRecovered }: { tripId: string; onRemoved: () => void; onRecovered: () => void }) {
   const [size, setSize] = useState<number | null>(null);
+  const [unknownOrigin, setUnknownOrigin] = useState(false);
   useEffect(() => {
     let alive = true;
     copyFor(offlineStore, tripId)
-      .then((c) => alive && setSize(c?.kind === 'locked' ? c.sizeBytes : null))
+      .then((c) => {
+        if (!alive) return;
+        setSize(c?.kind === 'locked' ? c.sizeBytes : null);
+        setUnknownOrigin(c?.kind === 'locked' && !!c.unknownOrigin);
+      })
       .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, [tripId]);
-  return <LockedCopyCard tripId={tripId} sizeBytes={size} onRemoved={onRemoved} />;
+  return <LockedCopyCard tripId={tripId} sizeBytes={size} unknownOrigin={unknownOrigin} onRemoved={onRemoved} onRecovered={onRecovered} />;
 }
 
 export function OfflineTripScreen({ tripId }: { tripId: string }) {
@@ -242,7 +247,7 @@ export function OfflineTripScreen({ tripId }: { tripId: string }) {
       ) : result.status === 'corrupt' ? (
         <ErrorText>The offline copy failed its integrity check and is not shown. Remove it and download it again when online.</ErrorText>
       ) : result.status === 'locked' ? (
-        <LockedTrip tripId={tripId} onRemoved={() => router.replace('/')} />
+        <LockedTrip tripId={tripId} onRemoved={() => router.replace('/')} onRecovered={() => void view.reload()} />
       ) : result.status === 'error' ? (
         <ErrorText>{`The offline copy could not be opened: ${result.message}`}</ErrorText>
       ) : (

@@ -1,6 +1,6 @@
 import { Paths } from 'expo-file-system';
 
-import { getTripStatus } from '../api/client';
+import { api, getTripStatus } from '../api/client';
 import { getAccessContext, session, type AccessContext } from '../auth/session';
 import { clearAllSnapshots, clearSnapshot } from '../storage/cache';
 import {
@@ -9,6 +9,7 @@ import {
   downloadPackage,
   listCopies,
   readableCopies,
+  recoverLegacyPackage,
   removeAll,
   removeTrip,
   removeTripIfIdentity,
@@ -49,6 +50,13 @@ export const downloadTrip = (tripId: string, onProgress?: (p: Progress) => void)
     forgetTrip(tripId); // served by the server just now: no open question about it remains
     return res;
   });
+
+/**
+ * "Check if this copy is mine" on a locked legacy copy (policy I). Only ever called from that explicit user action,
+ * never on sign-in. Nothing is decrypted before the copy is bound; see `recoverLegacyPackage`.
+ */
+export const recoverLegacyCopy = (tripId: string) =>
+  recoverLegacyPackage(offlineStore, tripId, (id) => api.get<unknown>(`/v1/trips/${id}/offline-package`));
 
 /** Removes one trip's copy, saved bookings, key and keep decisions from this device. */
 export const removeTripOffline = async (tripId: string): Promise<void> => {

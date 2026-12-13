@@ -188,7 +188,9 @@ export function TripListScreen() {
                 tripId={c.tripId}
                 sizeBytes={c.sizeBytes}
                 ordinal={offlineCopies.slice(0, i + 1).filter((x) => x.kind === 'locked').length}
+                unknownOrigin={!!c.unknownOrigin}
                 onRemoved={() => void loadOfflineCopies()}
+                onRecovered={() => void loadOfflineCopies()}
               />
             ) : (
             <View key={c.tripId} style={{ gap: 6 }}>

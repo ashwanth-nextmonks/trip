@@ -1,5 +1,5 @@
-import { ApiError, api } from '../api/client';
-import { getAccessContext, normalizeBaseUrl, type AccessContext } from '../auth/session';
+import { ApiError, OfflineError, api } from '../api/client';
+import { getAccessContext, normalizeBaseUrl, session, type AccessContext } from '../auth/session';
 import { bindingIdentity, decideAccess } from './access';
 import { IntegrityError, KeyMissingError, destroyAllKeys, destroyKey, open, seal, sha256Hex, utf8Length } from './crypto';
 import {
@@ -356,6 +356,112 @@ export function removeTripIfIdentity(
   });
 }
 
+/** How long the manifest request of a legacy recovery may take before it counts as unreachable. */
+export const RECOVERY_TIMEOUT_MS = 15_000;
+
+export type RecoveryFailure =
+  /** The session is not `verified` right now (recovery never runs offline or on a saved binding alone). */
+  | 'not_verified'
+  /** Nothing to recover: no active copy, already readable, a known field contradicts the binding, or another row of the trip is locked. */
+  | 'not_recoverable'
+  /** Another operation on this trip is running. */
+  | 'busy'
+  | 'not_found'
+  /** 401/403: the session is rejected as everywhere else. */
+  | 'unauthorized'
+  | 'unreachable'
+  | 'server_error'
+  /** The manifest is unusable or names another trip. */
+  | 'invalid_manifest'
+  /** The server's current package is different content (package_id), so this copy cannot be matched to it. */
+  | 'package_mismatch'
+  /** The manifest names another server instance than the verified binding. */
+  | 'server_mismatch'
+  /** The sign-in changed during the check, or the row changed before it could be bound. */
+  | 'identity_changed';
+
+export type RecoveryResult = { status: 'recovered' } | { status: 'not_recovered'; reason: RecoveryFailure };
+
+const notRecovered = (reason: RecoveryFailure): RecoveryResult => ({ status: 'not_recovered', reason });
+
+/** A trip whose only obstacle is a legacy active row with NULL identity fields that do not contradict the binding. */
+function legacyRecoverable(rows: readonly PackageRow[], ctx: Pick<AccessContext, 'state' | 'binding' | 'apiBaseUrl'>): boolean {
+  const active = rows.find((r) => r.state === 'active');
+  const b = ctx.binding;
+  if (!active || !b) return false;
+  const d = decideAccess(active, ctx);
+  if (d.allowed || d.reason !== 'unknown_origin') return false;
+  const known = bindingIdentity(ctx)!;
+  const agrees = (['api_base_url', 'owner_id', 'server_instance_id'] as const).every((f) => active[f] === null || active[f] === known[f]);
+  return agrees && rows.every((r) => r === active || decideAccess(r, ctx).allowed);
+}
+
+/**
+ * Policy I: recover a legacy copy (any NULL identity field) for the current verified owner, only through a
+ * server-verified package match and WITHOUT decrypting it. Runs under the per-trip lock:
+ * 1. the session must be `verified` and the copy recoverable (`legacyRecoverable`): a known field that differs from
+ *    the binding is never overwritten;
+ * 2. the manifest is fetched authenticated as the verified owner; it must name this trip, carry exactly the stored
+ *    (plaintext, content-addressed) package_id, and, if it names a server instance, the binding's instance;
+ * 3. the generation and state are re-checked, then `bindLegacyIdentity` atomically fills only the NULL fields.
+ * Any mismatch, 404, 401/403 (the session is rejected), network error or timeout changes nothing and returns the
+ * reason. A copy whose content is no longer the server's current package cannot be recovered this way.
+ */
+export function recoverLegacyPackage(
+  store: PackageStore,
+  tripId: string,
+  getManifest: (tripId: string) => Promise<unknown>,
+  timeoutMs = RECOVERY_TIMEOUT_MS,
+): Promise<RecoveryResult> {
+  const start = getAccessContext();
+  if (start.state !== 'verified' || !start.binding) return Promise.resolve(notRecovered('not_verified'));
+  const identity = bindingIdentity(start) as { api_base_url: string; owner_id: string; server_instance_id: string };
+  const sameSignIn = () => {
+    const now = getAccessContext();
+    return now.generation === start.generation && now.state === 'verified';
+  };
+  return exclusive(tripId, async () => {
+    const rows = await store.getPackages(tripId);
+    const active = rows.find((r) => r.state === 'active');
+    if (!active || !legacyRecoverable(rows, start)) return notRecovered('not_recoverable');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let body: unknown;
+    try {
+      body = await Promise.race([
+        getManifest(tripId),
+        new Promise<never>((_, rej) => {
+          timer = setTimeout(() => rej(new OfflineError('Manifest request timed out')), timeoutMs);
+        }),
+      ]);
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+        if (getAccessContext().generation === start.generation) await session.reject();
+        return notRecovered('unauthorized');
+      }
+      if (e instanceof ApiError && e.status === 404) return notRecovered('not_found');
+      if (e instanceof OfflineError || e instanceof TypeError) return notRecovered('unreachable');
+      return notRecovered('server_error');
+    } finally {
+      clearTimeout(timer);
+    }
+    let manifest: Manifest;
+    try {
+      manifest = validateManifest(body, tripId); // also requires manifest.trip_id === tripId
+    } catch {
+      return notRecovered('invalid_manifest');
+    }
+    if (manifest.package_id !== active.package_id) return notRecovered('package_mismatch');
+    const sent = manifestInstance(manifest);
+    if (sent !== null && sent !== identity.server_instance_id) return notRecovered('server_mismatch');
+    if (!sameSignIn()) return notRecovered('identity_changed');
+    const bound = await store.bindLegacyIdentity(tripId, active.package_id, identity);
+    return bound ? { status: 'recovered' as const } : notRecovered('identity_changed');
+  }).catch((e) => {
+    if (e instanceof OfflinePackageError && e.code === 'BUSY') return notRecovered('busy');
+    throw e;
+  });
+}
+
 /** Removes every offline copy and destroys every key, even if the database cleanup fails part-way. */
 export async function removeAll(store: PackageStore): Promise<void> {
   if (inFlight.size > 0) throw new OfflinePackageError('BUSY', 'An offline download is running; try again when it finishes.');
@@ -388,8 +494,13 @@ export type CopySummary = {
   lastCheckedAt: string | null;
 };
 
-/** A copy the current identity may not read: no title, dates, version or identity, and nothing was decrypted. */
-export type LockedCopy = { kind: 'locked'; tripId: string; packageId: string; sizeBytes: number };
+/**
+ * A copy the current identity may not read: no title, dates, version or identity, and nothing was decrypted.
+ * `unknownOrigin` is present (true) only when the sole reason is a legacy copy with an unknown (NULL) identity field
+ * whose known fields do not contradict the current verified binding, i.e. the only case `recoverLegacyPackage` can
+ * resolve. It reveals nothing about which owner or server the copy belongs to.
+ */
+export type LockedCopy = { kind: 'locked'; tripId: string; packageId: string; sizeBytes: number; unknownOrigin?: true };
 export type ReadableCopy = { kind: 'readable' } & CopySummary;
 export type CopyView = ReadableCopy | LockedCopy;
 
@@ -405,11 +516,12 @@ export async function listCopies(store: PackageStore, ctx?: AccessContext): Prom
   const c = ctx ?? getAccessContext();
   const byTrip = new Map<string, PackageRow[]>();
   for (const r of await store.listAll()) byTrip.set(r.trip_id, [...(byTrip.get(r.trip_id) ?? []), r]);
-  const locked = async (tripId: string, packageId: string): Promise<LockedCopy> => ({
+  const locked = async (tripId: string, packageId: string, unknownOrigin = false): Promise<LockedCopy> => ({
     kind: 'locked',
     tripId,
     packageId,
     sizeBytes: await store.sizeBytes(tripId),
+    ...(unknownOrigin ? { unknownOrigin: true as const } : {}),
   });
   const out: { view: CopyView; order: string }[] = [];
   for (const [tripId, rows] of byTrip) {
@@ -417,7 +529,7 @@ export async function listCopies(store: PackageStore, ctx?: AccessContext): Prom
     const row = active ?? rows[0];
     const order = active?.activated_at ?? '';
     if (!rows.every((r) => decideAccess(r, c).allowed)) {
-      out.push({ view: await locked(tripId, row.package_id), order });
+      out.push({ view: await locked(tripId, row.package_id, legacyRecoverable(rows, c)), order });
       continue;
     }
     const m = await openManifest(row);

@@ -183,6 +183,20 @@ const impl: PackageStore = {
       instanceId, tripId, packageId, apiBaseUrl, ownerId,
     );
   },
+  async bindLegacyIdentity(tripId, packageId, id) {
+    // One statement, so atomic: fills NULL fields only, and only when every known field already equals the binding.
+    const res = await (await db()).runAsync(
+      `UPDATE ${PKGS}
+          SET api_base_url = COALESCE(api_base_url, ?), owner_id = COALESCE(owner_id, ?), server_instance_id = COALESCE(server_instance_id, ?)
+        WHERE trip_id = ? AND package_id = ? AND state = 'active'
+          AND (api_base_url IS NULL OR owner_id IS NULL OR server_instance_id IS NULL)
+          AND (api_base_url IS NULL OR api_base_url = ?)
+          AND (owner_id IS NULL OR owner_id = ?)
+          AND (server_instance_id IS NULL OR server_instance_id = ?)`,
+      id.api_base_url, id.owner_id, id.server_instance_id, tripId, packageId, id.api_base_url, id.owner_id, id.server_instance_id,
+    );
+    return res.changes === 1;
+  },
   async deleteTrip(tripId) {
     const d = await db();
     await d.runAsync(`DELETE FROM ${DECISIONS} WHERE trip_id = ?`, tripId);

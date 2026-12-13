@@ -93,6 +93,15 @@ export function memoryStore(): PackageStore & {
         rows.set(rk(t, p), { ...r, server_instance_id: instanceId });
       }
     },
+    async bindLegacyIdentity(t, p, id) {
+      const r = rows.get(rk(t, p));
+      if (!r || r.state !== 'active') return false;
+      const fields = ['api_base_url', 'owner_id', 'server_instance_id'] as const;
+      if (!fields.some((f) => r[f] === null)) return false;
+      if (!fields.every((f) => r[f] === null || r[f] === id[f])) return false;
+      rows.set(rk(t, p), { ...r, api_base_url: id.api_base_url, owner_id: id.owner_id, server_instance_id: id.server_instance_id });
+      return true;
+    },
     async deleteTrip(t) {
       for (const r of [...rows.values()]) if (r.trip_id === t) dropPackage(t, r.package_id);
       for (const k of [...parts.keys()]) if (k.startsWith(`${t}|`)) parts.delete(k);
