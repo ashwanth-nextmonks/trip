@@ -80,17 +80,20 @@ export function Button({
   disabled,
   tone = 'primary',
   hint,
+  a11yLabel,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
   tone?: 'primary' | 'secondary' | 'danger';
   hint?: string;
+  /** Screen-reader label when the visible label needs context (e.g. which trip it acts on). */
+  a11yLabel?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}

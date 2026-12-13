@@ -4,11 +4,12 @@ import { Alert, Pressable, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { Trip } from '../api/types';
+import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
 import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
-import { offlineStore, reconcileWithServer, removeAllOfflineData } from '../offline';
+import { offlineStore, reconcileOfflineCopies, removeAllOfflineData } from '../offline';
 import { listCopies, type CopySummary } from '../offline/package';
 import { clearAllSnapshots } from '../storage/cache';
 
@@ -57,10 +58,14 @@ export function TripListScreen() {
   }, []);
   useEffect(() => {
     (async () => {
-      // Only a fresh, successful online list (not an old list kept after a failed reload) is trusted to say which
-      // trips were deleted elsewhere.
-      if (trips.data && !trips.error && !trips.loading) await reconcileWithServer(trips.data.map((t) => t.id));
-      await loadOfflineCopies();
+      await loadOfflineCopies(); // shown at once; status checks below can take up to their timeout
+      // Reconciliation runs only after a fresh, successful online list (not an old list kept after a failed reload).
+      // Even then, absence from the list removes nothing: only a confirmed deletion from the copy's own server does,
+      // and every other case keeps the copy and asks (offline/reconcile.ts).
+      if (trips.data && !trips.error && !trips.loading) {
+        await reconcileOfflineCopies(trips.data.map((t) => t.id));
+        await loadOfflineCopies();
+      }
     })();
   }, [loadOfflineCopies, trips.data, trips.error, trips.loading]);
 
@@ -165,6 +170,7 @@ export function TripListScreen() {
           )}
         </>
       )}
+      <OfflineCopyPrompts onRemoved={() => void loadOfflineCopies()} />
       {offlineCopies.length > 0 && (
         <Card>
           <Heading>Saved on this device</Heading>

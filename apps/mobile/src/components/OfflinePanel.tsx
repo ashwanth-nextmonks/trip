@@ -7,6 +7,7 @@ import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
 import { downloadTrip, offlineStore, removeTripOffline } from '../offline';
 import { OfflinePackageError, copyAge, copyFor, type CopySummary } from '../offline/package';
+import { OfflineCopyPrompts } from './OfflineCopyPrompts';
 import { Body, Button, Card, ErrorText, Heading } from './ui';
 
 /** User-controlled offline copy of one trip: download, refresh, open and remove. Nothing downloads on its own. */
@@ -82,6 +83,7 @@ export function OfflinePanel({ tripId, online, currentVersionId }: { tripId: str
   return (
     <Card>
       <Heading>Offline copy</Heading>
+      <OfflineCopyPrompts tripId={tripId} onRemoved={() => void refresh()} />
       {copy === undefined ? (
         <Body muted>Checking this device…</Body>
       ) : unreadable ? (

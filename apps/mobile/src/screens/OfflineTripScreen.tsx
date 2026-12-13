@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Text, View } from 'react-native';
 
+import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
 import { Badge, Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { useLoad } from '../hooks/useLoad';
 import { STATUS_LABEL, localDate, localTime } from '../lib/format';
@@ -217,6 +218,7 @@ export function OfflineTripScreen({ tripId }: { tripId: string }) {
   const result = view.data;
   return (
     <Screen>
+      <OfflineCopyPrompts tripId={tripId} onRemoved={() => router.replace('/')} />
       {!result ? (
         <ErrorText>{view.error ?? 'The offline copy could not be opened.'}</ErrorText>
       ) : result.status === 'none' ? (
