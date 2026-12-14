@@ -1,6 +1,9 @@
 # ADR 0005 — Pluggable AI (LLM) and sign-in providers
 
-Status: accepted for implementation (product owner decision 2026-12-13). Date: 2026-12-13.
+Status: accepted for implementation (product owner decision 2026-12-13). Date: 2026-12-13. Amended 2026-12-14 by the
+[integration addendum](#addendum-2026-12-14-wp-providers-integration) (written on `wp-arch/providers` as ADR 0003 and
+renumbered 0005 when integrated after ADR 0003 tombstones and ADR 0004 offline binding; the decision text below is
+the original, with pointers where the addendum supersedes it).
 
 ## Context
 The product owner will choose an AI (LLM) provider and a sign-in provider later. Until then:
@@ -32,7 +35,7 @@ We need seams that let either provider be added by configuration plus one small 
    - A per-user rolling 60-second request limit. Exceeding it returns 429 `AI_RATE_LIMITED` with `Retry-After`.
    - A global token cap per UTC calendar month. Reaching it returns 503 `AI_PROPOSER_UNAVAILABLE` with `reason: budget_exhausted`, and `/v1/meta/ai` reports `budget_exhausted`. This is an availability state, not an error page.
    - Rows hold only provider, model, status, token counts and a timestamp; never prompt or response text.
-   - **Transactions.** The request session first commits what it has written (idempotency clean-up, the user row), so it holds no write lock. The check and the `reserved` row are then one short transaction on a separate session, **committed before the provider is called**. The outcome (`ok`, `invalid` or `error`) is settled right after the call in its own committed transaction. A crash mid-call therefore leaves a committed `reserved` row, which keeps counting as one call for the rate limit and as one token for the budget; retention marks reservations older than an hour as `error`.
+   - **Transactions.** The request session first commits what it has written (idempotency clean-up, the user row), so it holds no write lock. The check and the `reserved` row are then one short transaction on a separate session, **committed before the provider is called**. The outcome (`ok`, `invalid` or `error`) is settled right after the call in its own committed transaction. A crash mid-call therefore leaves a committed `reserved` row, which keeps counting as one call for the rate limit and as one token for the budget; retention marks reservations older than an hour as `error`. *(Superseded: an in-flight reservation now counts at its maximum; see the addendum, A6.)*
    - **Concurrency.** Reservations are serialized, so two simultaneous requests cannot both pass the same check. On PostgreSQL the reservation takes `pg_advisory_xact_lock` on a key derived from the user id, plus a global key while a monthly cap is set (taken first, so the order is fixed). On SQLite it starts with `BEGIN IMMEDIATE` (the database write lock); if that connection is already inside a transaction (only possible with a shared in-memory database) it falls back to SQLite's ordinary write lock, taken at the insert. Verified by tests on SQLite only; the PostgreSQL lock path has not been run yet (no PostgreSQL in the local test environment).
    - The cap remains a soft cost control, not a billing ledger: one call may overshoot the cap by its own size.
    - Mock usage is an estimate (`source: estimated`), not a cost.
@@ -74,7 +77,7 @@ We need seams that let either provider be added by configuration plus one small 
 10. **Mobile `AuthClient`** (`apps/mobile/src/auth/index.ts`), selected by `EXPO_PUBLIC_AUTH_MODE`:
     - `DevAuthClient` sends `X-Dev-User`, as today.
     - `OidcAuthClient` keeps the access token in `expo-secure-store` (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and sends `Authorization: Bearer` only when a token exists. On 401, `onUnauthorized(sentHeaders)` clears the stored token only if it is the one that request sent (compare-and-delete), so a newer sign-in during the request survives. It also clears the token on sign-out and on "Delete all my data". `signIn()` throws `AUTH_PROVIDER_NOT_CONFIGURED`.
-    - Dev auth is allowed only when the build variant is `development` **and** `__DEV__` is true; otherwise the app refuses to send any request (`CLIENT_MISCONFIGURED`).
+    - Dev auth is allowed only when the build variant is `development` **and** `__DEV__` is true; otherwise the app refuses to send any request (`CLIENT_MISCONFIGURED`). *(Superseded by the addendum, A2: the variant rule of ADR 0004 / `resolveAppVariant` applies.)*
     - **`expo-auth-session` was not added.** It is SDK 54-compatible, but it pulls in the `expo-web-browser` native module, which needs new development builds and physical-device verification for a provider nobody has chosen yet.
 
 ## Consequences
@@ -117,10 +120,89 @@ We need seams that let either provider be added by configuration plus one small 
 | `OIDC_JWKS_URL` | API | — | Required for oidc; https outside dev/test |
 | `OIDC_ALGORITHMS` | API | `RS256,ES256` | Subset of RS/PS/ES 256/384/512; none and HS* are refused |
 | `OIDC_LEEWAY_S` | API | `60` | 0–300 |
-| `AI_PROVIDER` | API | `mock` | `mock` or `disabled` (plus future registered ids) |
+| `AI_PROVIDER` | API | `mock` in development/test, else `disabled` (addendum A5) | `mock` (development/test only) or `disabled` (plus future registered ids) |
 | `EDIT_PROPOSER_AI` | API | — | Deprecated alias of `AI_PROVIDER`; refused if it disagrees |
 | `AI_MONTHLY_TOKEN_CAP` | API | unset (no cap) | Whole number ≥ 0; `0` turns AI off by budget; UTC calendar month, global |
 | `AI_USER_REQUESTS_PER_MINUTE` | API | `6` | Whole number ≥ 1; rolling 60 s per user |
 | `AI_TIMEOUT_S` | API | `20` | Greater than 0, at most 300 |
 | `AI_API_KEY` | API | — | Reserved for a future adapter; never logged or returned |
-| `EXPO_PUBLIC_AUTH_MODE` | Mobile | `dev` | `dev` (development builds only) or `oidc`; bundled into the app, so never a secret |
+| `EXPO_PUBLIC_AUTH_MODE` | Mobile | unset (addendum A1) | unset (the variant decides), `dev` (development builds only; production/preview builds refuse it) or `oidc`; bundled into the app, so never a secret |
+
+## Addendum 2026-12-14: WP-PROVIDERS-INTEGRATION
+`wp-arch/providers` (this ADR, the 8 commits `c94232a..654d6db`) was merged into main after PR #2 (ADR 0003 tombstones,
+ADR 0004 offline binding) with a reviewed `--no-ff` merge, so the original commits keep their hashes. Where the two
+branches assumed different things, these decisions apply:
+
+- **A1. One AuthClient.** `apps/mobile/src/auth/types.ts` (ADR 0004) is the only interface. Its methods are `kind`,
+  `headers`, `signIn`, `signOut`, `onUnauthorized`, `peekHeaders`, `peekNextHeaders` and `credentialSubject`.
+  - Dropped from the branch: its second interface, its stateless `DevAuthClient` and its nullable client slot.
+  - `OidcAuthClient` was ported onto the interface:
+    - It takes an injectable secure store.
+    - `peekHeaders` answers from the last read.
+    - `peekNextHeaders()` returns null. The identity provider decides who signs in next, so the session locks the
+      previous owner first.
+    - `credentialSubject()` returns null until a real sign-in persists one, so a cold start restores no binding.
+    - `onUnauthorized` is compare-and-delete.
+    - `headers()` throws when the secure store cannot be read. The request then goes out with no identity, and its
+      401 cannot be matched to the current credential, so it locks nothing.
+  - `createAuthClient(variant, devUser, EXPO_PUBLIC_AUTH_MODE)` is the one factory:
+    - unset or `dev` in the development variant gives `DevAuthClient`;
+    - `oidc` gives `OidcAuthClient`;
+    - anything else gives `NoAuthClient`.
+  - There is one session authority (`src/auth/session.ts`) and one request path (`send` in `src/api/client.ts`: the
+    session lock, then the `handleUnauthorized` current-credential check). The OIDC client never bypasses them; for
+    example, account erasure signs out through `session.signOut()`.
+- **A2. Development sign-in in release bundles.** ADR 0004's variant rule replaces the branch's `__DEV__` rule:
+  - A release bundle is the development variant only as a flagged local test build (`resolveAppVariant`).
+  - Production and preview builds refuse `EXPO_PUBLIC_APP_VARIANT=development`, `EXPO_PUBLIC_DEV_USER` and the
+    local-test flags. They now also refuse any `EXPO_PUBLIC_AUTH_MODE` other than unset or `oidc`
+    (`plugins/withReleaseAuthGuard.js`).
+  - At runtime, `authConfigError` refuses dev auth for every non-development variant (`CLIENT_MISCONFIGURED`).
+- **A3. GET /v1/session.**
+  - `auth_mode` widens from `"dev"` to `"dev" | "oidc"`. Before this, an OIDC caller got a 500. The enum is documented
+    as open: clients treat an unknown value as unverified.
+  - `owner_id` is the internal `users.id`: `oidc_` plus a hash of the issuer and subject. Never the raw subject, an
+    email or a name.
+  - The endpoint only ever describes the authenticated caller. Client-supplied ids or headers cannot change it.
+  - The mobile session binds an answer only when `auth_mode` is known and, for a `dev` or `oidc` client, equals the
+    client's kind.
+- **A4. Identity mapping.** Unchanged from decision 8: no email is read, accounts at different issuers never merge, and
+  no mapping table is needed today.
+  - To decide with the real provider: the id is derived, so an account that is erased and then signs in again with
+    the same issuer and subject gets the same `owner_id`. The erasure itself removes that account's earlier offline
+    copies on a device (ADR 0004 row L).
+  - If account linking or an issuer change is ever needed, the option is an opaque id with a
+    `user_identities(issuer, subject_hash -> users.id)` table (a new migration).
+- **A5. Mock AI is a test double.**
+  - `AI_PROVIDER=mock` (or `EDIT_PROPOSER_AI=mock`) refuses to start outside `APP_ENV=development|test`, and the unset
+    default there is `disabled`.
+  - `AI_PROVIDER` wins. The deprecated alias is used only when `AI_PROVIDER` is unset, and two different values refuse
+    to start.
+- **A6. Monthly cap under concurrency.**
+  - The defect: QA showed that counting an in-flight call as 1 token let N concurrent calls from different users
+    overshoot the cap by about N calls.
+  - The fix: a reservation now records the call's maximum (prompt estimate + `max_output_tokens`) and counts at that
+    until settled.
+  - A failed call settles as `error` with 0 tokens, but still counts for the rate limit. A crashed call that retention
+    marks `error` keeps its maximum.
+  - The documented bound holds again: the cap is overshot by at most one call's own size.
+  - Units are provider-reported or estimated tokens, not cost. The monthly budget is global across providers and
+    users; the rate limit is per user across providers.
+  - Verified on SQLite and on a scratch PostgreSQL 18 locally; the CI PostgreSQL/PostGIS job also runs it.
+- **A7. Migration.** The branch's `0006_ai_usage_and_provider_consent` is now `0007`, with `down_revision = "0006"`
+  (the tombstone migration). It was never applied to a persistent database: the owner's development database was at
+  the tombstone `0006`, without `ai_usage`. Acceptance tests: `tests/test_migration_acceptance.py`.
+- **A8. Account erasure.**
+  - "Delete all my data" keeps main's account-scoped removal. The branch's device-wide wipe was rejected because it
+    removed other sign-ins' copies.
+  - The branch's AI-usage sentence is kept, and the OIDC token is dropped through `session.signOut()` after a
+    confirmed erasure.
+  - ADR 0004 privacy review M3 (copies left behind when the sign-in changes mid-delete) is resolved in the same work
+    package.
+
+Still open:
+- The `typ`/`azp` question above.
+- Token refresh. The session fingerprints the bearer header, so a refreshed access token currently counts as a
+  different credential, and the session locks until `/v1/session` answers again. The real sign-in must either keep
+  `credentialSubject` stable across refreshes and compare on it, or re-verify after each refresh
+  (docs/AUTH_INTEGRATION.md).

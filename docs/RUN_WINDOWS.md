@@ -30,7 +30,7 @@ $env:DATABASE_URL = "sqlite:///./trip_dev.db"
 - Keep `--host 127.0.0.1`: the API uses development header auth (anyone who can reach it can act as any user). The emulator still reaches it as `10.0.2.2` (the emulator's alias for the PC's loopback), and a USB phone reaches it through `adb reverse` (see docs/PHONE_PILOT.md). Binding `0.0.0.0` exposes it to your whole network; section 2 is the discouraged exception.
 - The `$env:` variables only last for that terminal session. Set them again in every new terminal.
 
-**AI and sign-in providers (ADR 0005).** Defaults need no extra variables: `AI_PROVIDER=mock` (built-in, no third party) and `AUTH_MODE=dev`. Useful local variations:
+**AI and sign-in providers (ADR 0005).** Defaults need no extra variables: `AI_PROVIDER=mock` (built-in, no third party; development/test only, the default elsewhere is `disabled` and `mock` is refused) and `AUTH_MODE=dev`. Useful local variations:
 ```powershell
 $env:AI_PROVIDER = "disabled"               # AI off; the rule-based editor still works; /v1/meta/ai says "disabled"
 $env:AI_MONTHLY_TOKEN_CAP = "0"             # AI off by budget; /v1/meta/ai says "budget_exhausted"
