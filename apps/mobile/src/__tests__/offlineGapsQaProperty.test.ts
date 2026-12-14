@@ -6,8 +6,9 @@
  *
  * Invariants:
  *  P1 A copy of owner X is readable  <=>  the last authoritative event was the server confirming X
- *     (events: server answered 200 for X, server answered 401/403, explicit sign-out). Transport failures, 5xx,
- *     malformed answers, expiry, offline sign-in attempts and cold restarts are not authoritative.
+ *     (events: server answered 200 for X, server answered 401/403, explicit sign-out, and (review H1) a sign-in
+ *     started while X was readable whose next credential is not X's). Transport failures, 5xx, malformed answers,
+ *     expiry, offline sign-in attempts as the same owner and cold restarts are not authoritative.
  *  P2 Within one app run the generation never decreases, and it increases whenever the readable set changes.
  *  P3 The persisted binding never holds a credential, and names only an owner the server confirmed.
  *  P4 A copy with any unknown identity field, or from another API URL / instance, is never readable.
@@ -36,7 +37,7 @@ function rng(seed: number) {
 }
 
 type Mode = 'online' | 'offline' | 'reject' | 'flaky5xx' | 'malformed';
-type Event = { kind: 'served'; owner: string } | { kind: 'unauthorized' } | { kind: 'signout' } | { kind: 'start' };
+type Event = { kind: 'served'; owner: string } | { kind: 'unauthorized' } | { kind: 'signout' } | { kind: 'switch' } | { kind: 'start' };
 
 function world() {
   const map = new Map<string, string>();
@@ -45,6 +46,7 @@ function world() {
   const client: AuthClient = {
     kind: 'dev',
     headers: async (): Promise<Record<string, string>> => (auth.user ? { 'X-Dev-User': auth.user } : {}),
+    peekNextHeaders: () => ({ 'X-Dev-User': auth.pending ?? auth.user ?? 'owner-a' }),
     signIn: async () => {
       auth.user = auth.pending ?? auth.user ?? 'owner-a';
       auth.pending = null;
@@ -140,12 +142,14 @@ async function runSequence(seed: number, length: number): Promise<Op[]> {
         break;
       case 'signInA':
       case 'signInB':
-        w.auth.pending = op === 'signInA' ? 'owner-a' : 'owner-b';
+      case 'signIn': {
+        if (op !== 'signIn') w.auth.pending = op === 'signInA' ? 'owner-a' : 'owner-b';
+        // Review H1: switching away from the readable owner's credential locks before the switch.
+        const next = w.auth.pending ?? w.auth.user ?? 'owner-a';
+        if (prevReadable.length > 0 && prevReadable[0] !== next) w.last = { kind: 'switch' };
         await s.signIn();
         break;
-      case 'signIn':
-        await s.signIn();
-        break;
+      }
       case 'signOut':
         await s.signOut();
         w.last = { kind: 'signout' };

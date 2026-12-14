@@ -434,7 +434,9 @@ describe('QA: offline sign-in attempts never unlock another owner’s copies', (
     expect(await w.s.signIn()).toBe('unreachable');
     expect(w.s.getAccessContext().binding?.owner_id).not.toBe('owner-b');
     expect((await loadOfflineTrip(mem, OTHER, w.s.getAccessContext())).status).toBe('locked');
-    expect(w.kv.map.get(BINDING_KEY)).not.toContain('owner-b');
+    // Review H1: the previous owner's binding is made unusable (deleted) before owner-b is persisted.
+    expect(w.kv.map.has(BINDING_KEY)).toBe(false);
+    expect(w.kv.map.get(BINDING_KEY) ?? '').not.toContain('owner-b');
     const cold = createSession(w.deps);
     await cold.boot();
     expect((await loadOfflineTrip(mem, OTHER, cold.getAccessContext())).status).toBe('locked');

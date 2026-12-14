@@ -1,0 +1,281 @@
+/**
+ * Reproducers for the independent review of WP-OFFLINE-GAPS (H1, M-403, M-rejected-autounlock, M-delete-all,
+ * M-inflight-download and the LOW findings). Each test was run red on the code before its fix.
+ * Synthetic identities and data only. Jest simulation (in-memory store, mocked secure store): NOT device evidence.
+ */
+import * as SecureStore from 'expo-secure-store';
+
+import { OfflineError, getAuthClient, setAuthClient } from '../api/client';
+import { DEV_USER_KEY, DevAuthClient, secureKeyValueStore, type AuthClient, type KeyValueStore } from '../auth';
+import { BINDING_KEY, createSession, getAccessContext, session, type SessionDeps } from '../auth/session';
+import * as offline from '../offline';
+import * as crypto from '../offline/crypto';
+import type { memoryStore } from '../offline/memoryStore';
+import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } from '../offline/package';
+import { resetPrompts } from '../offline/prompts';
+import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
+import { setTestAccess, testBinding } from '../test-utils/session';
+
+const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
+const BASE = testBinding().api_base_url;
+const A = testBinding().owner_id; // 'dev-traveler'
+const B = 'owner-b';
+
+const mockFetch = jest.fn();
+global.fetch = mockFetch as unknown as typeof fetch;
+const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+const pathOf = (url: unknown) => new URL(String(url)).pathname;
+
+function memKv(): KeyValueStore & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return { map, get: async (k) => map.get(k) ?? null, set: async (k, v) => void map.set(k, v), del: async (k) => void map.delete(k) };
+}
+
+type Net = 'online' | 'offline' | '5xx' | 'malformed';
+
+/**
+ * The app-wide session with a real DevAuthClient and a fake development server that echoes X-Dev-User on
+ * GET /v1/session (as AUTH_MODE=dev does). Starts verified as A through a REAL /v1/session answer.
+ */
+async function liveDevWorld() {
+  const kv = memKv();
+  const dev = new DevAuthClient(A, kv);
+  setAuthClient(dev);
+  const net = { mode: 'online' as Net };
+  const sent: Record<string, string>[] = [];
+  mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+    sent.push(init.headers);
+    if (net.mode === 'offline') throw new TypeError('Network request failed');
+    if (pathOf(url) === '/v1/session') {
+      if (net.mode === '5xx') return reply({ detail: { code: 'INTERNAL', message: 'x' } }, 503);
+      if (net.mode === 'malformed') return reply({ owner_id: 7 });
+      const u = init.headers['X-Dev-User'];
+      if (!u) return reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401);
+      return reply({ owner_id: u, server_instance_id: INSTANCE, auth_mode: 'dev' });
+    }
+    return new Promise(() => {});
+  });
+  session.forceForTests('none', null);
+  expect(await session.verify()).toBe('verified');
+  expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
+  /** A cold start of the app: fresh AuthClient and session over the same secure storage, offline. */
+  const coldStart = () => {
+    const cdev = new DevAuthClient(A, kv);
+    const deps: SessionDeps = {
+      apiBaseUrl: BASE,
+      store: secureKeyValueStore,
+      authClient: () => cdev,
+      fetchIdentity: async () => {
+        throw new TypeError('Network request failed');
+      },
+      now: () => new Date(),
+      timeoutMs: 1_000,
+    };
+    return createSession(deps);
+  };
+  return { kv, dev, net, sent, coldStart };
+}
+
+/** A copy of TRIP saved as A (the default verified test identity) and one of OTHER saved as B. */
+async function seedAandB() {
+  await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+  await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+}
+
+let originalClient: AuthClient;
+beforeEach(async () => {
+  originalClient = getAuthClient();
+  mockFetch.mockReset();
+  mockFetch.mockImplementation(() => new Promise(() => {}));
+  resetPrompts();
+  await offline.removeAllOfflineData();
+  await SecureStore.deleteItemAsync(BINDING_KEY);
+});
+afterEach(async () => {
+  jest.restoreAllMocks();
+  setAuthClient(originalClient);
+  setTestAccess('verified');
+  await offline.removeAllOfflineData();
+  await SecureStore.deleteItemAsync(BINDING_KEY);
+});
+
+describe('H1: switching the development user locks the previous owner before the credential changes', () => {
+  it('switch to B while offline: A locks synchronously, the request headers already send B, and A stays locked', async () => {
+    await seedAandB();
+    const w = await liveDevWorld();
+    const g = getAccessContext().generation;
+    w.net.mode = 'offline';
+    w.dev.selectUser(B);
+    const p = session.signIn();
+    expect(getAccessContext()).toMatchObject({ state: 'none', binding: null }); // synchronous, before any await
+    expect(getAccessContext().generation).toBeGreaterThan(g);
+    expect(await p).toBe('unreachable');
+    expect(await w.dev.headers()).toEqual({ 'X-Dev-User': B });
+    const open = jest.spyOn(crypto, 'open');
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    expect((await loadOfflineTrip(mem, OTHER)).status).toBe('locked');
+    expect((await listCopies(mem)).map((c) => c.kind)).toEqual(['locked', 'locked']);
+    expect(open).not.toHaveBeenCalled();
+    expect(await SecureStore.getItemAsync(BINDING_KEY)).toBeNull(); // the binding was made unusable
+  });
+
+  it('a cold start after the offline switch stays locked (binding gone, B persisted)', async () => {
+    await seedAandB();
+    const w = await liveDevWorld();
+    w.net.mode = 'offline';
+    w.dev.selectUser(B);
+    expect(await session.signIn()).toBe('unreachable');
+    expect(w.kv.map.get(DEV_USER_KEY)).toBe(B);
+    const cold = w.coldStart();
+    expect(await cold.boot()).toBe('none');
+    expect((await loadOfflineTrip(mem, TRIP, cold.getAccessContext())).status).toBe('locked');
+  });
+
+  it.each(['5xx', 'malformed'] as const)('switch while /v1/session answers %s: locked, A not readable', async (mode) => {
+    await seedAandB();
+    const w = await liveDevWorld();
+    w.net.mode = mode;
+    w.dev.selectUser(B);
+    expect(await session.signIn()).toBe('error');
+    expect(getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    expect(await w.coldStart().boot()).toBe('none');
+  });
+
+  it('then online: verify as B gives the B namespace (A locked); switching back to A online unlocks A', async () => {
+    await seedAandB();
+    const w = await liveDevWorld();
+    w.net.mode = 'offline';
+    w.dev.selectUser(B);
+    expect(await session.signIn()).toBe('unreachable');
+    w.net.mode = 'online';
+    expect(await session.verify()).toBe('verified');
+    expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: B } });
+    expect((await loadOfflineTrip(mem, OTHER)).status).toBe('ok');
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    w.dev.selectUser(A);
+    expect(await session.signIn()).toBe('verified');
+    expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+    expect((await loadOfflineTrip(mem, OTHER)).status).toBe('locked');
+  });
+
+  it('F: re-signing in as the SAME owner from offline_trusted while offline keeps A readable (no lock, no remount)', async () => {
+    await seedAandB();
+    const w = await liveDevWorld();
+    session.markExpired();
+    const g = getAccessContext().generation;
+    w.net.mode = 'offline';
+    expect(await session.signIn()).toBe('unreachable');
+    expect(getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A }, generation: g });
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+  });
+
+  it('a download started in the switch window is refused and writes nothing', async () => {
+    const w = await liveDevWorld();
+    w.net.mode = 'offline';
+    w.dev.selectUser(B);
+    const p = session.signIn();
+    await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    await p;
+    expect(await mem.listAll()).toEqual([]);
+  });
+
+  it('legacy recovery in the switch window is refused and binds nothing', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    for (const r of mem.rows.values()) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
+    const w = await liveDevWorld();
+    w.net.mode = 'offline';
+    w.dev.selectUser(B);
+    const p = session.signIn();
+    const manifest = jest.fn(async () => fakeIo('a', TRIP).current.manifest);
+    expect(await recoverLegacyPackage(mem, TRIP, manifest)).toEqual({ status: 'not_recovered', reason: 'not_verified' });
+    await p;
+    expect(manifest).not.toHaveBeenCalled();
+    expect([...mem.rows.values()].every((r) => r.owner_id === null)).toBe(true);
+  });
+
+  it('defence in depth: the credential changed under a verified session (AuthClient switched directly) -> download refused, nothing written', async () => {
+    const w = await liveDevWorld();
+    w.dev.selectUser(B);
+    await w.dev.signIn(); // bypasses session.signIn(): the session still says verified as A
+    expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
+    await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(await mem.listAll()).toEqual([]);
+  });
+
+  it('defence in depth: legacy recovery with a credential that is not the verified one binds nothing', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    for (const r of mem.rows.values()) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
+    const w = await liveDevWorld();
+    w.dev.selectUser(B);
+    await w.dev.signIn();
+    const manifest = jest.fn(async () => fakeIo('a', TRIP).current.manifest);
+    const res = await recoverLegacyPackage(mem, TRIP, manifest);
+    expect(res).toEqual({ status: 'not_recovered', reason: 'identity_changed' });
+    expect(manifest).not.toHaveBeenCalled();
+    expect([...mem.rows.values()].every((r) => r.owner_id === null)).toBe(true);
+  });
+
+  it('binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted', async () => {
+    const mk = () => {
+      const kv = memKv();
+      const store = memKv() as ReturnType<typeof memKv> & { failDel: boolean; failSet: boolean };
+      const base = { ...store };
+      store.failDel = false;
+      store.failSet = false;
+      store.del = async (k) => {
+        if (store.failDel) throw new Error('keystore unavailable');
+        return base.del(k);
+      };
+      store.set = async (k, v) => {
+        if (store.failSet) throw new Error('keystore unavailable');
+        return base.set(k, v);
+      };
+      const dev = new DevAuthClient(A, kv);
+      let online = true;
+      const s = createSession({
+        apiBaseUrl: BASE, store, authClient: () => dev,
+        fetchIdentity: async () => {
+          if (!online) throw new OfflineError('offline');
+          return { owner_id: (await dev.headers())['X-Dev-User'], server_instance_id: INSTANCE, auth_mode: 'dev' };
+        },
+        now: () => new Date(), timeoutMs: 1_000,
+      });
+      return { kv, store, dev, s, offline: () => void (online = false) };
+    };
+    const one = mk();
+    expect(await one.s.verify()).toBe('verified');
+    one.offline();
+    one.store.failDel = true;
+    one.dev.selectUser(B);
+    expect(await one.s.signIn()).toBe('unreachable');
+    expect(JSON.parse(one.store.map.get(BINDING_KEY)!)).toMatchObject({ owner_id: A, status: 'rejected' });
+    expect(one.kv.map.get(DEV_USER_KEY)).toBe(B);
+
+    const two = mk();
+    expect(await two.s.verify()).toBe('verified');
+    two.offline();
+    two.store.failDel = true;
+    two.store.failSet = true;
+    two.dev.selectUser(B);
+    await expect(two.s.signIn()).rejects.toThrow('keystore unavailable');
+    expect(two.s.getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    expect(two.kv.map.get(DEV_USER_KEY)).not.toBe(B); // the credential was never switched
+    expect(await two.dev.headers()).toEqual({ 'X-Dev-User': A });
+  });
+
+  it('boot never restores a binding whose owner differs from the persisted development user (fail closed)', async () => {
+    const kv = memKv();
+    kv.map.set(DEV_USER_KEY, B);
+    const store = memKv();
+    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ owner_id: A })));
+    const dev = new DevAuthClient(A, kv);
+    const s = createSession({
+      apiBaseUrl: BASE, store, authClient: () => dev,
+      fetchIdentity: async () => { throw new TypeError('offline'); },
+      now: () => new Date(), timeoutMs: 1_000,
+    });
+    expect(await s.boot()).toBe('none');
+  });
+});

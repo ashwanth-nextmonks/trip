@@ -78,6 +78,13 @@ export class DevAuthClient implements AuthClient {
     return this.loadedOnce ? this.current() : null;
   }
 
+  /** The headers signIn() would make current (selected user, else the current one, else the default), if loaded. */
+  peekNextHeaders(): Record<string, string> | null {
+    if (!this.loadedOnce) return null;
+    const next = this.pending ?? this.user ?? this.defaultUser;
+    return DEV_USER_PATTERN.test(next) ? { 'X-Dev-User': next } : null;
+  }
+
   private current(): Record<string, string> {
     if (this.rejecting || !this.user) return {};
     return { 'X-Dev-User': this.user };

@@ -1,0 +1,69 @@
+# Red proofs: independent review fixes for WP-OFFLINE-GAPS (H1, M-403, M-rejected-autounlock, M-delete-all,
+# M-inflight-download, LOW). Branch wp2/mobile-security-and-list-refresh. Jest simulation only, not device evidence.
+# Each reproducer was added first and run on the code BEFORE its fix (red), then on the fix commit (green).
+# Sanitized: test names, assertion and failure lines only; no absolute paths. Commands run from apps/mobile.
+
+## H1: account switch while /v1/session is unreachable/5xx/malformed
+# RED on HEAD ad9ec36 (unmodified src/auth, src/offline):
+# Command: npx jest --ci src/__tests__/offlineGapsReview.test.tsx
+  ● H1: switching the development user locks the previous owner before the credential changes › switch to B while offline: A locks synchronously, the request headers already send B, and A stays locked
+    - Expected  -  2
+    + Received  + 10
+    > 111 |     expect(getAccessContext()).toMatchObject({ state: 'none', binding: null }); // synchronous, before any await
+  ● H1: switching the development user locks the previous owner before the credential changes › a cold start after the offline switch stays locked (binding gone, B persisted)
+    Expected: "none"
+    Received: "offline_trusted"
+    > 131 |     expect(await cold.boot()).toBe('none');
+  ● H1: switching the development user locks the previous owner before the credential changes › switch while /v1/session answers 5xx: locked, A not readable
+    - Expected  -  2
+    + Received  + 10
+    > 141 |     expect(getAccessContext()).toMatchObject({ state: 'none', binding: null });
+  ● H1: switching the development user locks the previous owner before the credential changes › switch while /v1/session answers malformed: locked, A not readable
+    - Expected  -  2
+    + Received  + 10
+    > 141 |     expect(getAccessContext()).toMatchObject({ state: 'none', binding: null });
+  ● H1: switching the development user locks the previous owner before the credential changes › a download started in the switch window is refused and writes nothing
+    Received promise resolved instead of rejected
+    > 180 |     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+  ● H1: switching the development user locks the previous owner before the credential changes › legacy recovery in the switch window is refused and binds nothing
+    - Expected  - 2
+    + Received  + 1
+    > 193 |     expect(await recoverLegacyPackage(mem, TRIP, manifest)).toEqual({ status: 'not_recovered', reason: 'not_verified' });
+  ● H1: switching the development user locks the previous owner before the credential changes › defence in depth: the credential changed under a verified session (AuthClient switched directly) -> download refused, nothing written
+    Received promise resolved instead of rejected
+    > 204 |     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+  ● H1: switching the development user locks the previous owner before the credential changes › defence in depth: legacy recovery with a credential that is not the verified one binds nothing
+    - Expected  - 2
+    + Received  + 1
+    > 216 |     expect(res).toEqual({ status: 'not_recovered', reason: 'identity_changed' });
+  ● H1: switching the development user locks the previous owner before the credential changes › boot never restores a binding whose owner differs from the persisted development user (fail closed)
+    Expected: "none"
+    Received: "offline_trusted"
+    > 232 |     expect(await s.boot()).toBe('none');
+Tests:       9 failed, 2 passed, 11 total
+  ● H1: switching the development user locks the previous owner before the credential changes › binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
+    Expected: "unreachable"
+    Received: "error"
+    > 253 |     expect(await one.s.signIn()).toBe('unreachable');
+Tests:       1 failed, 11 skipped, 12 total
+  ● H1: switching the development user locks the previous owner before the credential changes › binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
+    - Expected  - 1
+    + Received  + 1
+    > 254 |     expect(JSON.parse(one.store.map.get(BINDING_KEY)!)).toMatchObject({ owner_id: A, status: 'rejected' });
+Tests:       1 failed, 11 skipped, 12 total
+# (the two passing tests at red time are positive controls: B namespace after online verify, same-owner re-sign-in.)
+
+# GREEN on the H1 fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx (exit 0)
+    √ switch to B while offline: A locks synchronously, the request headers already send B, and A stays locked
+    √ a cold start after the offline switch stays locked (binding gone, B persisted)
+    √ switch while /v1/session answers 5xx: locked, A not readable
+    √ switch while /v1/session answers malformed: locked, A not readable
+    √ then online: verify as B gives the B namespace (A locked); switching back to A online unlocks A
+    √ F: re-signing in as the SAME owner from offline_trusted while offline keeps A readable (no lock, no remount)
+    √ a download started in the switch window is refused and writes nothing
+    √ legacy recovery in the switch window is refused and binds nothing
+    √ defence in depth: the credential changed under a verified session (AuthClient switched directly) -> download refused, nothing written
+    √ defence in depth: legacy recovery with a credential that is not the verified one binds nothing
+    √ binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
+    √ boot never restores a binding whose owner differs from the persisted development user (fail closed)
+Tests:       12 passed, 12 total

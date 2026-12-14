@@ -52,6 +52,14 @@ export type VerifyResult = 'verified' | 'unreachable' | 'error' | 'rejected' | '
 
 export const accessAllowedState = (s: SessionState) => s === 'verified' || s === 'offline_trusted';
 
+/**
+ * In-memory fingerprint of the credential headers a binding was verified with (never persisted). For development
+ * sign-in it is the X-Dev-User value; for OIDC the bearer header. Lets downloads and legacy recovery prove that the
+ * requests they are about to send carry the credential the binding speaks for (WP-OFFLINE-GAPS review H1).
+ */
+export const credentialFingerprint = (h: Record<string, string>) =>
+  JSON.stringify(Object.keys(h).sort().map((k) => [k, h[k]]));
+
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= 256;
 
 export function parseBinding(raw: string | null): Binding | null {
@@ -102,6 +110,15 @@ export function createSession(deps: SessionDeps) {
   const stateNow = (): SessionState => ctx.state;
   let booted = false;
   let inflight: Promise<VerifyResult> | null = null;
+  /**
+   * Fingerprint of the credential the current binding was verified (or, at boot, restored) with; null = none known.
+   * ANY_FOR_TESTS is set only by forceForTests (throws outside Jest).
+   */
+  const ANY_FOR_TESTS = 'any-credential-for-tests';
+  let verifiedFp: string | null = null;
+  const headersOf = async (client: AuthClient) => client.peekHeaders?.() ?? (await client.headers());
+  const fpMatches = (fp: string | null, h: Record<string, string>) =>
+    fp !== null && (fp === ANY_FOR_TESTS || credentialFingerprint(h) === fp);
   // Binding writes and deletes run in call order, so a sign-out's delete can never be overtaken by an earlier write.
   let chain: Promise<unknown> = Promise.resolve();
   const enqueue = <T,>(op: () => Promise<T>): Promise<T> => {
@@ -144,6 +161,13 @@ export function createSession(deps: SessionDeps) {
   async function runVerify(): Promise<VerifyResult> {
     if (ctx.state === 'signed_out') return 'signed_out';
     const gen = ctx.generation;
+    const client = deps.authClient();
+    let sentFp: string;
+    try {
+      sentFp = credentialFingerprint(await headersOf(client)); // what fetchIdentity sends (same AuthClient)
+    } catch {
+      return 'error';
+    }
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, rej) => {
@@ -165,6 +189,14 @@ export function createSession(deps: SessionDeps) {
     } finally {
       clearTimeout(timer);
     }
+    let stillSent = false;
+    try {
+      stillSent = credentialFingerprint(await headersOf(deps.authClient())) === sentFp;
+    } catch {
+      stillSent = false;
+    }
+    // The answer speaks for the credential that was sent; if another one is current now, it binds nothing.
+    if (!stillSent) return 'stale';
     if (ctx.generation !== gen || stateNow() === 'signed_out') return 'stale';
     const id = parseSessionIdentity(body);
     if (!id) return 'error';
@@ -180,6 +212,7 @@ export function createSession(deps: SessionDeps) {
     const prev = ctx.binding;
     const changed = !prev || prev.owner_id !== binding.owner_id || prev.server_instance_id !== binding.server_instance_id || prev.api_base_url !== binding.api_base_url;
     if (changed && ctx.state !== 'none') set('none', null); // the previous identity's copies lock at once
+    if (changed) verifiedFp = null;
     const genWrite = ctx.generation;
     try {
       await persist(binding);
@@ -187,8 +220,22 @@ export function createSession(deps: SessionDeps) {
       return 'error';
     }
     if (ctx.generation !== genWrite) return 'stale';
+    verifiedFp = sentFp;
     set('verified', binding);
     return 'verified';
+  }
+
+  /**
+   * Durably makes the stored binding unusable for a cold start: deleted, or (if the delete fails) marked rejected.
+   * Throws when neither worked, so the caller can stop before the credential changes.
+   */
+  async function makeBindingUnusable(prev: Binding | null): Promise<void> {
+    try {
+      await enqueue(() => deps.store.del(BINDING_KEY));
+    } catch (e) {
+      if (!prev) throw e;
+      await enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify({ ...prev, status: 'rejected' })));
+    }
   }
 
   function verify(): Promise<VerifyResult> {
@@ -219,7 +266,21 @@ export function createSession(deps: SessionDeps) {
       } catch {
         binding = null;
       }
+      let fp: string | null = null;
+      if (binding && binding.status === 'active') {
+        try {
+          const client = deps.authClient();
+          const h = await client.headers();
+          // Development sign-in: the server echoes X-Dev-User as owner_id. A binding for another owner than the
+          // persisted development user is never restored (fail closed; this only ever refuses, it never grants).
+          if (client.kind === 'dev' && h['X-Dev-User'] !== binding.owner_id) binding = null;
+          else fp = credentialFingerprint(h);
+        } catch {
+          binding = null; // cannot tell which credential is current: locked
+        }
+      }
       if (ctx.generation !== gen || ctx.state !== 'none') return ctx.state; // something newer happened meanwhile
+      verifiedFp = fp;
       if (!binding || binding.api_base_url !== ctx.apiBaseUrl) set('none', null);
       else if (binding.status === 'rejected') set('rejected', binding);
       else set('offline_trusted', binding);
@@ -233,7 +294,32 @@ export function createSession(deps: SessionDeps) {
 
     /** Signs in with the AuthClient (dev: the selected user), then verifies with the server. */
     async signIn(): Promise<VerifyResult> {
-      await deps.authClient().signIn();
+      const client = deps.authClient();
+      if (accessAllowedState(ctx.state)) {
+        // Synchronously, before the AuthClient switches: unless the next credential is KNOWN to be the one the
+        // binding was verified with, the current owner's copies lock now (generation bump) and the stored binding is
+        // made unusable before the new credential is persisted. Unlocked again only by a verified /v1/session answer.
+        let next: Record<string, string> | null = null;
+        let now: Record<string, string> | null = null;
+        try {
+          next = client.peekNextHeaders?.() ?? null;
+          now = client.peekHeaders?.() ?? null;
+        } catch {
+          next = null;
+        }
+        const same =
+          next !== null &&
+          (verifiedFp === ANY_FOR_TESTS
+            ? now !== null && credentialFingerprint(next) === credentialFingerprint(now)
+            : fpMatches(verifiedFp, next));
+        if (!same) {
+          const prev = ctx.binding;
+          set('none', null);
+          verifiedFp = null;
+          await makeBindingUnusable(prev); // throws: the credential is not switched
+        }
+      }
+      await client.signIn();
       await inflight?.catch(() => undefined); // a check started before signing in speaks for the old state
       if (ctx.state === 'signed_out') set('none', null);
       return verify();
@@ -246,6 +332,7 @@ export function createSession(deps: SessionDeps) {
     async signOut(): Promise<void> {
       const prev = ctx.binding;
       set('signed_out', null);
+      verifiedFp = null;
       let failure: unknown = null;
       try {
         await enqueue(() => deps.store.del(BINDING_KEY));
@@ -262,6 +349,40 @@ export function createSession(deps: SessionDeps) {
       if (failure) throw failure;
     },
 
+    /**
+     * True only while copies are readable AND the credential the AuthClient sends right now is the one the binding
+     * was verified with (and nothing changed while reading it). Downloads and legacy recovery check it before
+     * sending and before writing.
+     */
+    async credentialIsVerified(): Promise<boolean> {
+      const fp = verifiedFp;
+      const gen = ctx.generation;
+      if (fp === null || !accessAllowedState(ctx.state)) return false;
+      let h: Record<string, string>;
+      try {
+        h = await headersOf(deps.authClient());
+      } catch {
+        return false;
+      }
+      return ctx.generation === gen && verifiedFp === fp && fpMatches(fp, h);
+    },
+
+    /**
+     * Synchronous pre-check for the same rule, from peekHeaders(): false = definitely not the verified credential,
+     * null = cannot tell without waiting (callers then rely on credentialIsVerified() before writing).
+     */
+    credentialIsVerifiedNow(): boolean | null {
+      const fp = verifiedFp;
+      if (fp === null || !accessAllowedState(ctx.state)) return false;
+      let h: Record<string, string> | null;
+      try {
+        h = deps.authClient().peekHeaders?.() ?? null;
+      } catch {
+        return false;
+      }
+      return h === null ? null : fpMatches(fp, h);
+    },
+
     /** Development/test: the live credential counts as expired; the persisted binding keeps copies readable. */
     markExpired(): void {
       if (accessAllowedState(ctx.state) && ctx.binding?.status === 'active') set('offline_trusted', ctx.binding);
@@ -273,6 +394,7 @@ export function createSession(deps: SessionDeps) {
       if (apiBaseUrl !== undefined) ctx = { ...ctx, apiBaseUrl: normalizeBaseUrl(apiBaseUrl) };
       booted = true;
       const prevGen = ctx.generation;
+      verifiedFp = accessAllowedState(state) && binding ? ANY_FOR_TESTS : null;
       set(state, binding);
       if (ctx.generation === prevGen) {
         ctx = { ...ctx, generation: prevGen + 1 }; // a reset is always a new generation

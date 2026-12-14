@@ -24,6 +24,13 @@ export interface AuthClient {
    * start in the same tick it was made, as it did before identities came from an AuthClient.
    */
   peekHeaders?(): Record<string, string> | null;
+  /**
+   * Optional extra: the headers the next signIn() will make current, when known synchronously (null when unknown,
+   * e.g. an OIDC sign-in whose subject is decided by the identity provider). The session compares them with the
+   * credential its binding was verified with: anything but a known match locks the previous owner's copies BEFORE
+   * the credential changes (WP-OFFLINE-GAPS review H1).
+   */
+  peekNextHeaders?(): Record<string, string> | null;
   signIn(): Promise<void>;
   signOut(): Promise<void>;
   /**

@@ -203,6 +203,12 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
       throw lockedError('The sign-in changed during the download. Parts already checked were kept.');
     }
   };
+  /** The requests sent now carry the credential the binding was verified with (review H1, defence in depth). */
+  const sameCredential = async () => {
+    if (!(await session.credentialIsVerified())) throw lockedError();
+    sameSignIn();
+  };
+  if (session.credentialIsVerifiedNow() === false) throw lockedError();
   const manifest = validateManifest(await io.getManifest(tripId), tripId);
   const sent = manifestInstance(manifest);
   const verifiedInstance = server.serverInstanceId ?? null;
@@ -294,7 +300,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
       throw new OfflinePackageError('INTEGRITY_FAILED', `Part "${entry.name}" could not be verified after saving.`);
     }
   }
-  sameSignIn();
+  await sameCredential();
   await write(() => store.activate(tripId, manifest.package_id, nowIso(), identity));
   await store.deleteDecision(tripId); // re-downloaded: any earlier "keep" decision is cleared
   await store.deleteRetentionChoice(tripId); // new package: a storage choice made for the old one no longer applies
@@ -425,6 +431,8 @@ export function recoverLegacyPackage(
     const rows = await store.getPackages(tripId);
     const active = rows.find((r) => r.state === 'active');
     if (!active || !legacyRecoverable(rows, start)) return notRecovered('not_recoverable');
+    // The manifest request must go out with the credential the binding was verified with (review H1).
+    if (session.credentialIsVerifiedNow() === false || !sameSignIn()) return notRecovered('identity_changed');
     let timer: ReturnType<typeof setTimeout> | undefined;
     let body: unknown;
     try {
@@ -454,7 +462,7 @@ export function recoverLegacyPackage(
     if (manifest.package_id !== active.package_id) return notRecovered('package_mismatch');
     const sent = manifestInstance(manifest);
     if (sent !== null && sent !== identity.server_instance_id) return notRecovered('server_mismatch');
-    if (!sameSignIn()) return notRecovered('identity_changed');
+    if (!(await session.credentialIsVerified()) || !sameSignIn()) return notRecovered('identity_changed');
     const bound = await store.bindLegacyIdentity(tripId, active.package_id, identity);
     return bound ? { status: 'recovered' as const } : notRecovered('identity_changed');
   }).catch((e) => {
