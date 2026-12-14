@@ -2,9 +2,10 @@ import * as SQLite from 'expo-sqlite';
 
 import type { CopyIdentity, KeepDecision, PackageRow, PackageStore, PartName, RetentionChoice } from './types';
 
-// App-private SQLite database. Payloads and the manifest are sealed (see crypto.ts); only ids, state, the trip end
-// date (storage recommendation only; age never deletes a copy), timestamps, the server identity a copy came from,
-// keep decisions and retention choices are in clear. SQLite gives crash-safe, atomic activation. secure_delete zeroes
+// App-private SQLite database. Payloads and the manifest are sealed (see crypto.ts); only ids, state, timestamps of
+// this device's own downloads and checks, the server identity a copy came from, keep decisions and retention choices
+// are in clear. No trip date is: the legacy `trip_end_date` column is always '' (the end date is read from the sealed
+// manifest, so a locked copy reveals none). SQLite gives crash-safe, atomic activation. secure_delete zeroes
 // deleted content and the WAL is truncated after deletions, so removed (already unreadable) ciphertext does not
 // linger. Android backup of this database is disabled in app.json.
 const SCHEMA = `
@@ -45,7 +46,7 @@ const PARTS = 'offline_parts_v2';
 const DECISIONS = 'offline_keep_decisions';
 const RETENTION = 'offline_retention_choices';
 /** Bumped by `migrate`; databases at an older version get the missing parts added (additive only). */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 const IDENTITY_COLUMNS = ['api_base_url', 'owner_id', 'server_instance_id'] as const;
 
 /**
@@ -54,6 +55,8 @@ const IDENTITY_COLUMNS = ['api_base_url', 'owner_id', 'server_instance_id'] as c
  * - Version 1 adds the server identity columns (nullable: rows that existed before stay NULL = unknown = locked).
  * - Version 2 adds the retention-choice table (WP-OFFLINE-GAPS slice 7: age never deletes a copy; an old copy only
  *   gets a storage recommendation, and the user's Keep / Decide later answer is stored here).
+ * - Version 3 blanks the clear `trip_end_date` (WP-OFFLINE-GAPS-FINAL metadata privacy). The value was never read
+ *   back: the end date comes from the sealed manifest. Rows, parts, identities and decisions are kept as they are.
  */
 async function migrate(d: SQLite.SQLiteDatabase): Promise<void> {
   const v = (await d.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version ?? 0;
@@ -70,6 +73,10 @@ async function migrate(d: SQLite.SQLiteDatabase): Promise<void> {
       decided_at TEXT NOT NULL,
       remind_after TEXT NOT NULL
     )`);
+  }
+  if (v < 3) {
+    await d.execAsync(`UPDATE ${PKGS} SET trip_end_date = '' WHERE trip_end_date <> ''`);
+    await scrub(d); // secure_delete zeroes the old cells; also drop them from the WAL
   }
   await d.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }
@@ -122,8 +129,8 @@ const impl: PackageStore = {
   async putStaging(r) {
     await (await db()).runAsync(
       `INSERT OR IGNORE INTO ${PKGS} (trip_id, package_id, state, manifest_sealed, trip_end_date, api_base_url, owner_id, server_instance_id)
-       VALUES (?, ?, 'staging', ?, ?, ?, ?, ?)`,
-      r.trip_id, r.package_id, r.manifest_sealed, r.trip_end_date, r.api_base_url ?? null, r.owner_id ?? null, r.server_instance_id ?? null,
+       VALUES (?, ?, 'staging', ?, '', ?, ?, ?)`,
+      r.trip_id, r.package_id, r.manifest_sealed, r.api_base_url ?? null, r.owner_id ?? null, r.server_instance_id ?? null,
     );
   },
   async sizeBytes(tripId) {

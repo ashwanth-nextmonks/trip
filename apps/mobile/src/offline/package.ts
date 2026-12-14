@@ -286,7 +286,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     sameSignIn(); // before the first write of this download
     const sealedManifest = await seal(tripId, manifest.package_id, 'manifest', JSON.stringify(manifest));
     await write(() =>
-      store.putStaging({ trip_id: tripId, package_id: manifest.package_id, manifest_sealed: sealedManifest, trip_end_date: manifest.trip_end_date, ...identity }),
+      store.putStaging({ trip_id: tripId, package_id: manifest.package_id, manifest_sealed: sealedManifest, ...identity }),
     );
     staged = (await store.getPackages(tripId)).find((r) => r.package_id === manifest.package_id)!;
   }

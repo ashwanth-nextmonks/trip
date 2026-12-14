@@ -1,0 +1,18 @@
+WP-OFFLINE-GAPS-FINAL red/green record
+
+== 1. PostgreSQL server_instance_id (services/api/app/services.py) and naive purge now (app/retention.py)
+Scratch PostgreSQL 18 cluster (initdb, 127.0.0.1:55432, scram password, own pg_ctl; no PostGIS), TEST_DATABASE_URL=postgresql+psycopg://trip:trip@127.0.0.1:55432/trip_test
+RED at 9ced6fd: red-proof-postgres-instance-id.log (5 failures, then test_server_instance_id_lazy_create_race_keeps_one_row hangs: faulthandler Timeout 0:01:30; the CI job hung the same way).
+Cause: psycopg reports rowcount -1 for INSERT .. ON CONFLICT DO NOTHING, so the inserted row was never committed (new id per request) and a second session waited forever on the first's uncommitted insert.
+RED for naive now (PostgreSQL TimeZone America/New_York): red-proof-postgres-naive-now.log, test_purge_with_naive_now_is_rejected_or_consistent assert 1 == 0.
+GREEN after fix: PGTZ=UTC pytest tests/test_trip_tombstones.py tests/qa/test_qa_tombstones.py tests/test_session.py tests/test_curation.py tests/test_review_regressions.py -> 198 passed, exit 0.
+Note: 9 test_curation / 1 test_review_regressions tests fail when the PostgreSQL session TimeZone is not UTC (pre-existing; CI's container is UTC). Follow-up recorded.
+
+== 2. Clear trip_end_date in offline_packages_v2 (apps/mobile/src/offline/sqliteStore.ts)
+# Red run at 9ced6fd + new tests only (sqliteStore unmodified), Mon Dec 14 05:04:29 UTC 2026
+    Expected pattern: not /(2026-10-2[1-7]|2025-01-02)(?!T)/
+    Received string:      "[{\"trip_id\":\"3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b\",\"package_id\":\"60337f59d57e1f19dae806b6e8db25fddfd71048b82953cd07c25cefae0a193a\",\"state\":\"active\",\"trip_end_date\":\"2026-10-27\",\"activated_at\":\"2026-10-22T08:00:00.000Z\",\"last_checked_at\":\"2026-10-22T08:00:00.000Z\",\"api_base_url\":\"http://localhost:8000\",\"owner_id\":\"dev-traveler\",\"server_ins
+    Expected pattern: not /(2026-10-2[1-7]|2025-01-02)(?!T)/
+    Received string:      "[{\"trip_id\":\"3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b\",\"package_id\":\"p-v2\",\"state\":\"active\",\"trip_end_date\":\"2025-01-02\",\"activated_at\":\"2026-10-22T08:00:00.000Z\",\"last_checked_at\":null,\"api_base_url\":\"https://api.synthetic.invalid\",\"owner_id\":\"owner-1\",\"server_instance_id\":\"instance-1\"},{\"trip_id\":\"9b8a7c6d-1e2f-4a3b-8c9d-0e1f2a3b4c5d\",
+Tests:       2 failed, 15 skipped, 17 total
+GREEN: npx jest --ci src/__tests__/offlineSqlite.test.ts -> 17 passed, 17 total.

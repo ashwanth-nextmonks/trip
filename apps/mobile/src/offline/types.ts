@@ -44,8 +44,8 @@ export type KnownIdentity = { api_base_url: string; owner_id: string; server_ins
 
 /**
  * One row per package. At most one `active` package per trip; `staging` holds an in-progress download. Only ids,
- * state, the trip end date (for the storage recommendation; age never deletes a copy), timestamps and the server identity are stored in clear; the
- * manifest, including the trip title, is sealed like the parts. Identity columns are NULL for rows written before
+ * state, this device's download/check timestamps and the server identity are stored in clear; the manifest,
+ * including the trip title and dates, is sealed like the parts. Identity columns are NULL for rows written before
  * they existed and for staged (not yet activated) packages.
  */
 export type PackageRow = {
@@ -53,7 +53,6 @@ export type PackageRow = {
   package_id: string;
   state: 'staging' | 'active';
   manifest_sealed: string;
-  trip_end_date: string;
   activated_at: string | null;
   last_checked_at: string | null;
 } & CopyIdentity;
