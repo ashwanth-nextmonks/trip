@@ -545,10 +545,11 @@ export const readableCopies = (views: readonly CopyView[]): ReadableCopy[] => vi
  * stored row of it belongs to the current identity (offline/access.ts); only then is its manifest decrypted. Without
  * an explicit `ctx` the live session is re-read afterwards, and a changed generation locks everything listed.
  */
-export async function listCopies(store: PackageStore, ctx?: AccessContext): Promise<CopyView[]> {
+export async function listCopies(store: PackageStore, ctx?: AccessContext, onlyTrip?: string): Promise<CopyView[]> {
   const c = ctx ?? getAccessContext();
   const byTrip = new Map<string, PackageRow[]>();
-  for (const r of await store.listAll()) byTrip.set(r.trip_id, [...(byTrip.get(r.trip_id) ?? []), r]);
+  const all = onlyTrip === undefined ? await store.listAll() : await store.getPackages(onlyTrip);
+  for (const r of all) byTrip.set(r.trip_id, [...(byTrip.get(r.trip_id) ?? []), r]);
   const locked = async (tripId: string, packageId: string, unknownOrigin = false): Promise<LockedCopy> => ({
     kind: 'locked',
     tripId,
@@ -597,8 +598,20 @@ export async function listCopies(store: PackageStore, ctx?: AccessContext): Prom
   return sorted;
 }
 
+/**
+ * What a locked-copy screen may know about ONE trip, read without decrypting anything (no other trip is touched):
+ * its stored size and whether it is a recoverable legacy copy. null when nothing is stored or the copy is readable.
+ */
+export async function lockedCopyInfo(store: PackageStore, tripId: string): Promise<{ sizeBytes: number; unknownOrigin: boolean } | null> {
+  const ctx = getAccessContext();
+  const rows = await store.getPackages(tripId);
+  if (rows.length === 0 || rows.every((r) => decideAccess(r, ctx).allowed)) return null;
+  return { sizeBytes: await store.sizeBytes(tripId), unknownOrigin: legacyRecoverable(rows, ctx) };
+}
+
 export async function copyFor(store: PackageStore, tripId: string, ctx?: AccessContext): Promise<CopyView | null> {
-  return (await listCopies(store, ctx)).find((c) => c.tripId === tripId) ?? null;
+  // Only this trip's rows are read (and, if readable, only its manifest decrypted).
+  return (await listCopies(store, ctx, tripId)).find((c) => c.tripId === tripId) ?? null;
 }
 
 export type LoadResult =

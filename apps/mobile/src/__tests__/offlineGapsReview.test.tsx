@@ -14,8 +14,10 @@ import * as offline from '../offline';
 import { decideAccess } from '../offline/access';
 import * as crypto from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
-import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } from '../offline/package';
+import { copyFor, downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } from '../offline/package';
 import { getPrompts, resetPrompts } from '../offline/prompts';
+import { sizeText } from '../components/LockedCopyCard';
+import { OfflineTripScreen } from '../screens/OfflineTripScreen';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
 import { setTestAccess, testBinding } from '../test-utils/session';
@@ -636,5 +638,47 @@ describe('LOW sign-out ordering: a failing secure store never leaves a cold star
     expect(await s2.boot()).toBe('signed_out');
     expect(await s2.signIn()).toBe('verified');
     expect(await createSession({ ...deps, store: healthy }).boot()).toBe('offline_trusted');
+  });
+});
+
+describe('LOW locked trip screen: size and recovery offer without decrypting anything', () => {
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await act(async () => {});
+  };
+  const THIRD = '5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f';
+
+  it('opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP); // readable
+    await downloadPackage(mem, fakeIo('a', THIRD), THIRD); // readable
+    await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    const size = await mem.sizeBytes(OTHER);
+    const open = jest.spyOn(crypto, 'open');
+    render(<OfflineTripScreen tripId={OTHER} />);
+    await settle();
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByText(sizeText(size))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Check if this copy is mine/ })).toBeNull();
+  });
+
+  it('a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP); // readable
+    await downloadPackage(mem, fakeIo('a', OTHER), OTHER);
+    for (const r of mem.rows.values()) if (r.trip_id === OTHER) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
+    const open = jest.spyOn(crypto, 'open');
+    render(<OfflineTripScreen tripId={OTHER} />);
+    await settle();
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Check if this copy is mine/ })).toBeTruthy();
+  });
+});
+
+describe('LOW copyFor reads only the requested trip', () => {
+  it('copyFor(trip) decrypts only that trip’s manifest, never other readable copies', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    await downloadPackage(mem, fakeIo('a', OTHER), OTHER);
+    const open = jest.spyOn(crypto, 'open');
+    const c = await copyFor(mem, OTHER);
+    expect(c).toMatchObject({ kind: 'readable', tripId: OTHER });
+    expect(open.mock.calls.map((call) => call[0])).toEqual([OTHER]);
   });
 });

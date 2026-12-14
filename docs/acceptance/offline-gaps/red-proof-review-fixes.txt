@@ -207,3 +207,31 @@ Tests:       3 failed, 33 skipped, 36 total
     √ DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
     √ session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
 Tests:       33 skipped, 3 passed, 36 total
+
+## LOW locked trip screen decrypted other readable copies (LockedTrip used copyFor); copyFor read every copy
+# RED on 2d10e5d (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "LOW locked trip"
+    × opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown
+    × a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
+  ● LOW locked trip screen: size and recovery offer without decrypting anything › opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown
+    Expected number of calls: 0
+    Received number of calls: 2
+    > 658 |     expect(open).not.toHaveBeenCalled();
+  ● LOW locked trip screen: size and recovery offer without decrypting anything › a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 670 |     expect(open).not.toHaveBeenCalled();
+Tests:       2 failed, 36 skipped, 38 total
+# RED (same base, copyFor test added before its fix): -t "LOW copyFor"
+    × copyFor(trip) decrypts only that trip’s manifest, never other readable copies
+  ● LOW copyFor reads only the requested trip › copyFor(trip) decrypts only that trip’s manifest, never other readable copies
+    - Expected  - 0
+    + Received  + 1
+    +   "3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b",
+    > 682 |     expect(open.mock.calls.map((call) => call[0])).toEqual([OTHER]);
+Tests:       1 failed, 38 skipped, 39 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "LOW copyFor|LOW locked trip" (exit 0)
+    √ opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown
+    √ a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
+    √ copyFor(trip) decrypts only that trip’s manifest, never other readable copies
+Tests:       36 skipped, 3 passed, 39 total

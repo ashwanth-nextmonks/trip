@@ -8,7 +8,7 @@ import { Badge, Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen,
 import { useLoad } from '../hooks/useLoad';
 import { STATUS_LABEL, localDate, localTime } from '../lib/format';
 import { offlineStore, removeTripOffline } from '../offline';
-import { OfflinePackageError, copyAge, copyFor, factIsCurrent, isVolatileFact, loadOfflineTrip } from '../offline/package';
+import { OfflinePackageError, copyAge, factIsCurrent, isVolatileFact, loadOfflineTrip, lockedCopyInfo } from '../offline/package';
 import type { FixedTime, OfflineDay, OfflineFact, OfflineIssue, OfflinePlace, OfflineTrip } from '../offline/types';
 
 const timeText = (t: string | null, tz: string | null, tzStatus: string) =>
@@ -198,11 +198,12 @@ function LockedTrip({ tripId, onRemoved, onRecovered }: { tripId: string; onRemo
   const [unknownOrigin, setUnknownOrigin] = useState(false);
   useEffect(() => {
     let alive = true;
-    copyFor(offlineStore, tripId)
+    // Only this trip's stored size and rows: nothing is decrypted, not even other (readable) copies.
+    lockedCopyInfo(offlineStore, tripId)
       .then((c) => {
         if (!alive) return;
-        setSize(c?.kind === 'locked' ? c.sizeBytes : null);
-        setUnknownOrigin(c?.kind === 'locked' && !!c.unknownOrigin);
+        setSize(c?.sizeBytes ?? null);
+        setUnknownOrigin(!!c?.unknownOrigin);
       })
       .catch(() => undefined);
     return () => {
