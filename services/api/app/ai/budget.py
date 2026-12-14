@@ -3,7 +3,7 @@
 - Rate: a user may start at most `ai_user_requests_per_minute` provider calls in any rolling 60 s (rows of any status
   count, including failed calls, so retrying an outage cannot hammer the provider).
 - Budget: the sum of input+output tokens of all users' calls in the current UTC calendar month, where a call still in
-  flight ("reserved") counts at its maximum (estimated prompt tokens + max_output_tokens, recorded at reservation), is
+  flight ("reserved") counts at its maximum (prompt UTF-8 bytes + max_output_tokens, recorded at reservation), is
   compared with `ai_monthly_token_cap` *before* each call. A cap of 0 turns AI off. A single call may overshoot the
   cap by its own size; the next call is refused, also while the first is still in flight. None = no cap. Units are
   tokens as reported by the provider (or estimated when it reports none), never billed cost.
@@ -36,7 +36,7 @@ from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.orm import Session
 
 from ..models import AIUsage
-from .provider import LLMProvider, LLMRequest, LLMResponse, estimate_tokens
+from .provider import LLMProvider, LLMRequest, LLMResponse
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -86,8 +86,10 @@ def tokens_used_this_month(db: Session, now: datetime) -> int:
 
 
 def call_maximum(req: LLMRequest) -> tuple[int, int]:
-    """(input, output) tokens a call may use at most: our prompt estimate and the request's output limit."""
-    return estimate_tokens(req.prompt), max(1, int(req.max_output_tokens))
+    """(input, output) tokens a call may use at most: the prompt's UTF-8 byte count (an upper bound for byte-level
+    tokenizers; the ~4 characters per token estimate can undercount dense JSON or non-Latin text) and the request's
+    output limit."""
+    return len(req.prompt.encode("utf-8")), max(1, int(req.max_output_tokens))
 
 
 def budget_exhausted(db: Session, settings: Settings, now: datetime) -> bool:

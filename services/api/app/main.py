@@ -18,7 +18,15 @@ from . import api_v1, clock
 from .ai.provider import LLMProvider
 from .ai.registry import DISABLED, build_provider, check_provider
 from .auth import OIDCTokenVerifier, TokenVerifier, unwired_jwks_fetcher
-from .config import DEV_ENVS, FIXTURE_PATH, Settings, load_settings, validate_settings
+from .config import (
+    DEV_ENVS,
+    FIXTURE_PATH,
+    MOCK_AI_PROVIDER,
+    MOCK_AI_REFUSED,
+    Settings,
+    load_settings,
+    validate_settings,
+)
 from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
 from .middleware import RejectNulMiddleware
@@ -52,8 +60,15 @@ def create_app(
     if model_client is not None and not isinstance(model_client, LLMProvider):
         if settings.app_env not in DEV_ENVS:
             raise RuntimeError("a text-only model client can only be injected in development/test")
-        if settings.ai_provider == DISABLED:
-            raise RuntimeError("AI_PROVIDER=disabled: refusing an injected model client")
+    if model_client is not None and settings.ai_provider == DISABLED:
+        raise RuntimeError("AI_PROVIDER=disabled: refusing an injected model client")
+    if (
+        model_client is not None
+        and as_provider(model_client).provider_id == MOCK_AI_PROVIDER
+        and settings.app_env not in DEV_ENVS
+    ):
+        # Same rule as AI_PROVIDER=mock (config.validate_settings): the test double never runs outside dev/test.
+        raise RuntimeError(MOCK_AI_REFUSED)
     app = FastAPI(
         title="AI Trip Companion API",
         version="0.2.0",

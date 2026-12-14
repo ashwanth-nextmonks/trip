@@ -198,7 +198,7 @@ def test_dev_auth_refused_without_explicit_dev_env(monkeypatch):
     with pytest.raises(RuntimeError, match="AUTH_MODE=dev"):
         load_settings()
     monkeypatch.setenv("APP_ENV", "staging")
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="AUTH_MODE=dev is only allowed"):  # not the later mock-AI refusal
         load_settings()
     assert (
         Settings(app_env="production", database_url="x", auth_mode="dev", ai_provider="mock").dev_auth_allowed is False
@@ -387,7 +387,7 @@ def test_verified_place_requires_fact_reference():
 def test_create_app_refuses_dev_auth_outside_dev(database):
     from app.main import create_app
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="AUTH_MODE=dev is only allowed"):  # not the later mock-AI refusal
         create_app(Settings(app_env="production", database_url="sqlite://", auth_mode="dev", ai_provider="mock"))
 
 

@@ -164,3 +164,40 @@ def test_ai_defaults_to_disabled_outside_development_and_test(env):
 def test_mock_ai_remains_the_default_in_development_and_test(env, app_env):
     env(APP_ENV=app_env)
     assert load_settings().ai_provider == "mock"
+
+
+# --- review follow-ups: injected providers obey the same startup rules; conservative in-flight estimate --------------
+@pytest.mark.usefixtures("no_fake_now")
+def test_an_injected_mock_provider_is_refused_outside_development_and_test(database, monkeypatch):
+    from app.ai import registry
+    from app.proposers.ai import MockModelClient, ModelClientProvider
+    from tests.test_ai_providers import FakeProvider
+
+    # A configured non-mock provider, so the settings themselves are valid in production.
+    monkeypatch.setitem(registry.PROVIDERS, "fake", lambda _s: FakeProvider())
+    s = oidc_settings(str(database.engine.url), app_env="production", ai_provider="fake")
+    with pytest.raises(RuntimeError, match="test double"):
+        create_app(s, database=database, model_client=ModelClientProvider(MockModelClient()))
+    with pytest.raises(RuntimeError, match="disabled"):
+        create_app(
+            oidc_settings(str(database.engine.url), app_env="production", ai_provider="disabled"),
+            database=database,
+            model_client=FakeProvider(),
+        )
+
+
+def test_any_injected_provider_is_refused_when_ai_is_disabled(database):
+    from tests.test_ai_providers import FakeProvider
+
+    s = Settings(app_env="test", database_url=str(database.engine.url), auth_mode="dev", ai_provider="disabled")
+    with pytest.raises(RuntimeError, match="disabled"):
+        create_app(s, database=database, model_client=FakeProvider())
+
+
+def test_in_flight_maximum_never_underestimates_multibyte_or_dense_prompts():
+    from app.ai import budget
+    from app.ai.provider import LLMRequest
+
+    for prompt in ('{"a":[1,2,3]}' * 50, "日本語のテキスト" * 50, "x"):
+        inp, out = budget.call_maximum(LLMRequest(prompt=prompt, max_output_tokens=7, timeout_s=1, purpose="t"))
+        assert inp >= len(prompt.encode("utf-8")) and out == 7
