@@ -210,6 +210,8 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   };
   if (session.credentialIsVerifiedNow() === false) throw lockedError();
   const manifest = validateManifest(await io.getManifest(tripId), tripId);
+  // The answer may arrive after a sign-out or account switch: re-check before any store read, decrypt or write.
+  await sameCredential();
   const sent = manifestInstance(manifest);
   const verifiedInstance = server.serverInstanceId ?? null;
   if (sent && verifiedInstance && sent !== verifiedInstance) {
@@ -229,12 +231,15 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   let repaired = false;
   const active = rows.find((r) => r.state === 'active');
   const nowIso = () => io.now().toISOString();
+  sameSignIn(); // before decrypting the active copy
   if (active && !(await activeIsReadable(store, tripId))) {
+    sameSignIn();
     // Unreadable (key lost, e.g. after a backup restore, or data damaged): purge it and download afresh.
     await purgeTrip(store, tripId);
     rows = [];
     repaired = true;
   } else if (active?.package_id === manifest.package_id) {
+    sameSignIn();
     // The old sealed manifest is kept. No instance backfill any more: a copy with an unknown identity is locked and
     // never reaches this point (it is never adopted by the current account).
     await store.touch(tripId, active.package_id, nowIso());
@@ -242,6 +247,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     return { status: 'up_to_date', packageId: manifest.package_id, resumed: 0, repaired };
   }
   // An interrupted download of different (older) content can never be completed: drop it.
+  sameSignIn();
   for (const r of rows) {
     if (r.state === 'staging' && r.package_id !== manifest.package_id) await store.deletePackage(tripId, r.package_id);
   }
@@ -256,11 +262,13 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     );
   }
   let staged = rows.find((r) => r.state === 'staging' && r.package_id === manifest.package_id);
+  sameSignIn(); // before decrypting an unfinished download
   if (staged && !(await openManifest(staged))) {
     await store.deletePackage(tripId, staged.package_id); // unreadable staging (key lost): restart it
     staged = undefined;
   }
   if (!staged) {
+    sameSignIn(); // before the first write of this download
     const sealedManifest = await seal(tripId, manifest.package_id, 'manifest', JSON.stringify(manifest));
     await write(() =>
       store.putStaging({ trip_id: tripId, package_id: manifest.package_id, manifest_sealed: sealedManifest, trip_end_date: manifest.trip_end_date, ...identity }),

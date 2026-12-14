@@ -153,3 +153,32 @@ Tests:       1 failed, 27 skipped, 1 passed, 29 total
     √ "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
     √ "Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy
 Tests:       27 skipped, 2 passed, 29 total
+
+## M-inflight-download (QA F2/F3): manifest answer after sign-out/switch still decrypted / wrote staging
+# RED on 6b3e038 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-inflight"
+    × refresh, sign-out while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    × refresh, account switch while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    × first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
+    × first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › refresh, sign-out while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    Received promise resolved instead of rejected
+    > 529 |     await expect(run).rejects.toMatchObject({ code: 'LOCKED' });
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › refresh, account switch while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    Received promise resolved instead of rejected
+    > 529 |     await expect(run).rejects.toMatchObject({ code: 'LOCKED' });
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
+    - Expected  -  1
+    + Received  + 14
+    > 549 |     expect(await mem.listAll()).toEqual([]);
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
+    - Expected  -  1
+    + Received  + 14
+    > 549 |     expect(await mem.listAll()).toEqual([]);
+Tests:       4 failed, 29 skipped, 33 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-inflight" (exit 0)
+    √ refresh, sign-out while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    √ refresh, account switch while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    √ first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
+    √ first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
+Tests:       29 skipped, 4 passed, 33 total

@@ -497,3 +497,57 @@ describe('M-delete-all: account erasure removes only this account’s offline co
     expect(messages.join('\n')).toMatch(/every offline trip and saved booking from this device/);
   });
 });
+
+describe('M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing', () => {
+  function gatedManifest(io: ReturnType<typeof fakeIo>) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const gm = io.getManifest;
+    io.getManifest = async (id) => {
+      await gate;
+      return gm(id);
+    };
+    return () => release();
+  }
+
+  it.each([
+    ['sign-out', () => setTestAccess('signed_out')],
+    ['account switch', () => setTestAccess('verified', testBinding({ owner_id: B }))],
+  ])('refresh, %s while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared', async (_n, change) => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    await mem.putDecision({ trip_id: TRIP, server_key: 'k', server_instance_id: INSTANCE, decided_at: '2026-10-22T08:00:00.000Z' });
+    const before = JSON.stringify([...mem.rows.values()]);
+    const io = fakeIo('a', TRIP);
+    const release = gatedManifest(io);
+    const run = downloadPackage(mem, io, TRIP);
+    await new Promise((r) => setImmediate(r));
+    change();
+    const open = jest.spyOn(crypto, 'open');
+    const touch = jest.spyOn(mem, 'touch');
+    const delDecision = jest.spyOn(mem, 'deleteDecision');
+    release();
+    await expect(run).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(open).not.toHaveBeenCalled();
+    expect(touch).not.toHaveBeenCalled();
+    expect(delDecision).not.toHaveBeenCalled();
+    expect(JSON.stringify([...mem.rows.values()])).toBe(before);
+    expect((await mem.getDecisions()).map((d) => d.trip_id)).toEqual([TRIP]);
+  });
+
+  it.each([
+    ['sign-out', () => setTestAccess('signed_out')],
+    ['account switch', () => setTestAccess('verified', testBinding({ owner_id: B }))],
+  ])('first download, %s while the manifest is in flight: LOCKED, no staging row, no key', async (_n, change) => {
+    const io = fakeIo('a', TRIP);
+    const release = gatedManifest(io);
+    const run = downloadPackage(mem, io, TRIP);
+    await new Promise((r) => setImmediate(r));
+    change();
+    const seal = jest.spyOn(crypto, 'seal');
+    release();
+    await expect(run).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(await mem.listAll()).toEqual([]);
+    expect(seal).not.toHaveBeenCalled();
+    expect(io.calls).toEqual([]); // no part was requested either
+  });
+});
