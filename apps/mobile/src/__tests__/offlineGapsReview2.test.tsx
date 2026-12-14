@@ -559,6 +559,8 @@ describe('L-d: "Delete all my data" reports what it could not remove and never r
       const method = init?.method ?? 'GET';
       if (method === 'GET' && pathOf(url) === '/v1/trips') return reply([]);
       if (method === 'DELETE' && pathOf(url) === '/v1/me') return reply(null, 204);
+      // Status checks get a definite answer (kept): a hang would leave getTripStatus' 10 s timer running (L-f).
+      if (pathOf(url).endsWith('/status')) return reply({ detail: { code: 'INTERNAL', message: 'x' } }, 503);
       return new Promise(() => {});
     });
   }

@@ -463,6 +463,9 @@ describe('M-delete-all: account erasure removes only this account’s offline co
       const method = init?.method ?? 'GET';
       if (method === 'GET' && path === '/v1/trips') return reply([]);
       if (method === 'DELETE' && path === '/v1/me') return reply(null, 204);
+      // A definite answer (could not find out: kept) instead of a hang that leaves getTripStatus' 10 s timeout
+      // pending after the test (review round 2, L-f: "worker failed to exit gracefully").
+      if (path.endsWith('/status')) return reply({ detail: { code: 'INTERNAL', message: 'x' } }, 503);
       return new Promise(() => {});
     });
     const messages: string[] = [];
@@ -488,7 +491,13 @@ describe('M-delete-all: account erasure removes only this account’s offline co
   it('"Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy', async () => {
     await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
     await downloadAs(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
-    mockFetch.mockImplementation(async (url: string) => (pathOf(url) === '/v1/trips' ? reply([]) : new Promise(() => {})));
+    mockFetch.mockImplementation(async (url: string) =>
+      pathOf(url) === '/v1/trips'
+        ? reply([])
+        : pathOf(url).endsWith('/status') // see above (L-f)
+          ? reply({ detail: { code: 'INTERNAL', message: 'x' } }, 503)
+          : new Promise(() => {}),
+    );
     const messages: string[] = [];
     jest.spyOn(Alert, 'alert').mockImplementation((_t, msg, buttons) => {
       messages.push(String(msg));

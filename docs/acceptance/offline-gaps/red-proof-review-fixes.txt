@@ -429,3 +429,18 @@ Tests:       3 failed, 22 skipped, 25 total
     √ credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry) (5 ms)
     √ credential switched during touch() of an up-to-date copy: the keep decision is not deleted (18 ms)
 Tests:       22 skipped, 3 passed, 25 total
+
+## L-f: Jest "A worker process has failed to exit gracefully"
+# Method: --detectOpenHandles (in band) reported nothing. Bisecting the suites in worker mode
+# (npx jest --ci --maxWorkers=2 format.test.ts tripStatus.test.ts <suite>) isolated offlineGapsReview.test.tsx and
+# offlineGapsReview2.test.tsx (the describe blocks that render TripListScreen). A temporary, uncommitted
+# jest.afterEnv.js probe listed timers >= 100 ms still pending when each test file ended.
+# BEFORE (offlineGapsReview2.test.tsx at 7029ec4): PENDING-TIMERS offlineGapsReview2.test.tsx 5 setTimeout(10000)
+#   = getTripStatus' bounded timeout. The fake servers never answered GET /v1/trips/{id}/status, so the timer
+#   (cleared by the app only once the request settles) outlived the test. App code is correct; test fake fixed.
+# AFTER (fix commit): probe over the full suite: no file leaves any timer >= 100 ms or interval pending.
+#   npx jest --ci --maxWorkers=2 format.test.ts tripStatus.test.ts offlineGapsReview2.test.tsx offlineGapsReview.test.tsx:
+#   no warning in 2/2 runs (was 1/1 per review suite).
+# RESIDUAL (not caused by this WP; reported, not fixed): full npx jest --ci still prints the warning in 2 of 5 runs;
+#   with offlineSqlite.test.ts excluded (--testPathIgnorePatterns ... offlineSqlite) 0 of 5. That suite (added in
+#   9dd0b93, before WP-OFFLINE-GAPS) runs the real sql.js WASM engine; the probe shows no pending JS timer for it.
