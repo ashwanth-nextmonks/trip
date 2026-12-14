@@ -11,7 +11,7 @@ import { Alert, Text } from 'react-native';
 import Layout from '../../app/_layout';
 import { ApiError, OfflineError, getAuthClient, setAuthClient, type TripStatusResult } from '../api/client';
 import { secureKeyValueStore, type AuthClient } from '../auth';
-import { createSession, getAccessContext, session, type AccessContext } from '../auth/session';
+import { BINDING_KEY, createSession, getAccessContext, session, type AccessContext } from '../auth/session';
 import { LockedCopyCard } from '../components/LockedCopyCard';
 import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
 import * as offline from '../offline';
@@ -248,6 +248,9 @@ describe('session transitions and the copies (policy D–G)', () => {
     });
 
   async function persistVerifiedBinding() {
+    // Start from no stored binding: a rejection persisted by an earlier test must not carry over (a background verify
+    // now boots first and honours it, review M1).
+    await secureKeyValueStore.del(BINDING_KEY);
     const s = coldSession(async () => ({ owner_id: 'dev-traveler', server_instance_id: INSTANCE, auth_mode: 'dev' }));
     expect(await s.verify()).toBe('verified');
   }

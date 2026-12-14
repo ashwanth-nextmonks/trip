@@ -292,7 +292,9 @@ export function createSession(deps: SessionDeps) {
   async function runVerify(explicit: boolean): Promise<VerifyResult> {
     // A background check speaks only about the state boot restored (see `booting`); signIn() needs no wait: boot
     // restores nothing once a sign-in started.
-    if (!explicit && booting) await booting.catch(() => undefined);
+    // A check that runs before boot() was ever called boots first, so the persisted binding (a stored rejection, the
+    // signed-out marker) is read whoever calls first (review M1); otherwise it waits for a running boot.
+    if (!explicit) await startBoot().catch(() => undefined);
     enforceCredential();
     if (ctx.state === 'signed_out') return 'signed_out';
     // While a sign-in is switching the credential, a background check speaks for nothing (review H-R1 a).
@@ -472,6 +474,18 @@ export function createSession(deps: SessionDeps) {
     set('offline_trusted', restored);
   }
 
+  /** boot(): runs bootOnce at most once; a call while it runs waits for the same result. */
+  function startBoot(): Promise<SessionState> {
+    if (booting) return booting;
+    if (booted) return Promise.resolve(ctx.state);
+    booted = true;
+    const run: Promise<SessionState> = bootOnce().finally(() => {
+      if (booting === run) booting = null;
+    });
+    booting = run;
+    return run;
+  }
+
   /** boot()'s single run (see boot()). */
   async function bootOnce(): Promise<SessionState> {
     const gen = ctx.generation;
@@ -546,16 +560,7 @@ export function createSession(deps: SessionDeps) {
      * it read may already be the new one): that sign-in's own verify decides. A second call while it runs waits for
      * the same result (never the pre-boot state).
      */
-    boot(): Promise<SessionState> {
-      if (booting) return booting;
-      if (booted) return Promise.resolve(ctx.state);
-      booted = true;
-      const run: Promise<SessionState> = bootOnce().finally(() => {
-        if (booting === run) booting = null;
-      });
-      booting = run;
-      return run;
-    },
+    boot: startBoot,
 
     /**
      * Background check of the current credential (boot, AppState). Overlapping calls share one request. It never

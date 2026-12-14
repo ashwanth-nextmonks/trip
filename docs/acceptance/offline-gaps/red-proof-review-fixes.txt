@@ -609,3 +609,16 @@ Tests:       6 passed, 6 total
 # Disclosure: the regex was corrected (newline, then CRLF) between drafts; the red above is the final test file on the
 # unfixed plugin. Text-level proof only: native verification (rebuild, then no app connection to :8081 with Metro up)
 # is PENDING.
+
+# Review M1 (after D2): a background verify() before boot() lifted a persisted rejection
+# Command: npx jest --ci src/__tests__/authSession.test.ts -t "review M1"   (from apps/mobile)
+# RED (session.ts at 34b5d3f):
+  ● session: boot … › review M1 (D2 follow-up): a background check before boot() never lifts a persisted rejection
+    Expected: not "verified"
+Tests:       1 failed, 43 skipped, 44 total
+# GREEN (fix: a background verify boots first, so the persisted binding is always read):
+Tests:       43 skipped, 1 passed, 44 total
+# Full suite after the fix: 31 suites, 686 tests, exit 0.
+# Changed test setup: offlineAccess.test.tsx persistVerifiedBinding() now deletes the stored binding first. Earlier
+# tests in that file persist a rejection in the shared SecureStore mock; the old un-booted verify silently ignored it
+# (the M1 defect itself), so the helper's precondition was never actually established. No assertion changed.

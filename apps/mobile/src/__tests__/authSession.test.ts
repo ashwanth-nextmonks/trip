@@ -166,6 +166,15 @@ describe('session: boot from the persisted binding', () => {
     expect(await s.boot()).toBe('rejected');
   });
 
+  it('review M1 (D2 follow-up): a background check before boot() never lifts a persisted rejection', async () => {
+    const { s, store } = makeSession(); // the server would answer 200 for user-a
+    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a', status: 'rejected' })));
+    expect(await s.verify()).not.toBe('verified');
+    expect(s.getAccessContext().state).toBe('rejected');
+    expect(await s.boot()).toBe('rejected');
+    expect(JSON.parse(store.map.get(BINDING_KEY)!)).toMatchObject({ status: 'rejected' });
+  });
+
   it.each([
     ['another API URL', (kv: ReturnType<typeof memKv>) => kv.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: 'https://other.synthetic.invalid' })))],
     ['malformed JSON', (kv: ReturnType<typeof memKv>) => kv.map.set(BINDING_KEY, '{not json')],
