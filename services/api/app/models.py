@@ -72,6 +72,34 @@ class Trip(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class TripTombstone(Base):
+    """Proof that the owner deleted this trip on this server (trips are hard-deleted, so a 404 alone proves
+    nothing). Holds no trip content. Purged after retention.TOMBSTONE_TTL; erased with the user by DELETE /me."""
+
+    __tablename__ = "trip_tombstones"
+    trip_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    deleted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+SERVER_INSTANCE_SINGLETON = 1
+
+
+class ServerInstance(Base):
+    """Exactly one row: a random id for this database, created once when the schema is built (migration 0006, or
+    lazily for create_all databases). A database rebuilt from scratch, or a different one, has a different id, so a
+    client can tell "deleted here" from "this is not the server my offline copy came from". A backup restore or a
+    clone copies the row and keeps the id (see docs/adr/0003)."""
+
+    __tablename__ = "server_instance"
+    __table_args__ = (CheckConstraint("singleton = 1", name="ck_server_instance_singleton"),)
+    singleton: Mapped[int] = mapped_column(
+        Integer, primary_key=True, autoincrement=False, default=SERVER_INSTANCE_SINGLETON
+    )
+    instance_id: Mapped[str] = mapped_column(String(36), default=new_id)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class RawImport(Base):
     """Exact bytes the user supplied. Never updated; removed only by the trip's FK cascade."""
 

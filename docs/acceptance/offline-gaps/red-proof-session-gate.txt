@@ -1,0 +1,43 @@
+# Red proof: src/__tests__/sessionRejectionGate.test.tsx on 4990896 source (client.ts/session.ts without the fix)
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T08:44:53Z)
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 114 |     expect(screen.queryByText(SECRET)).toBeNull(); // cached online data invalidated
+      117 |     await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(SessionLockedError);
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:114:40)
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 114 |     expect(screen.queryByText(SECRET)).toBeNull(); // cached online data invalidated
+      117 |     await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(SessionLockedError);
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:114:40)
+      149 |     if (!r.ok) expect(r.e).toBeInstanceOf(SessionLockedError);
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 170 |     expect(screen.queryByText(SECRET)).toBeNull();
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:170:40)
+      190 |     expect(screen.queryByText(SECRET)).toBeNull();
+      190 |     expect(screen.queryByText(SECRET)).toBeNull();
+      190 |     expect(screen.queryByText(SECRET)).toBeNull();
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 205 |     expect(screen.queryByText(SECRET)).toBeNull();
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:205:40)
+Tests:       11 failed, 5 passed, 16 total
+
+# Round 2 red proof (review H-1/M-2): the same test file at the repair on top of cdae709 source (client.ts/session.ts as committed in cdae709)
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T08:51:18Z)
+  ● races around the lock › a write the server already answered is reported, not hidden; new writes are refused
+  ● review H-1: a rejection while no identity is established (`none`) locks too › first launch: /v1/session 401 while /v1/trips answers 200 -> rejected, nothing private sent or shown
+  ● review H-1: a rejection while no identity is established (`none`) locks too › sign-in from signed_out answered 403 SESSION_REVOKED: rejected, and no private request in the sign-in window
+Tests:       3 failed, 20 passed, 23 total
+
+# Round 3 red proof (re-review M-1 both reviewers): same test file on e4e8ab4 source (client.ts, TripListScreen.tsx as in e4e8ab4)
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T09:02:49Z)
+  ● re-review follow-ups › "Delete all my data" while the session is rejected mid-delete: says the copies stay locked on the device
+  ● re-review follow-ups › no identity yet and the server was unreachable: "Retry loading trips" asks /v1/session again and recovers
+Tests:       2 failed, 23 passed, 25 total
+
+# Round 4 red proof (delta review M-1): same test file on 8a15a37 TripListScreen.tsx
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T09:06:35Z)
+  ● re-review follow-ups › "Delete all my data" while the user switches to ANOTHER account mid-delete: the other account’s copy and key survive
+Tests:       1 failed, 25 passed, 26 total

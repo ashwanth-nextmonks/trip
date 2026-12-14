@@ -1,0 +1,45 @@
+proxy ARRIVE 04:49:59.166 GET /v1/session
+proxy ANSWERED 04:49:59.173 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 04:50:00.165 GET /v1/trips
+proxy ARRIVE 04:50:00.174 GET /v1/trips
+proxy ANSWERED 04:50:00.174 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ANSWERED 04:50:00.181 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:14.658 GET /v1/trips
+proxy ANSWERED 04:50:14.667 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:16.157 GET /v1/trips
+proxy ANSWERED 04:50:16.167 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:18.661 GET /v1/trips
+proxy ANSWERED 04:50:18.670 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:21.156 GET /v1/trips
+proxy ANSWERED 04:50:21.164 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:39.637 GET /v1/trips
+proxy ANSWERED 04:50:39.646 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:42.135 GET /v1/trips
+proxy ANSWERED 04:50:42.142 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:44.636 GET /v1/trips
+proxy ANSWERED 04:50:44.645 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:50:47.130 GET /v1/trips
+proxy ANSWERED 04:50:47.147 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:51:05.115 GET /v1/trips
+proxy ANSWERED 04:51:05.123 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:51:07.611 GET /v1/trips
+proxy ANSWERED 04:51:07.620 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:51:10.110 GET /v1/trips
+proxy ANSWERED 04:51:10.119 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:53:01.517 GET /v1/trips
+proxy ANSWERED 04:53:01.526 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -

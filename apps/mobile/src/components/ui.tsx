@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export const colors = {
   bg: '#081522',
@@ -14,9 +14,26 @@ export const colors = {
   ok: '#1f6f43',
 };
 
-export function Screen({ children }: { children: ReactNode }) {
+export function Screen({
+  children,
+  refreshing = false,
+  onRefresh,
+}: {
+  children: ReactNode;
+  refreshing?: boolean;
+  onRefresh?: () => void;
+}) {
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      style={s.page}
+      contentContainerStyle={s.content}
+      keyboardShouldPersistTaps="handled"
+      refreshControl={
+        onRefresh ? (
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} colors={[colors.accent]} />
+        ) : undefined
+      }
+    >
       {children}
     </ScrollView>
   );
@@ -42,8 +59,12 @@ export function Heading({ children }: { children: ReactNode }) {
   );
 }
 
-export function Body({ children, muted }: { children: ReactNode; muted?: boolean }) {
-  return <Text style={muted ? s.muted : s.body}>{children}</Text>;
+export function Body({ children, muted, a11yLabel }: { children: ReactNode; muted?: boolean; a11yLabel?: string }) {
+  return (
+    <Text style={muted ? s.muted : s.body} accessibilityLabel={a11yLabel}>
+      {children}
+    </Text>
+  );
 }
 
 export function Banner({ children, tone = 'warn' }: { children: ReactNode; tone?: 'warn' | 'danger' | 'info' }) {
@@ -63,17 +84,21 @@ export function Button({
   disabled,
   tone = 'primary',
   hint,
+  a11yLabel,
 }: {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  tone?: 'primary' | 'secondary' | 'danger';
+  /** `light`: for buttons on a coloured notice, where the secondary fill would not stand out (accent fill, dark text). */
+  tone?: 'primary' | 'secondary' | 'danger' | 'light';
   hint?: string;
+  /** Screen-reader label when the visible label needs context (e.g. which trip it acts on). */
+  a11yLabel?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={a11yLabel ?? label}
       accessibilityHint={hint}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
@@ -82,11 +107,12 @@ export function Button({
         s.button,
         tone === 'secondary' && s.buttonSecondary,
         tone === 'danger' && { backgroundColor: colors.danger },
+        tone === 'light' && { backgroundColor: colors.accent },
         disabled && s.buttonDisabled,
         pressed && !disabled && { opacity: 0.8 },
       ]}
     >
-      <Text style={[s.buttonText, disabled && { color: '#7d8b97' }]}>{label}</Text>
+      <Text style={[s.buttonText, tone === 'light' && { color: colors.bg }, disabled && { color: '#7d8b97' }]}>{label}</Text>
     </Pressable>
   );
 }

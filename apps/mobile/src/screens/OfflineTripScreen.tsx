@@ -2,11 +2,13 @@ import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, AppState, Text, View } from 'react-native';
 
+import { LockedCopyCard } from '../components/LockedCopyCard';
+import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
 import { Badge, Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { useLoad } from '../hooks/useLoad';
 import { STATUS_LABEL, localDate, localTime } from '../lib/format';
 import { offlineStore, removeTripOffline } from '../offline';
-import { OfflinePackageError, copyAge, factIsCurrent, isVolatileFact, loadOfflineTrip } from '../offline/package';
+import { OfflinePackageError, copyAge, factIsCurrent, isVolatileFact, loadOfflineTrip, lockedCopyInfo } from '../offline/package';
 import type { FixedTime, OfflineDay, OfflineFact, OfflineIssue, OfflinePlace, OfflineTrip } from '../offline/types';
 
 const timeText = (t: string | null, tz: string | null, tzStatus: string) =>
@@ -190,6 +192,27 @@ export function OfflineTripView({ trip, now }: { trip: OfflineTrip; now: Date })
   );
 }
 
+/** Size of the locked copy (read without decrypting); nothing else about it is known to this screen. */
+function LockedTrip({ tripId, onRemoved, onRecovered }: { tripId: string; onRemoved: () => void; onRecovered: () => void }) {
+  const [size, setSize] = useState<number | null>(null);
+  const [unknownOrigin, setUnknownOrigin] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    // Only this trip's stored size and rows: nothing is decrypted, not even other (readable) copies.
+    lockedCopyInfo(offlineStore, tripId)
+      .then((c) => {
+        if (!alive) return;
+        setSize(c?.sizeBytes ?? null);
+        setUnknownOrigin(!!c?.unknownOrigin);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [tripId]);
+  return <LockedCopyCard tripId={tripId} sizeBytes={size} unknownOrigin={unknownOrigin} onRemoved={onRemoved} onRecovered={onRecovered} />;
+}
+
 export function OfflineTripScreen({ tripId }: { tripId: string }) {
   const router = useRouter();
   const view = useLoad(() => loadOfflineTrip(offlineStore, tripId), [tripId]);
@@ -217,12 +240,15 @@ export function OfflineTripScreen({ tripId }: { tripId: string }) {
   const result = view.data;
   return (
     <Screen>
+      <OfflineCopyPrompts tripId={tripId} onRemoved={() => router.replace('/')} />
       {!result ? (
         <ErrorText>{view.error ?? 'The offline copy could not be opened.'}</ErrorText>
       ) : result.status === 'none' ? (
         <Body>No offline copy of this trip is saved on this device.</Body>
       ) : result.status === 'corrupt' ? (
         <ErrorText>The offline copy failed its integrity check and is not shown. Remove it and download it again when online.</ErrorText>
+      ) : result.status === 'locked' ? (
+        <LockedTrip tripId={tripId} onRemoved={() => router.replace('/')} onRecovered={() => void view.reload()} />
       ) : result.status === 'error' ? (
         <ErrorText>{`The offline copy could not be opened: ${result.message}`}</ErrorText>
       ) : (
@@ -232,7 +258,7 @@ export function OfflineTripScreen({ tripId }: { tripId: string }) {
       {/* A failed read (database busy, keystore unavailable) is offered a retry and never removed automatically; the
           user can still remove the copy (after confirming), so private data stays deletable even if the error persists. */}
       {(!result || result.status === 'error') && <Button label="Try again" onPress={view.reload} />}
-      {result?.status !== 'none' && <Button label="Remove offline copy" tone="danger" onPress={remove} />}
+      {result?.status !== 'none' && result?.status !== 'locked' && <Button label="Remove offline copy" tone="danger" onPress={remove} />}
       <Text style={s.muted}>Emergency help stays available offline from the SOS button; it opens your phone’s dialer and never contacts anyone by itself.</Text>
     </Screen>
   );

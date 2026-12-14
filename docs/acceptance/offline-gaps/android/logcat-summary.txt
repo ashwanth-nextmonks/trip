@@ -1,0 +1,28 @@
+Logcat scan, emulator-5556 (Pixel_9_wpgaps), whole run 20:44-22:10 EST 2026-12-13. Raw log kept outside the repo (device-wide, ~510k lines).
+App-process lines (by 'Start proc ... com.example.aitripcompanion' pids, 47 process starts): 10653
+
+Private strings in APP-PROCESS lines (must be 0):
+  vegas-pilot-2026: 0
+  <trip id A>: 0
+  Synthetic Canyon Lodge: 0
+  Synthetic Interrupted Inn: 0
+  ZXCVBN: 0
+  ****1234: 0
+  Hoover Dam: 0
+  Harry Reid: 0
+  Antelope: 0
+  qa-owner-a: 0
+  qa-owner-b: 0
+  X-Dev-User: 0
+  ('Synthetic' substring alone: 150 hits, all android 'ExternalSyntheticLambda' class names in WindowOnBackDispatcher/ViewRootImpl lines; '1234' substring: 3 hits in chromium/HWUI timing numbers; none is app data)
+
+Whole device log, same strings: every hit is from test tooling only -
+  I/AccessibilityNodeInfoDumper (the uiautomator dump process logging screen nodes) and I/adbd (the driver's own adb shell commands: deep-link URL, typed dev user ids).
+
+Errors in app-process lines:
+  E/ or W/ ReactNativeJS: 0
+  FATAL EXCEPTION / E/AndroidRuntime: 0
+  ANR in com.example.aitripcompanion: 0
+  crash buffer (logcat -b crash) lines for the app: 0
+  transaction errors ('cannot start a transaction', 'cannot rollback'): 0
+  W/unknown:ReactNative 'Packager connection already open' (dev support on, see defect D1): 87

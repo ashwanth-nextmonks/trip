@@ -1,0 +1,624 @@
+# Red proofs: independent review fixes for WP-OFFLINE-GAPS (H1, M-403, M-rejected-autounlock, M-delete-all,
+# M-inflight-download, LOW). Branch wp2/mobile-security-and-list-refresh. Jest simulation only, not device evidence.
+# Each reproducer was added first and run on the code BEFORE its fix (red), then on the fix commit (green).
+# Sanitized: test names, assertion and failure lines only; no absolute paths. Commands run from apps/mobile.
+
+## H1: account switch while /v1/session is unreachable/5xx/malformed
+# RED on HEAD ad9ec36 (unmodified src/auth, src/offline):
+# Command: npx jest --ci src/__tests__/offlineGapsReview.test.tsx
+  ● H1: switching the development user locks the previous owner before the credential changes › switch to B while offline: A locks synchronously, the request headers already send B, and A stays locked
+    - Expected  -  2
+    + Received  + 10
+    > 111 |     expect(getAccessContext()).toMatchObject({ state: 'none', binding: null }); // synchronous, before any await
+  ● H1: switching the development user locks the previous owner before the credential changes › a cold start after the offline switch stays locked (binding gone, B persisted)
+    Expected: "none"
+    Received: "offline_trusted"
+    > 131 |     expect(await cold.boot()).toBe('none');
+  ● H1: switching the development user locks the previous owner before the credential changes › switch while /v1/session answers 5xx: locked, A not readable
+    - Expected  -  2
+    + Received  + 10
+    > 141 |     expect(getAccessContext()).toMatchObject({ state: 'none', binding: null });
+  ● H1: switching the development user locks the previous owner before the credential changes › switch while /v1/session answers malformed: locked, A not readable
+    - Expected  -  2
+    + Received  + 10
+    > 141 |     expect(getAccessContext()).toMatchObject({ state: 'none', binding: null });
+  ● H1: switching the development user locks the previous owner before the credential changes › a download started in the switch window is refused and writes nothing
+    Received promise resolved instead of rejected
+    > 180 |     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+  ● H1: switching the development user locks the previous owner before the credential changes › legacy recovery in the switch window is refused and binds nothing
+    - Expected  - 2
+    + Received  + 1
+    > 193 |     expect(await recoverLegacyPackage(mem, TRIP, manifest)).toEqual({ status: 'not_recovered', reason: 'not_verified' });
+  ● H1: switching the development user locks the previous owner before the credential changes › defence in depth: the credential changed under a verified session (AuthClient switched directly) -> download refused, nothing written
+    Received promise resolved instead of rejected
+    > 204 |     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+  ● H1: switching the development user locks the previous owner before the credential changes › defence in depth: legacy recovery with a credential that is not the verified one binds nothing
+    - Expected  - 2
+    + Received  + 1
+    > 216 |     expect(res).toEqual({ status: 'not_recovered', reason: 'identity_changed' });
+  ● H1: switching the development user locks the previous owner before the credential changes › boot never restores a binding whose owner differs from the persisted development user (fail closed)
+    Expected: "none"
+    Received: "offline_trusted"
+    > 232 |     expect(await s.boot()).toBe('none');
+Tests:       9 failed, 2 passed, 11 total
+  ● H1: switching the development user locks the previous owner before the credential changes › binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
+    Expected: "unreachable"
+    Received: "error"
+    > 253 |     expect(await one.s.signIn()).toBe('unreachable');
+Tests:       1 failed, 11 skipped, 12 total
+  ● H1: switching the development user locks the previous owner before the credential changes › binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
+    - Expected  - 1
+    + Received  + 1
+    > 254 |     expect(JSON.parse(one.store.map.get(BINDING_KEY)!)).toMatchObject({ owner_id: A, status: 'rejected' });
+Tests:       1 failed, 11 skipped, 12 total
+# (the two passing tests at red time are positive controls: B namespace after online verify, same-owner re-sign-in.)
+
+# GREEN on the H1 fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx (exit 0)
+    √ switch to B while offline: A locks synchronously, the request headers already send B, and A stays locked
+    √ a cold start after the offline switch stays locked (binding gone, B persisted)
+    √ switch while /v1/session answers 5xx: locked, A not readable
+    √ switch while /v1/session answers malformed: locked, A not readable
+    √ then online: verify as B gives the B namespace (A locked); switching back to A online unlocks A
+    √ F: re-signing in as the SAME owner from offline_trusted while offline keeps A readable (no lock, no remount)
+    √ a download started in the switch window is refused and writes nothing
+    √ legacy recovery in the switch window is refused and binds nothing
+    √ defence in depth: the credential changed under a verified session (AuthClient switched directly) -> download refused, nothing written
+    √ defence in depth: legacy recovery with a credential that is not the verified one binds nothing
+    √ binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
+    √ boot never restores a binding whose owner differs from the persisted development user (fail closed)
+Tests:       12 passed, 12 total
+
+## M-403: a permission 403 rejected and persisted the session
+# RED on 59f6730 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-403"
+# (4 passing at red time are positive controls: allowlisted 403 codes and 401 still lock.)
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › api client: 403 CONSENT_REQUIRED for the current credential does not lock or clear it
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 303 |     expect(c.onUnauthorized).not.toHaveBeenCalled();
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › api client: 403 CURATION_FORBIDDEN for the current credential does not lock or clear it
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 303 |     expect(c.onUnauthorized).not.toHaveBeenCalled();
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › api client: 403 FORBIDDEN for the current credential does not lock or clear it
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 303 |     expect(c.onUnauthorized).not.toHaveBeenCalled();
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › getTripStatus: permission 403 is an error, allowlisted 403 and 401 are unauthorized
+    - Expected  - 1
+    + Received  + 1
+    > 326 |     expect(await getTripStatus(TRIP)).toEqual({ kind: 'error' });
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › /v1/session verify: 403 CONSENT_REQUIRED is an error (access kept); 403 SESSION_REVOKED rejects
+    Expected: "error"
+    Received: "rejected"
+    > 340 |     expect(await s.verify()).toBe('error');
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › reconciliation: a permission 403 on a status check keeps the copy, does not lock, and asks
+    Expected: "verified"
+    Received: "rejected"
+    > 352 |     expect(getAccessContext().state).toBe('verified');
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › legacy recovery: a permission 403 does not reject the session and binds nothing
+    - Expected  - 1
+    + Received  + 1
+    > 361 |     expect(res).toEqual({ status: 'not_recovered', reason: 'server_error' });
+Tests:       7 failed, 12 skipped, 4 passed, 23 total
+
+# GREEN on the M-403 fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-403" (exit 0)
+    √ api client: 403 CONSENT_REQUIRED for the current credential does not lock or clear it
+    √ api client: 403 CURATION_FORBIDDEN for the current credential does not lock or clear it
+    √ api client: 403 FORBIDDEN for the current credential does not lock or clear it
+    √ the allowlist is exactly the documented contract (ADR 0004)
+    √ api client: 403 UNAUTHENTICATED (allowlisted) locks
+    √ api client: 403 SESSION_REVOKED (allowlisted) locks
+    √ api client: 403 ACCOUNT_DISABLED (allowlisted) locks
+    √ api client: 401 locks whatever its code
+    √ getTripStatus: permission 403 is an error, allowlisted 403 and 401 are unauthorized
+    √ /v1/session verify: 403 CONSENT_REQUIRED is an error (access kept); 403 SESSION_REVOKED rejects
+    √ reconciliation: a permission 403 on a status check keeps the copy, does not lock, and asks
+    √ legacy recovery: a permission 403 does not reject the session and binds nothing
+Tests:       12 skipped, 12 passed, 24 total
+
+## M-rejected-autounlock: a rejected session went back to verified on a background verify
+# RED on 7365b59 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-rejected"
+  ● M-rejected-autounlock: a rejected session leaves "rejected" only through an explicit sign-in › reject -> cold start -> background verify answers 200 -> still locked; explicit sign-in -> verified
+    Expected: "rejected"
+    Received: "verified"
+    > 406 |     expect(await cold.verify()).toBe('rejected'); // boot/AppState background check
+  ● M-rejected-autounlock: a rejected session leaves "rejected" only through an explicit sign-in › within one run: rejected, then a background verify answering 200 keeps it locked
+    Expected: "rejected"
+    Received: "verified"
+    > 422 |     expect(await s.verify()).toBe('rejected');
+  ● M-rejected-autounlock: a rejected session leaves "rejected" only through an explicit sign-in › the app-wide session: AppState-style verify after an api 401 does not unlock
+    Expected: "rejected"
+    Received: "verified"
+    > 432 |     expect(await session.verify()).toBe('rejected');
+Tests:       3 failed, 24 skipped, 27 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-rejected" (exit 0)
+    √ reject -> cold start -> background verify answers 200 -> still locked; explicit sign-in -> verified
+    √ within one run: rejected, then a background verify answering 200 keeps it locked
+    √ the app-wide session: AppState-style verify after an api 401 does not unlock
+Tests:       24 skipped, 3 passed, 27 total
+
+## M-delete-all: "Delete all my data" wiped other owners' locked copies and keys
+# RED on 7fabc0c (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-delete-all"
+# (the device-wide "Remove all offline copies" test is a positive control and passes at red time.)
+    × "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
+    √ "Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy
+  ● M-delete-all: account erasure removes only this account’s offline copies › "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
+    - Expected  - 4
+    + Received  + 1
+    > 473 |     expect(tripsLeft).toEqual([OTHER, THIRD].sort());
+Tests:       1 failed, 27 skipped, 1 passed, 29 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-delete-all" (exit 0)
+    √ "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
+    √ "Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy
+Tests:       27 skipped, 2 passed, 29 total
+
+## M-inflight-download (QA F2/F3): manifest answer after sign-out/switch still decrypted / wrote staging
+# RED on 6b3e038 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-inflight"
+    × refresh, sign-out while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    × refresh, account switch while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    × first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
+    × first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › refresh, sign-out while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    Received promise resolved instead of rejected
+    > 529 |     await expect(run).rejects.toMatchObject({ code: 'LOCKED' });
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › refresh, account switch while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    Received promise resolved instead of rejected
+    > 529 |     await expect(run).rejects.toMatchObject({ code: 'LOCKED' });
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
+    - Expected  -  1
+    + Received  + 14
+    > 549 |     expect(await mem.listAll()).toEqual([]);
+  ● M-inflight-download: a manifest answer that arrives after sign-out/switch reads and writes nothing › first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
+    - Expected  -  1
+    + Received  + 14
+    > 549 |     expect(await mem.listAll()).toEqual([]);
+Tests:       4 failed, 29 skipped, 33 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-inflight" (exit 0)
+    √ refresh, sign-out while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    √ refresh, account switch while the manifest is in flight: LOCKED, zero open(), no touch, no decision cleared
+    √ first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
+    √ first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
+Tests:       29 skipped, 4 passed, 33 total
+
+## LOW sign-out ordering (failing secure store)
+# RED on 7254546 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "LOW sign-out"
+    × DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker
+    × DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
+    × session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
+  ● LOW sign-out ordering: a failing secure store never leaves a cold start signed in › DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker
+    - Expected  - 1
+    + Received  + 1
+    > 586 |     expect(kv.ops).toEqual([`del ${DEV_USER_KEY}`, `set ${DEV_SIGNED_OUT_KEY}`]);
+  ● LOW sign-out ordering: a failing secure store never leaves a cold start signed in › DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
+    - Expected  - 1
+    + Received  + 3
+    > 597 |     expect(await new DevAuthClient(A, kv).headers()).toEqual({});
+  ● LOW sign-out ordering: a failing secure store never leaves a cold start signed in › session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
+    Expected: "signed_out"
+    Received: "offline_trusted"
+    > 628 |     expect(await cold.boot()).toBe('signed_out');
+Tests:       3 failed, 33 skipped, 36 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "LOW sign-out" (exit 0)
+    √ DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker
+    √ DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
+    √ session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
+Tests:       33 skipped, 3 passed, 36 total
+
+## LOW locked trip screen decrypted other readable copies (LockedTrip used copyFor); copyFor read every copy
+# RED on 2d10e5d (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "LOW locked trip"
+    × opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown
+    × a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
+  ● LOW locked trip screen: size and recovery offer without decrypting anything › opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown
+    Expected number of calls: 0
+    Received number of calls: 2
+    > 658 |     expect(open).not.toHaveBeenCalled();
+  ● LOW locked trip screen: size and recovery offer without decrypting anything › a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 670 |     expect(open).not.toHaveBeenCalled();
+Tests:       2 failed, 36 skipped, 38 total
+# RED (same base, copyFor test added before its fix): -t "LOW copyFor"
+    × copyFor(trip) decrypts only that trip’s manifest, never other readable copies
+  ● LOW copyFor reads only the requested trip › copyFor(trip) decrypts only that trip’s manifest, never other readable copies
+    - Expected  - 0
+    + Received  + 1
+    +   "3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b",
+    > 682 |     expect(open.mock.calls.map((call) => call[0])).toEqual([OTHER]);
+Tests:       1 failed, 38 skipped, 39 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "LOW copyFor|LOW locked trip" (exit 0)
+    √ opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown
+    √ a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
+    √ copyFor(trip) decrypts only that trip’s manifest, never other readable copies
+Tests:       36 skipped, 3 passed, 39 total
+
+## LOW repository trust: io.server() and caller-supplied contexts could widen access
+# RED on 11b0ad4 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "LOW repository"
+# (the more-restrictive-context test is a positive control.)
+    × downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written
+    × loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
+    √ a caller-supplied context may still be MORE restrictive than the live session
+  ● LOW repository trust: callers cannot widen access › downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written
+    Received promise resolved instead of rejected
+    > 693 |       await expect(downloadPackage(mem, fakeIo('a', TRIP, { server, instance: server.serverInstanceId }), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+  ● LOW repository trust: callers cannot widen access › loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
+    Expected: "locked"
+    Received: "ok"
+    > 703 |     expect((await loadOfflineTrip(mem, TRIP, permissive)).status).toBe('locked');
+Tests:       2 failed, 39 skipped, 1 passed, 42 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "LOW repository" (exit 0)
+    √ downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written
+    √ loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
+    √ a caller-supplied context may still be MORE restrictive than the live session
+Tests:       39 skipped, 3 passed, 42 total
+
+# ===================== Review round 2 (repair attempt 2) =====================
+# New reproducers: apps/mobile/src/__tests__/offlineGapsReview2.test.tsx. Same sanitizing rules as above.
+
+## H-R1: background verify during the sign-in switch window re-unlocked owner A
+# RED on HEAD 7d1e0cd (unmodified src/auth): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx (exit 1)
+# (positive controls, green before and after: the three 'positive control' tests and 'E/F stay green'. The
+# control 'answered as A after client.signIn()' then asserted p === 'unreachable'; after the fix the background
+# check sends no request at all, so p may verify B: it now accepts 'verified' or 'unreachable', never A.)
+    × switch window: background verify must not unlock A for credential B (reviewer reproducer) (73 ms)
+    √ positive control: background verify started in the window, answered as A after client.signIn() switched to B: stale (7 ms)
+    √ positive control: a background verify sent as A BEFORE sign-in started, answered before client.signIn(), is stale (6 ms)
+    √ positive control: a background verify sent as A before sign-in, answered after client.signIn(): stale (5 ms)
+    × OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing (3 ms)
+    × concurrent double sign-in (the first switch finishes first): never readable for another owner than the current credential (1 ms)
+    × concurrent double sign-in (the second switch finishes first): never readable for another owner than the current credential (1 ms)
+    × (b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn() (1 ms)
+    × (c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable (4 ms)
+    × (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once
+    √ E/F stay green: a same-owner re-sign-in while offline keeps A readable with no remount (6 ms)
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › switch window: background verify must not unlock A for credential B (reviewer reproducer)
+    Expected: not "dev-traveler"
+    > 90 |   expect(readableOwner(getAccessContext())).not.toBe(A);
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing
+    Expected: "stale"
+    Received: "verified"
+    > 251 |     expect(await w.s.verify()).toBe('stale'); // the browser sign-in backgrounded the app; it returns to 'active'
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › concurrent double sign-in (the first switch finishes first): never readable for another owner than the current credential
+    Expected: "dev-traveler"
+    Received: "owner-b"
+    > 149 |     if (r !== null) expect(r).toBe(ownerNow());
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › concurrent double sign-in (the second switch finishes first): never readable for another owner than the current credential
+    Expected: "dev-traveler"
+    Received: "owner-b"
+    > 149 |     if (r !== null) expect(r).toBe(ownerNow());
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › (b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn()
+    Received: "dev-traveler"
+    > 296 |     expect(readableOwner(s.getAccessContext())).toBeNull();
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › (c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable
+    Received: "dev-traveler"
+    > 310 |     expect(readableOwner(ctx)).toBeNull();
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once
+    Received: "dev-traveler"
+    > 324 |     expect(readableOwner(w.s.getAccessContext())).toBeNull();
+Tests:       7 failed, 4 passed, 11 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx (exit 0)
+    √ switch window: background verify must not unlock A for credential B (reviewer reproducer) (69 ms)
+    √ positive control: background verify started in the window, answered as A after client.signIn() switched to B: stale (7 ms)
+    √ positive control: a background verify sent as A BEFORE sign-in started, answered before client.signIn(), is stale (12 ms)
+    √ positive control: a background verify sent as A before sign-in, answered after client.signIn(): stale (5 ms)
+    √ OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing (2 ms)
+    √ concurrent double sign-in (the first switch finishes first): never readable for another owner than the current credential (1 ms)
+    √ concurrent double sign-in (the second switch finishes first): never readable for another owner than the current credential (1 ms)
+    √ (b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn() (1 ms)
+    √ (c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable (5 ms)
+    √ (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once (1 ms)
+    √ E/F stay green: a same-owner re-sign-in while offline keeps A readable with no remount (7 ms)
+Tests:       11 passed, 11 total
+
+## L-a: a cancelled OIDC-shaped sign-in lost offline access until online
+# RED on 2c750e3 (before the fix): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-a" (exit 1)
+# (positive control: 'failed sign-in that DID change the credential' stays locked before and after.)
+    × cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored (44 ms)
+    √ failed sign-in that DID change the credential (token cleared): stays locked, nothing restored (2 ms)
+    × a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant (2 ms)
+  ● L-a: a cancelled or failed OIDC-shaped sign-in is fail-closed but recoverable › cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored
+    - Expected  - 4
+    + Received  + 2
+    > 357 |     expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+  ● L-a: a cancelled or failed OIDC-shaped sign-in is fail-closed but recoverable › a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant
+    - Expected  - 4
+    + Received  + 2
+    > 385 |     expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+Tests:       2 failed, 11 skipped, 1 passed, 14 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-a" (exit 0)
+    √ cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored (33 ms)
+    √ failed sign-in that DID change the credential (token cleared): stays locked, nothing restored (2 ms)
+    √ a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant (2 ms)
+Tests:       11 skipped, 3 passed, 14 total
+
+## L-b: a failed sign-out could unlock after a restart (development user left on disk, no marker)
+# RED on edba1a3 (session.ts and jest.afterEnv.js at that commit, final tests): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-b" (exit 1)
+    × the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing (51 ms)
+    × the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked (2 ms)
+    × a background verify never leaves "none" while the signed-out marker is stored (boot could not read it) (2 ms)
+    × after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run) (1 ms)
+  ● L-b: a failed sign-out never unlocks after a restart › the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing
+    Expected: "signed_out"
+    Received: "none"
+    > 444 |     expect(await cold.s.boot()).toBe('signed_out');
+  ● L-b: a failed sign-out never unlocks after a restart › the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked
+    Expected: "rejected"
+    Received: "none"
+    > 457 |     expect(await cold.s.boot()).toBe('rejected');
+  ● L-b: a failed sign-out never unlocks after a restart › a background verify never leaves "none" while the signed-out marker is stored (boot could not read it)
+    Expected: "signed_out"
+    Received: "verified"
+    > 476 |     expect(await cold.s.verify()).toBe('signed_out');
+  ● L-b: a failed sign-out never unlocks after a restart › after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run)
+    Expected: true
+    Received: false
+    > 486 |     expect(w.store.map.has(SIGNED_OUT_MARKER_KEY)).toBe(true);
+Tests:       4 failed, 14 skipped, 18 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-b" (exit 0)
+    √ the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing (46 ms)
+    √ the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked (2 ms)
+    √ a background verify never leaves "none" while the signed-out marker is stored (boot could not read it) (1 ms)
+    √ after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run) (2 ms)
+Tests:       14 skipped, 4 passed, 18 total
+
+## L-c: a rejection whose binding write AND fallback delete fail was forgotten by a restart
+# RED on b0eb7cf (before the fix): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-c:" (exit 1)
+    × status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked (9 ms)
+  ● L-c: a rejection that cannot be written to the binding still locks a cold start › status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked
+    Expected: false
+    Received: true
+    > 541 |     expect(accessAllowedState(booted)).toBe(false);
+Tests:       1 failed, 18 skipped, 19 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-c:" (exit 0)
+    √ status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked (7 ms)
+Tests:       18 skipped, 1 passed, 19 total
+
+## L-d: "Delete all my data" dropped kept/BUSY results, could race a download, and under-explained locked copies
+# RED on 9cf3856 (package.ts, index.ts, TripListScreen.tsx at that commit, final tests): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-d:" (exit 1)
+    × copies kept (sign-in changed) or BUSY are reported with a generic message, not dropped (804 ms)
+    × refuses to start while an offline download is running: nothing is deleted on the server or the device (53 ms)
+    × the confirmation says copies of earlier app versions or other sign-ins stay locked and how to remove them (24 ms)
+  ● L-d: "Delete all my data" reports what it could not remove and never races a download › copies kept (sign-in changed) or BUSY are reported with a generic message, not dropped
+    Unable to find an element with text: /Some offline copies of this account could not be removed from this device/
+    > 587 |     const notice = screen.getByText(/Some offline copies of this account could not be removed from this device/);
+  ● L-d: "Delete all my data" reports what it could not remove and never races a download › refuses to start while an offline download is running: nothing is deleted on the server or the device
+    Expected: false
+    Received: true
+    > 605 |       expect(meDeleted()).toBe(false);
+  ● L-d: "Delete all my data" reports what it could not remove and never races a download › the confirmation says copies of earlier app versions or other sign-ins stay locked and how to remove them
+    Expected pattern: /earlier app versions or other sign-ins stay locked on this device/
+    Received string:  "Permanently deletes every trip, traveler profile, AI permission and history entry for this account from the server, and this account’s offline copies and saved bookings on this device. Offline copies saved by another sign-in stay locked on this device; remove them separately. This cannot be undone."
+    > 623 |     expect(text).toMatch(/earlier app versions or other sign-ins stay locked on this device/);
+Tests:       3 failed, 19 skipped, 22 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-d:" (exit 0)
+    √ copies kept (sign-in changed) or BUSY are reported with a generic message, not dropped (833 ms)
+    √ refuses to start while an offline download is running: nothing is deleted on the server or the device (41 ms)
+    √ the confirmation says copies of earlier app versions or other sign-ins stay locked and how to remove them (26 ms)
+Tests:       19 skipped, 3 passed, 22 total
+
+## L-e: downloadOnce decrypted staged parts / deleted after a credential switch it could only see asynchronously
+# RED on cd9ce8e (before the fix): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-e:" (exit 1)
+    × credential switched while the last part is fetched: no open() after the switch, nothing activated (72 ms)
+    × credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry) (12 ms)
+    × credential switched during touch() of an up-to-date copy: the keep decision is not deleted (20 ms)
+  ● L-e: a download re-checks the credential before decrypting staged parts or deleting anything › credential switched while the last part is fetched: no open() after the switch, nothing activated
+    Expected: 0
+    Received: 3
+    > 661 |     expect(open.mock.calls.length).toBe(opensAtSwitch);
+  ● L-e: a download re-checks the credential before decrypting staged parts or deleting anything › credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry)
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 675 |     expect(del).not.toHaveBeenCalled();
+  ● L-e: a download re-checks the credential before decrypting staged parts or deleting anything › credential switched during touch() of an up-to-date copy: the keep decision is not deleted
+    Received promise resolved instead of rejected
+    > 689 |     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+Tests:       3 failed, 22 skipped, 25 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-e:" (exit 0)
+    √ credential switched while the last part is fetched: no open() after the switch, nothing activated (67 ms)
+    √ credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry) (5 ms)
+    √ credential switched during touch() of an up-to-date copy: the keep decision is not deleted (18 ms)
+Tests:       22 skipped, 3 passed, 25 total
+
+## L-f: Jest "A worker process has failed to exit gracefully"
+# Method: --detectOpenHandles (in band) reported nothing. Bisecting the suites in worker mode
+# (npx jest --ci --maxWorkers=2 format.test.ts tripStatus.test.ts <suite>) isolated offlineGapsReview.test.tsx and
+# offlineGapsReview2.test.tsx (the describe blocks that render TripListScreen). A temporary, uncommitted
+# jest.afterEnv.js probe listed timers >= 100 ms still pending when each test file ended.
+# BEFORE (offlineGapsReview2.test.tsx at 7029ec4): PENDING-TIMERS offlineGapsReview2.test.tsx 5 setTimeout(10000)
+#   = getTripStatus' bounded timeout. The fake servers never answered GET /v1/trips/{id}/status, so the timer
+#   (cleared by the app only once the request settles) outlived the test. App code is correct; test fake fixed.
+# AFTER (fix commit): probe over the full suite: no file leaves any timer >= 100 ms or interval pending.
+#   npx jest --ci --maxWorkers=2 format.test.ts tripStatus.test.ts offlineGapsReview2.test.tsx offlineGapsReview.test.tsx:
+#   no warning in 2/2 runs (was 1/1 per review suite).
+# RESIDUAL (not caused by this WP; reported, not fixed): full npx jest --ci still prints the warning in 2 of 5 runs;
+#   with offlineSqlite.test.ts excluded (--testPathIgnorePatterns ... offlineSqlite) 0 of 5. That suite (added in
+#   9dd0b93, before WP-OFFLINE-GAPS) runs the real sql.js WASM engine; the probe shows no pending JS timer for it.
+
+# ===== Review round 3 =====
+
+## M-R3-1: boot() ignored the sign-in epoch; a binding was restored with a credential it could not be tied to
+# RED on HEAD 2e80cdf (unmodified src/auth): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "M-R3-1|L-R3-1" (exit 1)
+    × boot awaiting headers() while a sign-in switches to B (offline): A is not readable with B, now or after a restart (reviewer scenario) (29 ms)
+    × boot finishing while a sign-in is still pending restores nothing (stays locked) (3 ms)
+    × an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): a cold start restores nothing (3 ms)
+    × a binding verified with subject A is not restored when the stored credential is for subject B (1 ms)
+    √ positive control (F): the development client still restores its owner offline after a restart (1 ms)
+  ● M-R3-1 … › boot awaiting headers() while a sign-in switches to B (offline): …
+    Received: "dev-traveler"
+    > expect(readableOwner(r.s.getAccessContext())).toBeNull();
+  ● M-R3-1 … › boot finishing while a sign-in is still pending restores nothing (stays locked)
+    Expected: false
+    Received: true
+    > expect(accessAllowedState(await booting)).toBe(false);
+  ● M-R3-1 … › an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): …
+    Expected: "none"
+    Received: "offline_trusted"
+  ● M-R3-1 … › a binding verified with subject A is not restored when the stored credential is for subject B
+    Expected: "none"
+    Received: "offline_trusted"
+# RED (src/auth/session.ts and types.ts stashed, tests of the fix commit): npx jest --ci src/__tests__/authSession.test.ts -t "review M-R3-1" (exit 1)
+    × review M-R3-1: an active binding a plain NoAuthClient cannot tie to its credential (or one without a subject) is not restored (6 ms)
+    Expected: "none"
+    Received: "offline_trusted"
+# Fixture note: authSession.test.ts makeSession() and one offlineGapsReview.test.tsx client now implement
+# credentialSubject() and their seeded bindings carry it. Without that, boot() (correctly) restores nothing and the
+# "... after reconnect is NOT a rejection: offline_trusted access is kept" group would pass vacuously. No assertion
+# was relaxed; the persisted-binding shape assertion now includes credential_subject.
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx src/__tests__/authSession.test.ts -t "M-R3-1" (exit 0)
+    √ review M-R3-1: an active binding a plain NoAuthClient cannot tie to its credential (or one without a subject) is not restored (12 ms)
+    √ boot awaiting headers() while a sign-in switches to B (offline): A is not readable with B, now or after a restart (reviewer scenario) (17 ms)
+    √ boot finishing while a sign-in is still pending restores nothing (stays locked) (1 ms)
+    √ an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): a cold start restores nothing (1 ms)
+    √ a binding verified with subject A is not restored when the stored credential is for subject B (1 ms)
+    √ positive control (F): the development client still restores its owner offline after a restart (1 ms)
+Tests:       67 skipped, 6 passed, 73 total
+
+## L-R3-1: reject() during the sign-in window was dropped; the cancelled sign-in then restored the rejected owner
+# RED on 6d62472 (M-R3-1 fixed, L-R3-1 not): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-1" (exit 1)
+    × reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart (51 ms)
+    √ positive control: without a rejection the cancelled sign-in still restores A (L-a) (1 ms)
+    Received: "dev-traveler"
+    > expect(readableOwner(w.s.getAccessContext())).toBeNull();
+Tests:       1 failed, 30 skipped, 1 passed, 32 total
+# (Also red on 2e80cdf, same assertion.)
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-1" (exit 0)
+    √ reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart (44 ms)
+    √ positive control: without a rejection the cancelled sign-in still restores A (L-a) (2 ms)
+Tests:       30 skipped, 2 passed, 32 total
+
+## L-R3-4: purge of an unreadable active copy and both staging deletes only re-checked the generation
+# Client: OIDC-shaped, no peekHeaders (a token switch is visible only asynchronously, so the generation never moves).
+# RED on 9ca634d: npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-4" (exit 1)
+    × credential switched while the active copy is checked and found unreadable: the copy is not purged (74 ms)
+    × credential switched before an older unfinished download is dropped: it is not deleted (16 ms)
+    × credential switched while an unfinished download is checked and found unreadable: it is not deleted (7 ms)
+    √ positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded (8 ms)
+    Expected number of calls: 0
+    Received number of calls: 1
+    > expect(deleteTrip).not.toHaveBeenCalled();
+    Expected number of calls: 0
+    Received number of calls: 1
+    > expect(del).not.toHaveBeenCalled();
+    Expected number of calls: 0
+    Received number of calls: 1
+    > expect(del).not.toHaveBeenCalled();
+Tests:       3 failed, 32 skipped, 1 passed, 36 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-4" (exit 0)
+    √ credential switched while the active copy is checked and found unreadable: the copy is not purged (66 ms)
+    √ credential switched before an older unfinished download is dropped: it is not deleted (44 ms)
+    √ credential switched while an unfinished download is checked and found unreadable: it is not deleted (14 ms)
+    √ positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded (9 ms)
+Tests:       32 skipped, 4 passed, 36 total
+
+## Round 3 note: one reproducer was edited between its red and green runs (disclosed)
+# "boot awaiting headers() while a sign-in switches to B (offline): …" was red on 2e80cdf at its first assertion
+# (readableOwner(...) toBeNull, Received "dev-traveler"), which is unchanged. After the fix it still failed at a later
+# line: w.expectInvariant(r.s) also requires the STORED active binding to be B's. The sign-in started from a locked
+# state, so A's binding stays in storage by design; it is now restorable only with A's own credential. That one call
+# was replaced by: the stored binding is A's with credential_subject "synthetic-sub-tok-a"; a cold start with B's
+# credential is not readable (unchanged line); after B is verified online, w.expectInvariant(r.s) holds. Decision
+# recorded in ADR 0004 ("Boot restore rule"). All other round-3 reproducers ran unchanged red -> green.
+
+## L-R3-2 and L-R3-3: documentation decisions only (ADR 0004); no code change, no reproducer.
+
+## D2 (native Android acceptance): online cold start stayed offline_trusted although GET /v1/session answered 200
+# Root cause: AppState 'active' (Android AppStateModule.onHostResume, also on the cold start) reaches the root layout's
+# listener before session.boot() resolves; that background verify ran from the pre-boot 'none' state, was made stale
+# by boot's restore (new generation) and the post-boot verify joined it; if it finished first it bypassed boot.
+# RED on 25d4434 (src/auth/session.ts stashed, test of the fix commit): npx jest --ci --verbose src/__tests__/coldStartVerify.test.tsx (exit 1)
+    √ the root layout promotes offline_trusted to verified when GET /v1/session answers 200
+    × device timing: AppState 'active' during boot(), the 200 answer after boot restored offline_trusted -> verified
+    × an AppState 'active' event fired while boot() is still reading does not bypass boot (one request, verified)
+    √ an AppState 'active' event while the post-boot check is in flight joins it (one request)
+    × a persisted rejection stays rejected although the server answers 200 (no explicit sign-in)
+    √ after an explicit sign-out the cold start stays signed out and sends no session check
+  ● D2: online cold start with an active binding › device timing: AppState 'active' during boot(), the 200 answer after boot restored offline_trusted -> verified
+    Expected: "verified"
+    Received: "offline_trusted"
+    > 208 |     expect(app.session.getAccessContext().state).toBe('verified');
+  ● D2: online cold start with an active binding › an AppState 'active' event fired while boot() is still reading does not bypass boot (one request, verified)
+    Expected: 1
+    Received: 2
+    > 225 |     expect(server.sessionCalls()).toBe(1);
+  ● D2: the security rules still hold on an online cold start › a persisted rejection stays rejected although the server answers 200 (no explicit sign-in)
+    Expected: "rejected"
+    Received: "verified"
+    > 254 |     expect(app.session.getAccessContext().state).toBe('rejected');
+Tests:       3 failed, 3 passed, 6 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/coldStartVerify.test.tsx (exit 0)
+    √ the root layout promotes offline_trusted to verified when GET /v1/session answers 200
+    √ device timing: AppState 'active' during boot(), the 200 answer after boot restored offline_trusted -> verified
+    √ an AppState 'active' event fired while boot() is still reading does not bypass boot (one request, verified)
+    √ an AppState 'active' event while the post-boot check is in flight joins it (one request)
+    √ a persisted rejection stays rejected although the server answers 200 (no explicit sign-in)
+    √ after an explicit sign-out the cold start stays signed out and sends no session check
+Tests:       6 passed, 6 total
+# Disclosure: the test harness (module isolation, secure-store gate) was iterated before this red run; the red above is
+# the final test file against the unfixed session.ts, and the green is the same file on the fix commit. That the
+# cold-start AppState event arrives during boot on the device is inferred from React Native's AppStateModule source
+# (onHostResume always emits); it is not device evidence. Native re-check of D2 pending (no adb in this fix session).
+
+## D1 (native Android acceptance, test-build recipe): the TRIP_LOCAL_TEST_BUILD=1 release APK loaded JS from Metro
+# Root cause: plugins/withLocalTestCleartext.js sets 'debuggable true' on the release build type -> the app module's
+# BuildConfig.DEBUG is true -> MainApplication.getUseDeveloperSupport() (= BuildConfig.DEBUG) is true -> bundle from
+# 10.0.2.2:8081 whenever Metro answers. Fix: the plugin rewrites that line to 'false' for the test build only.
+# RED on 401e66b (plugins/withLocalTestCleartext.js stashed, test of the fix commit): npx jest --ci --verbose src/__tests__/localTestBuildPlugin.test.ts (exit 1)
+    × TRIP_LOCAL_TEST_BUILD=1: getUseDeveloperSupport() returns false, not BuildConfig.DEBUG
+    √ TRIP_LOCAL_TEST_BUILD=1 keeps the release build debuggable (adb run-as still works)
+    × prebuilding twice with TRIP_LOCAL_TEST_BUILD=1 is idempotent
+    × a later build without the variable restores the template line exactly (android/ persists between prebuilds)
+    × also works on a generated file with CRLF line endings (Windows prebuild)
+    × fails the prebuild instead of building a debuggable APK with developer support when the template differs
+  ● D1: the local test build never uses developer support (no Metro) › TRIP_LOCAL_TEST_BUILD=1: getUseDeveloperSupport() returns false, not BuildConfig.DEBUG
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › prebuilding twice with TRIP_LOCAL_TEST_BUILD=1 is idempotent
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › a later build without the variable restores the template line exactly (android/ persists between prebuilds)
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › also works on a generated file with CRLF line endings (Windows prebuild)
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › fails the prebuild instead of building a debuggable APK with developer support when the template differs
+    Expected pattern: /getUseDeveloperSupport/
+    Received message: "plugin registers no android mainApplication mod"
+        > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+Tests:       5 failed, 1 passed, 6 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/localTestBuildPlugin.test.ts (exit 0)
+    √ TRIP_LOCAL_TEST_BUILD=1: getUseDeveloperSupport() returns false, not BuildConfig.DEBUG
+    √ TRIP_LOCAL_TEST_BUILD=1 keeps the release build debuggable (adb run-as still works)
+    √ prebuilding twice with TRIP_LOCAL_TEST_BUILD=1 is idempotent
+    √ a later build without the variable restores the template line exactly (android/ persists between prebuilds)
+    √ also works on a generated file with CRLF line endings (Windows prebuild)
+    √ fails the prebuild instead of building a debuggable APK with developer support when the template differs
+Tests:       6 passed, 6 total
+# Disclosure: the regex was corrected (newline, then CRLF) between drafts; the red above is the final test file on the
+# unfixed plugin. Text-level proof only: native verification (rebuild, then no app connection to :8081 with Metro up)
+# is PENDING.
+
+# Review M1 (after D2): a background verify() before boot() lifted a persisted rejection
+# Command: npx jest --ci src/__tests__/authSession.test.ts -t "review M1"   (from apps/mobile)
+# RED (session.ts at 34b5d3f):
+  ● session: boot … › review M1 (D2 follow-up): a background check before boot() never lifts a persisted rejection
+    Expected: not "verified"
+Tests:       1 failed, 43 skipped, 44 total
+# GREEN (fix: a background verify boots first, so the persisted binding is always read):
+Tests:       43 skipped, 1 passed, 44 total
+# Full suite after the fix: 31 suites, 686 tests, exit 0.
+# Changed test setup: offlineAccess.test.tsx persistVerifiedBinding() now deletes the stored binding first. Earlier
+# tests in that file persist a rejection in the shared SecureStore mock; the old un-booted verify silently ignored it
+# (the M1 defect itself), so the helper's precondition was never actually established. No assertion changed.

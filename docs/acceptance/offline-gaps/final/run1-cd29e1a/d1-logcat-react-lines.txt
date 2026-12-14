@@ -1,0 +1,16 @@
+12-14 00:23:12.532 W/unknown:BridgelessReact( 6938): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 00:23:12.532 W/unknown:BridgelessReact( 6938): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 00:23:12.567 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 00:23:12.571 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactInstanceTask(): Start
+12-14 00:23:12.575 W/unknown:BridgelessReact( 6938): ReactHost{0}.getJSBundleLoader()
+12-14 00:23:12.662 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactContext(): Creating BridgelessReactContext
+12-14 00:23:12.992 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactInstanceTask(): Creating ReactInstance
+12-14 00:23:13.070 W/unknown:BridgelessReact( 6938): ReactHost{0}.onHostResume(activity)
+12-14 00:23:13.071 W/unknown:BridgelessReact( 6938): ReactContext.onHostResume()
+12-14 00:23:19.310 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactInstanceTask(): Loading JS Bundle
+12-14 00:23:19.319 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)
+12-14 00:23:19.320 W/unknown:BridgelessReact( 6938): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 00:23:19.323 W/unknown:BridgelessReact( 6938): ReactContext.onHostResume()
+12-14 00:23:19.323 W/unknown:BridgelessReact( 6938): ReactHost{0}.getOrCreateReactInstanceTask(): Executing ReactInstanceEventListeners
+12-14 00:23:21.399 W/BridgelessReactContext( 6938): [WARNING] Bridgeless doesn't support CatalystInstance. Accessing an API that's not part of the new architecture is not encouraged usage.
+12-14 00:23:22.066 I/ReactNativeJS( 6938): Running "main"

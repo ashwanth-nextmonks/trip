@@ -1,6 +1,11 @@
 # AI Trip Companion
 
-Android + iOS Expo app and FastAPI backend. The pilot is an immutable Oct 21–27, 2026 Las Vegas–Utah–Arizona itinerary. Status: **M1 implemented, pending human sign-off.** See `docs/IMPLEMENTATION_STATUS.md` before relying on anything.
+Android + iOS Expo app and FastAPI backend. The pilot is an immutable Oct 21–27, 2026 Las Vegas–Utah–Arizona itinerary. Status (2026-12-13):
+- **M1 is conditionally signed off (2026-10-21).** It is not approved for production or physical-device use.
+- WP-01 (backend CI green) is merged to `main` ([PR #1](https://github.com/ashwanth-nextmonks/trip/pull/1)). On `main` CI, the backend, Postgres/PostGIS and mobile jobs pass.
+- The dependency-audit job fails there on a critical cross-spawn advisory. WP-02 fixes it, but that fix has not run in CI yet.
+
+See `docs/IMPLEMENTATION_STATUS.md` before relying on anything, and [docs/MVP_PLAN.md](docs/MVP_PLAN.md) for the work plan.
 
 ## Repository
 - `services/api` — FastAPI, SQLAlchemy 2, Alembic, deterministic trip engine (`app/engine`), proposers (`app/proposers`), CR-005 place registry (`app/places`), CR-003 contracts (`app/live_intel`).

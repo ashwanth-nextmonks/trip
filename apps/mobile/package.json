@@ -53,6 +53,9 @@
     ],
     "setupFiles": [
       "./jest.setup.js"
+    ],
+    "setupFilesAfterEnv": [
+      "./jest.afterEnv.js"
     ]
   },
   "overrides": {

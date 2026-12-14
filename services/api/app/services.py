@@ -10,7 +10,10 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .engine.content import BookingView, Itinerary, bookings_hash, content_hash
@@ -29,11 +32,13 @@ from .engine.validators import (
 )
 from .live_intel.contracts import RoutingProvider
 from .models import (
+    SERVER_INSTANCE_SINGLETON,
     Acknowledgement,
     AIConsent,
     AuditEvent,
     Booking,
     RawImport,
+    ServerInstance,
     TravelerProfile,
     Trip,
     TripVersion,
@@ -79,6 +84,52 @@ def ensure_user(db: Session, user_id: str) -> User:
         db.add(user)
         db.flush()
     return user
+
+
+def server_instance_id(db: Session) -> str:
+    """This database's random instance id (one row in `server_instance`, inserted by migration 0006).
+
+    The id is created once per database: by migration 0006 when the schema is built by migrations, or lazily here on
+    first use when it was built with create_all (tests). It therefore changes when the database is rebuilt from
+    scratch, and is kept by a backup restore or a clone (the row is copied with the data).
+
+    The lazy insert runs in the caller's session as `INSERT ... ON CONFLICT DO NOTHING` (a SAVEPOINT on other
+    dialects), so a concurrent request that wins the insert is simply read back. When this call did insert the row
+    it commits the session at once, so a read-only route that never commits cannot roll the id back and every
+    caller sees the same id. Call it before the request writes anything, as that commit would include those
+    writes."""
+    row = db.get(ServerInstance, SERVER_INSTANCE_SINGLETON)
+    if row is not None:
+        return row.instance_id
+    values = {"singleton": SERVER_INSTANCE_SINGLETON, "instance_id": new_id(), "created_at": utcnow()}
+    dialect = db.get_bind().dialect.name
+    if dialect in ("postgresql", "sqlite"):
+        upsert = pg_insert if dialect == "postgresql" else sqlite_insert
+        stmt = (
+            upsert(ServerInstance)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=["singleton"])
+            .returning(ServerInstance.instance_id)
+        )
+        # RETURNING, not rowcount: psycopg reports rowcount -1 for this statement, which left the row uncommitted
+        # (a new id on every request, and a second session blocked on the first one's uncommitted insert).
+        inserted = db.execute(stmt).first() is not None
+    else:
+        try:
+            with db.begin_nested():
+                db.execute(insert(ServerInstance).values(**values))
+            inserted = True
+        except IntegrityError:
+            inserted = False  # another request created it first; use theirs
+    if inserted:
+        db.commit()
+    # Under READ COMMITTED (the default; nothing changes it) a session that lost the race sees the winner's row here.
+    instance = db.scalar(
+        select(ServerInstance.instance_id).where(ServerInstance.singleton == SERVER_INSTANCE_SINGLETON)
+    )
+    if instance is None:
+        raise RuntimeError("server_instance row could not be created")
+    return instance
 
 
 def get_trip(db: Session, user_id: str, trip_id: str, *, lock: bool = False) -> Trip:

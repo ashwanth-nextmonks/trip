@@ -1,0 +1,12 @@
+proxy ARRIVE 04:27:09.893 GET /v1/session
+proxy RULE 401 GET /v1/session
+proxy ANSWERED 04:27:09.895 401 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 401 -
+proxy ARRIVE 04:28:32.257 GET /v1/session
+proxy RULE 401 GET /v1/session
+proxy ANSWERED 04:28:32.257 401 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 401 -
+proxy ARRIVE 04:29:49.714 GET /v1/session
+proxy RULE 401 GET /v1/session
+proxy ANSWERED 04:29:49.714 401 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 401 -

@@ -548,6 +548,35 @@
         "title": "RevisionRequest",
         "type": "object"
       },
+      "SessionIdentity": {
+        "additionalProperties": false,
+        "description": "The caller's server-verified identity. A namespace discriminator for offline copies, not a credential.",
+        "properties": {
+          "auth_mode": {
+            "const": "dev",
+            "description": "How the caller was authenticated",
+            "title": "Auth Mode",
+            "type": "string"
+          },
+          "owner_id": {
+            "description": "Stable internal account id (users.id) of the verified caller; never an email or display name",
+            "title": "Owner Id",
+            "type": "string"
+          },
+          "server_instance_id": {
+            "description": "Random id of this server database; the same value GET /v1/trips/{trip_id}/status returns",
+            "title": "Server Instance Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner_id",
+          "server_instance_id",
+          "auth_mode"
+        ],
+        "title": "SessionIdentity",
+        "type": "object"
+      },
       "SourceIn": {
         "additionalProperties": false,
         "properties": {
@@ -872,6 +901,49 @@
           "expected_revision"
         ],
         "title": "TravelerPatch",
+        "type": "object"
+      },
+      "TripStatus": {
+        "additionalProperties": false,
+        "description": "Whether one of the caller's trips exists on this server or was deleted by them here. Never trip content.",
+        "properties": {
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ISO 8601 UTC instant of the owner's delete; null while active",
+            "title": "Deleted At"
+          },
+          "server_instance_id": {
+            "description": "Random id of this server database. It changes when the database is rebuilt from scratch (a new migration run or create_all); a backup restore or clone keeps it",
+            "title": "Server Instance Id",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "deleted"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "trip_id": {
+            "title": "Trip Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "trip_id",
+          "state",
+          "deleted_at",
+          "server_instance_id"
+        ],
+        "title": "TripStatus",
         "type": "object"
       },
       "ValidationError": {
@@ -1626,7 +1698,7 @@
     },
     "/v1/me": {
       "delete": {
-        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows).",
+        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows, and trip\ntombstones). No tombstones are written for the erased trips: the user's other devices then get 404 for them\nand must ask before removing an offline copy.",
         "operationId": "delete_me_v1_me_delete",
         "parameters": [
           {
@@ -2071,6 +2143,54 @@
         "summary": "Place Narration"
       }
     },
+    "/v1/session": {
+      "get": {
+        "description": "The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.\n\nIt is a namespace discriminator so copies saved under one account or one server database are never shown under\nanother; it is not a credential and grants nothing. When OIDC replaces dev auth this must still return the\ninternal users.id mapped from the token subject, never the raw subject, email or display name. Read-only: does\nnot create the user.",
+        "operationId": "get_session_v1_session_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionIdentity"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Session"
+      }
+    },
     "/v1/trips": {
       "get": {
         "operationId": "list_trips_v1_trips_get",
@@ -2383,7 +2503,7 @@
     },
     "/v1/trips/{trip_id}": {
       "delete": {
-        "description": "Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents.",
+        "description": "Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free\ntombstone is written in the same commit so the owner's other devices get positive confirmation via /status.\nDeleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged). Only the request whose DELETE actually\nremoved the trip row writes the tombstone and the audit event: a concurrent delete that read the trip before the\nother committed removes nothing and gets the same 404, so `deleted_at` is never rewritten.",
         "operationId": "delete_trip_v1_trips__trip_id__delete",
         "parameters": [
           {
@@ -3673,6 +3793,63 @@
           }
         },
         "summary": "Link Reservation"
+      }
+    },
+    "/v1/trips/{trip_id}/status": {
+      "get": {
+        "description": "Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server\nwithin the tombstone retention window); anything else, including another user's trip or tombstone, a tombstone\nolder than the retention window and a database rebuilt from scratch, is the usual 404, so the answer never\nreveals whether someone else's trip exists. Read-only: does not create the user.",
+        "operationId": "trip_status_v1_trips__trip_id__status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TripStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Trip Status"
       }
     },
     "/v1/trips/{trip_id}/travelers": {

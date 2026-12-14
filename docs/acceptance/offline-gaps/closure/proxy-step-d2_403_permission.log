@@ -1,0 +1,37 @@
+proxy ARRIVE 04:59:06.848 GET /v1/session
+proxy ARRIVE 04:59:06.851 GET /v1/trips
+proxy RULE 403 GET /v1/session
+proxy ANSWERED 04:59:06.857 403 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 403 -
+proxy ANSWERED 04:59:06.866 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:32.237 GET /v1/trips
+proxy ANSWERED 04:59:32.254 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:34.738 GET /v1/trips
+proxy ANSWERED 04:59:34.748 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:37.240 GET /v1/trips
+proxy ANSWERED 04:59:37.249 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:39.736 GET /v1/trips
+proxy ANSWERED 04:59:39.744 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:42.234 GET /v1/trips
+proxy ANSWERED 04:59:42.243 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:44.729 GET /v1/trips
+proxy ANSWERED 04:59:44.747 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:59:47.229 GET /v1/trips
+proxy ANSWERED 04:59:47.238 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 05:00:06.213 GET /v1/trips
+proxy ANSWERED 05:00:06.221 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 05:00:08.715 GET /v1/trips
+proxy ANSWERED 05:00:08.724 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 05:00:11.213 GET /v1/trips
+proxy ANSWERED 05:00:11.234 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -

@@ -1,10 +1,15 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import { apiConfigError } from '../api/client';
 import { IssueList } from '../components/IssueList';
+import { offlineStore, removeAllOfflineData } from '../offline';
+import { destroyKey } from '../offline/crypto';
+import { downloadPackage, listCopies } from '../offline/package';
+import { resetPrompts } from '../offline/prompts';
 import { TripOverviewScreen } from '../screens/TripOverviewScreen';
 import { clearAllSnapshots, isExpired, loadSnapshot, saveSnapshot, sweepExpiredSnapshots } from '../storage/cache';
 import { issue, trip, version } from '../test-utils/fixtures';
+import { fakeIo } from '../test-utils/offline';
 
 const mockFetch = jest.fn();
 global.fetch = mockFetch as unknown as typeof fetch;
@@ -49,12 +54,24 @@ describe('device copy retention', () => {
     expect(await loadSnapshot('t2', new Date('2026-10-12T00:00:00Z'))).toBeNull();
   });
 
-  it('drops the device copy when the server says the trip no longer exists', async () => {
-    await saveSnapshot(snapshot);
+  it('a 404 alone keeps the device copies (legacy snapshot and offline copy) and asks the user', async () => {
+    // Old rule: a 404 TRIP_NOT_FOUND dropped the device copy. It is not proof of deletion (ADR 0003): nothing is
+    // deleted and the screen asks, naming the trip. (The snapshot is saved with an explicit date so it is not skipped
+    // as already past its retention window.)
+    resetPrompts();
+    const at = new Date('2026-10-12T10:00:00Z');
+    await saveSnapshot(snapshot, at);
+    expect(await loadSnapshot('t1', at)).not.toBeNull();
+    await downloadPackage(offlineStore, fakeIo('a', 't1'), 't1');
     mockFetch.mockResolvedValue({ ok: false, status: 404, json: async () => ({ detail: { code: 'TRIP_NOT_FOUND', message: 'Trip not found' } }) });
     render(<TripOverviewScreen tripId="t1" />);
     await waitFor(() => expect(screen.getByText('Trip not found')).toBeTruthy());
-    expect(await loadSnapshot('t1', new Date('2026-10-12T00:00:00Z'))).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Keep vegas-pilot-2026 on this device' })).toBeTruthy());
+    expect(screen.getByText(/This trip was not found on the server you are connected to/)).toBeTruthy();
+    expect(await loadSnapshot('t1', at)).not.toBeNull();
+    expect((await listCopies(offlineStore)).map((c) => c.tripId)).toEqual(['t1']);
+    await act(async () => removeAllOfflineData()); // the screen is still mounted and shows the question
+    await destroyKey('t1');
   });
 });
 

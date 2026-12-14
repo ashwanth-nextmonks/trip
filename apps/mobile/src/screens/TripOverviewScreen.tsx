@@ -5,12 +5,13 @@ import { Alert, View } from 'react-native';
 import { api, ApiError } from '../api/client';
 import type { Booking, Trip, Version } from '../api/types';
 import { DayCard } from '../components/DayCard';
+import { OfflineCopyPrompts } from '../components/OfflineCopyPrompts';
 import { OfflinePanel } from '../components/OfflinePanel';
 import { Badge, Banner, Body, Button, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { STATUS_HINT, STATUS_LABEL } from '../lib/format';
-import { removeTripOffline } from '../offline';
+import { noteTripOnServer, reconcileOneCopy, removeTripOffline } from '../offline';
 import { clearSnapshot } from '../storage/cache';
 
 type Loaded = { trip: Trip & { bookings: Booking[]; published_version_stale?: boolean }; version: Version; bookings: Booking[] };
@@ -22,14 +23,14 @@ export async function loadTripView(tripId: string): Promise<Loaded> {
   try {
     trip = await api.get<Trip & { bookings: Booking[]; published_version_stale?: boolean }>(`/v1/trips/${tripId}`);
   } catch (e) {
-    // Only our API's explicit "trip not found" means it was deleted elsewhere; any other 404 (captive portal, proxy,
-    // wrong server address) must never destroy the copy the user saved for travel.
-    if (e instanceof ApiError && e.status === 404 && e.code === 'TRIP_NOT_FOUND') {
-      await clearSnapshot(tripId);
-      await removeTripOffline(tripId).catch(() => undefined);
-    }
+    // A 404 is never proof of deletion (never existed here, another account, reset database, wrong server). It
+    // deletes nothing; at most it starts a status check of this trip's offline copy, which removes the copy only on a
+    // confirmed deletion from the server it came from and otherwise asks the user (offline/reconcile.ts). Not
+    // awaited: the check can take up to its timeout and the error is shown at once.
+    if (e instanceof ApiError && e.status === 404 && e.code === 'TRIP_NOT_FOUND') void reconcileOneCopy(tripId);
     throw e;
   }
+  void noteTripOnServer(tripId); // seen on this server: a "keep" decision about it no longer applies
   const versionId = trip.published_version_id ?? trip.imported_version_id;
   const version = await api.get<Version>(`/v1/trips/${tripId}/versions/${versionId}`);
   return { trip, version, bookings: trip.bookings };
@@ -47,6 +48,7 @@ export function TripOverviewScreen({ tripId }: { tripId: string }) {
     return (
       <Screen>
         <ErrorText>{view.error ?? 'Not found'}</ErrorText>
+        <OfflineCopyPrompts tripId={tripId} />
         {view.offline && (
           <>
             <Body muted>If you downloaded this trip for offline use, you can read that copy now.</Body>

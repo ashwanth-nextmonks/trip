@@ -1,0 +1,4 @@
+# guest /proc/net/tcp{,6} watcher on emulator-5556, 04:17:55 netwatch start .. 05:03:39
+# FLAG lines (remote :8081, :8000 or :8091): 0
+# app uid 10236 (com.example.aitripcompanion) remotes:
+04:18:26 new uid=10236 remote=::ffff:10.0.2.2:8012 state=08

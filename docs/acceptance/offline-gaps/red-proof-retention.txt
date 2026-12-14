@@ -1,0 +1,34 @@
+# Red proof: trip age never deletes an offline copy (WP-OFFLINE-GAPS slice 7)
+# Run on the UNMODIFIED code at HEAD e0b640a (branch wp2/mobile-security-and-list-refresh), before slices 6-7.
+# Command: npx jest --ci src/__tests__/offlineRetentionRedProof.test.ts   (from apps/mobile; exit 1)
+# Sanitized: test names, assertion and failure lines only; no absolute paths. Trip ids are synthetic test ids.
+
+  red proof: trip age never deletes an offline copy
+    × sweep keeps copies whose trips ended 400 and 31 days ago, with their keys
+    × startup housekeeping keeps copies whose trips ended 400 and 31 days ago, with their keys
+
+  ● red proof: trip age never deletes an offline copy › sweep keeps copies whose trips ended 400 and 31 days ago, with their keys
+    - Array [
+    -   Array [ "3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b", "readable" ],
+    -   Array [ "9b8a7c6d-1e2f-4a3b-8c9d-0e1f2a3b4c5d", "readable" ],
+    - ]
+    + Array []
+    > 27 |   expect((await listCopies(mem)).map((c) => [c.tripId, c.kind]).sort()).toEqual([[OTHER, 'readable'], [TRIP, 'readable']].sort());
+
+  ● red proof: trip age never deletes an offline copy › startup housekeeping keeps copies whose trips ended 400 and 31 days ago, with their keys
+    - Array [
+    -   Array [ "3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b", "readable" ],
+    -   Array [ "9b8a7c6d-1e2f-4a3b-8c9d-0e1f2a3b4c5d", "readable" ],
+    - ]
+    + Array []
+    > 27 |   expect((await listCopies(mem)).map((c) => [c.tripId, c.kind]).sort()).toEqual([[OTHER, 'readable'], [TRIP, 'readable']].sort());
+
+Test Suites: 1 failed, 1 total
+Tests:       2 failed, 2 total
+
+# GREEN after slice 7 (same test file, unchanged), on the commit that contains the fix
+# ("feat(offline)!: replace the 30-day deletion sweep with a storage recommendation"):
+# Command: npx jest --ci --verbose src/__tests__/offlineRetentionRedProof.test.ts   (exit 0)
+    √ sweep keeps copies whose trips ended 400 and 31 days ago, with their keys
+    √ startup housekeeping keeps copies whose trips ended 400 and 31 days ago, with their keys
+Tests:       2 passed, 2 total

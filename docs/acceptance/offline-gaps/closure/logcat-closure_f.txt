@@ -1,0 +1,99 @@
+# filter: uid 10236
+--------- beginning of main
+12-14 04:33:08.978 E/ViewRootImpl( 9422): Attempt to call method from wrong thread. This will throw an exception in a future version.
+12-14 04:33:08.978 E/ViewRootImpl( 9422): android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views. Expected: main Calling: mqt_v_js
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewRootImpl.newCalledFromWrongThreadException(ViewRootImpl.java:12232)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewRootImpl.checkThreadCompat(ViewRootImpl.java:12270)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewRootImpl.scheduleTraversals(ViewRootImpl.java:3343)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewRootImpl.invalidate(ViewRootImpl.java:2899)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewRootImpl.onDescendantInvalidated(ViewRootImpl.java:2887)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.invalidateChild(ViewGroup.java:6254)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.View.invalidateInternal(View.java:21396)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.View.invalidate(View.java:21356)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.addView(ViewGroup.java:5258)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.view.ViewGroup.addView(ViewGroup.java:5199)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:501)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.swmansion.rnscreens.Screen.startRemovalTransition(Screen.kt:463)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.swmansion.rnscreens.NativeProxy.notifyScreenRemoved(NativeProxy.kt:64)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.facebook.jni.NativeRunnable.run(Native Method)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.os.Handler.handleCallback(Handler.java:1082)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.os.Handler.dispatchMessage(Handler.java:126)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.facebook.react.bridge.queue.MessageQueueThreadHandler.dispatchMessage(MessageQueueThreadHandler.kt:21)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.os.Looper.loopOnce(Looper.java:295)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at android.os.Looper.loop(Looper.java:398)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.startNewBackgroundThread$lambda$1(MessageQueueThreadImpl.kt:175)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.$r8$lambda$ldnZnqelhYFctGaUKkOKYj5rxo4(MessageQueueThreadImpl.kt:0)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-14 04:33:08.978 E/ViewRootImpl( 9422): 	at java.lang.Thread.run(Thread.java:1571)
+12-14 04:33:09.061 W/[RNScreens]( 9422): backTitleVisible prop is not available on Android
+12-14 04:33:09.061 W/[RNScreens]( 9422): backTitleFontFamily prop is not available on Android
+12-14 04:33:09.061 W/[RNScreens]( 9422): disableBackButtonMenu prop is not available on Android
+12-14 04:33:09.061 W/[RNScreens]( 9422): largeTitleFontFamily prop is not available on Android
+12-14 04:33:09.061 W/[RNScreens]( 9422): largeTitleFontWeight prop is not available on Android
+12-14 04:33:09.061 W/[RNScreens]( 9422): largeTitleHideShadow prop is not available on Android
+12-14 04:33:09.115 W/[RNScreens]( 9422): backTitleVisible prop is not available on Android
+12-14 04:33:09.115 W/[RNScreens]( 9422): backTitleFontFamily prop is not available on Android
+12-14 04:33:09.115 W/[RNScreens]( 9422): disableBackButtonMenu prop is not available on Android
+12-14 04:33:09.115 W/[RNScreens]( 9422): largeTitleFontFamily prop is not available on Android
+12-14 04:33:09.115 W/[RNScreens]( 9422): largeTitleFontWeight prop is not available on Android
+12-14 04:33:09.115 W/[RNScreens]( 9422): largeTitleHideShadow prop is not available on Android
+12-14 04:33:26.027 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:26.073 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:26.120 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:26.424 I/aitripcompanion( 9422): Background young concurrent mark compact GC freed 7056KB AllocSpace bytes, 12(608KB) LOS objects, 44% free, 9494KB/16MB, paused 1.561ms,16.072ms total 37.978ms
+12-14 04:33:28.497 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:28.529 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:28.563 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:28.597 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:28.630 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:28.663 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:30.997 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:31.031 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:31.063 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:31.096 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:31.130 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:31.164 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:49.463 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:49.496 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:49.529 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:49.564 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:49.596 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:49.630 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:51.979 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:52.013 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:52.046 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:52.081 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:52.113 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:52.146 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.481 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.513 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.546 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.579 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.613 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.646 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:33:54.680 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:34:19.950 E/SwipeRefreshLayout( 9422): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:34:27.254 W/[RNScreens]( 9422): backTitleVisible prop is not available on Android
+12-14 04:34:27.254 W/[RNScreens]( 9422): backTitleFontFamily prop is not available on Android
+12-14 04:34:27.254 W/[RNScreens]( 9422): disableBackButtonMenu prop is not available on Android
+12-14 04:34:27.254 W/[RNScreens]( 9422): largeTitleFontFamily prop is not available on Android
+12-14 04:34:27.254 W/[RNScreens]( 9422): largeTitleFontWeight prop is not available on Android
+12-14 04:34:27.254 W/[RNScreens]( 9422): largeTitleHideShadow prop is not available on Android
+12-14 04:34:27.542 I/aitripcompanion( 9422): Background concurrent mark compact GC freed 7648KB AllocSpace bytes, 3(192KB) LOS objects, 49% free, 9621KB/18MB, paused 2.275ms,14.767ms total 67.775ms
+12-14 04:35:02.959 I/aitripcompanion( 9422): Background young concurrent mark compact GC freed 8336KB AllocSpace bytes, 0(0B) LOS objects, 44% free, 10MB/18MB, paused 1.143ms,10.610ms total 30.770ms
+12-14 04:35:36.197 I/aitripcompanion( 9422): Background young concurrent mark compact GC freed 8656KB AllocSpace bytes, 0(0B) LOS objects, 44% free, 10MB/18MB, paused 1.442ms,10.843ms total 32.318ms
+

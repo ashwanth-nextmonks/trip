@@ -1,0 +1,17 @@
+commit 517c64f (git worktree C:/co-pilot/wt-closure, detached)
+EXPO_PUBLIC_API_URL=http://10.0.2.2:8012
+EXPO_PUBLIC_APP_VARIANT=development
+EXPO_PUBLIC_DEV_USER=qa-owner-a
+EXPO_PUBLIC_LOCAL_TEST_BUILD=1
+NODE_ENV=production
+TRIP_LOCAL_TEST_BUILD=1
+PREBUILD EXIT 0
+BUILD SUCCESSFUL in 5m 45s
+GRADLE EXIT 0
+APK C:/co-pilot/apk-final/closure-517c64f.apk sha256 6e4250a9b001e30ba5f233b766bffe38b2955f9bfbbb321bee26097149371959
+assets/index.android.bundle sha256 bacc68534a946044966a95b06cacf18ff187ac47b7a3cf77ef532d88880b513f
+bundle count 'Your sign-in is not confirmed': 1
+bundle count '10.0.2.2:8012': 1
+bundle count 'localhost:8000': 0
+bundle count '10.0.2.2:8000': 0
+bundle count '10.0.2.2:8081': 0

@@ -1,0 +1,59 @@
+[00:19:13] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:19:39] tap '^(Download trip for offline use|Refresh offline copy)$'
+[00:19:56] tap '^(Download trip for offline use|Refresh offline copy)$'
+[00:20:03] screenshot 01-n5-old-two-copies.png
+
+[00:20:18] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:21:30] screenshot 02-n5-upgraded-a1-readable-a2-locked.png
+[00:21:39] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:22:30] screenshot 03-n5-legacy-recovery-offer.png
+[00:22:49] screenshot 04-n5-legacy-recovered.png
+[00:23:10] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:23:49] screenshot 05-d1-fresh-install-launched.png
+[00:24:12] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:24:37] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:24:44] screenshot 06-d1-cold-start-metro-down.png
+[00:24:53] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:24:59] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:25:57] tap '^Sign in as this development user$'
+[00:26:35] tap '^(Download trip for offline use|Refresh offline copy)$'
+[00:26:46] screenshot 07-d2-verified-downloaded.png
+[00:26:59] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:27:05] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:27:35] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:28:18] screenshot 08-d2-online-cold-start-verified.png
+[00:28:42] screenshot 09-d2-online-refresh-enabled.png
+[00:28:54] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:29:00] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:29:25] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:30:17] screenshot 10-d2-backend-down.png
+[00:31:27] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:31:33] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:32:48] screenshot 11-d2-network-down.png
+[00:33:56] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:34:03] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:35:26] screenshot 12-d2-slow-verify-done.png
+[00:35:27] screenshot 13-FAIL-d2_slow.png
+[00:35:27] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 627, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 395, in step_d2_slow
+    assert "Signed in as qa-owner-a" in seq[-1][1], seq
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [(0, 'Offline: using your saved sign-in (qa-owner-a).'), (15, 'Offline: using your saved sign-in (qa-owner-a).'), (25, 'Offline: using your saved sign-in (qa-owner-a).'), (36, 'Offline: using your saved sign-in (qa-owner-a).'), (47, 'Offline: using your saved sign-in (qa-owner-a).'), (58, 'Offline: using your saved sign-in (qa-owner-a).')]
+
+[00:37:22] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:39:30] screenshot 14-d2-slow-25s-saved-sign-in.png
+[00:39:40] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:39:46] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:40:37] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[00:41:43] screenshot 15-d2-slow-5s-verified.png
+[00:41:44] screenshot 16-FAIL-d2_slow.png
+[00:41:44] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 639, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 406, in step_d2_slow
+    assert "Signed in as qa-owner-a" in fast[-1][1], fast
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: [(0, 'Offline: using your saved sign-in (qa-owner-a).'), (26, 'Offline: using your saved sign-in (qa-owner-a).'), (42, 'Offline: using your saved sign-in (qa-owner-a).')]
+

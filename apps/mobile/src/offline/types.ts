@@ -22,21 +22,64 @@ export type Manifest = {
   contains_live_conditions: false;
   maps: { status: string; reason: string };
   audio: { status: string; reason: string };
+  /**
+   * Random id of the server database that produced the package (not part of package_id). Optional: servers before
+   * migration 0006 do not send it, and a copy kept on the "up to date" path keeps its older sealed manifest.
+   */
+  server_instance_id?: string | null;
 };
 
 /**
+ * Which server a copy was downloaded from: API base URL, owner (today the development user id) and the server
+ * database's instance id. Any NULL means "unknown", and an unknown identity can never confirm a deletion.
+ */
+export type CopyIdentity = {
+  api_base_url: string | null;
+  owner_id: string | null;
+  server_instance_id: string | null;
+};
+
+/** A fully known identity (the verified binding's). */
+export type KnownIdentity = { api_base_url: string; owner_id: string; server_instance_id: string };
+
+/**
  * One row per package. At most one `active` package per trip; `staging` holds an in-progress download. Only ids,
- * state, the trip end date (for the retention sweep) and timestamps are stored in clear; the manifest, including
- * the trip title, is sealed like the parts.
+ * state, this device's download/check timestamps and the server identity are stored in clear; the manifest,
+ * including the trip title and dates, is sealed like the parts. Identity columns are NULL for rows written before
+ * they existed and for staged (not yet activated) packages.
  */
 export type PackageRow = {
   trip_id: string;
   package_id: string;
   state: 'staging' | 'active';
   manifest_sealed: string;
-  trip_end_date: string;
   activated_at: string | null;
   last_checked_at: string | null;
+} & CopyIdentity;
+
+/**
+ * The user chose "Keep on this device" for a copy whose trip the server could not confirm, while connected to
+ * `server_key` (API base URL + owner). `server_instance_id` is the instance observed when they decided (nullable).
+ * Stored next to the copies, so removing a copy or every copy removes its decisions too.
+ */
+export type KeepDecision = {
+  trip_id: string;
+  server_key: string;
+  server_instance_id: string | null;
+  decided_at: string;
+};
+
+/**
+ * The user's answer to the storage recommendation for an old copy (offline/retention.ts). Bound to the package it
+ * was given for: a re-download (new package_id) makes it void. `remind_after` is when the recommendation may be
+ * shown again. Stored next to the copies; removed with the copy and with every copy. No trip content.
+ */
+export type RetentionChoice = {
+  trip_id: string;
+  package_id: string;
+  choice: 'keep' | 'later';
+  decided_at: string;
+  remind_after: string;
 };
 
 /**
@@ -47,7 +90,13 @@ export type PackageRow = {
 export interface PackageStore {
   getPackages(tripId: string): Promise<PackageRow[]>;
   listAll(): Promise<PackageRow[]>;
-  putStaging(row: Omit<PackageRow, 'state' | 'activated_at' | 'last_checked_at'>): Promise<void>;
+  /**
+   * The identity (when given) is recorded on the staged row too, so an unfinished download is bound to the account
+   * that started it; rows staged without one (older app versions) stay NULL = unknown = locked.
+   */
+  putStaging(row: Omit<PackageRow, 'state' | 'activated_at' | 'last_checked_at' | keyof CopyIdentity> & Partial<CopyIdentity>): Promise<void>;
+  /** Stored bytes of a trip's packages and parts (sealed sizes), computed without decrypting anything. */
+  sizeBytes(tripId: string): Promise<number>;
   /** Stored part payloads are opaque (encrypted) strings. */
   getPart(tripId: string, packageId: string, name: PartName): Promise<string | null>;
   /** Returns false (and stores nothing) when the package is not staged, e.g. removed mid-download. */
@@ -55,12 +104,38 @@ export interface PackageStore {
   /** Active row and its parts read together, so a concurrent activation cannot produce a mixed view. */
   readActive(tripId: string): Promise<{ row: PackageRow; parts: Partial<Record<PartName, string>> } | null>;
   deletePackage(tripId: string, packageId: string): Promise<void>;
-  activate(tripId: string, packageId: string, activatedAt: string): Promise<void>;
+  /** Promotes the staged package and records the server identity it was downloaded from. */
+  activate(tripId: string, packageId: string, activatedAt: string, identity: CopyIdentity): Promise<void>;
   touch(tripId: string, packageId: string, checkedAt: string): Promise<void>;
+  /**
+   * Records the server instance id on a package whose stored id is NULL, only when its stored API base URL and owner
+   * equal the given ones. No-op otherwise (never overwrites a known id, never fills in an unknown URL or owner).
+   */
+  backfillInstance(tripId: string, packageId: string, instanceId: string, apiBaseUrl: string, ownerId: string): Promise<void>;
+  /**
+   * Legacy recovery (offline/package.ts `recoverLegacyPackage`): in ONE atomic step, fills only the NULL identity
+   * fields of the ACTIVE row (tripId, packageId) with `identity`, and only when every non-null field already equals
+   * `identity` and at least one field is NULL. A known field is never overwritten. Returns whether the row changed.
+   */
+  bindLegacyIdentity(tripId: string, packageId: string, identity: KnownIdentity): Promise<boolean>;
+  /** Removes the trip's packages, parts, keep decisions and retention choice. */
   deleteTrip(tripId: string): Promise<void>;
   /** Removes parts whose package row no longer exists. Returns how many were removed. */
   deleteOrphans(): Promise<number>;
+  /** Removes every package, part, keep decision and retention choice. */
   deleteAll(): Promise<void>;
+  getRetentionChoices(): Promise<RetentionChoice[]>;
+  /**
+   * Stores (or replaces) the trip's retention choice, only while the trip's ACTIVE package is `choice.package_id`
+   * (a choice never outlives, or is attached to another version of, the copy it is about).
+   */
+  putRetentionChoice(choice: RetentionChoice): Promise<void>;
+  deleteRetentionChoice(tripId: string): Promise<void>;
+  getDecisions(): Promise<KeepDecision[]>;
+  /** Stores (or replaces) a decision, only while the trip still has a copy on the device. */
+  putDecision(decision: KeepDecision): Promise<void>;
+  /** Without `serverKey`, removes every decision for the trip. */
+  deleteDecision(tripId: string, serverKey?: string): Promise<void>;
 }
 
 export type ItineraryPart = {

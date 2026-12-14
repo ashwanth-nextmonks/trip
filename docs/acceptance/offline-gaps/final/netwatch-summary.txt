@@ -1,0 +1,52 @@
+Guest /proc/net/tcp{,6} watcher on emulator-5556, polled every 1 s for the whole native run (2026-12-14 00:15-02:25 local).
+FLAG = any socket to remote port 8081 (owner Metro), 8000 (owner API) or 8091 (decoy Metro).
+FLAG lines: 0
+
+Distinct (uid, remote) pairs first seen:
+uid=0 remote=142.251.154.119:443
+uid=0 remote=172.217.112.4:443
+uid=0 remote=::ffff:10.0.2.2:8012
+uid=0 remote=::ffff:127.0.0.1:41050
+uid=0 remote=::ffff:127.0.0.1:55438
+uid=0 remote=::ffff:142.251.107.188:5228
+uid=0 remote=::ffff:142.251.150.119:443
+uid=0 remote=::ffff:142.251.150.120:80
+uid=0 remote=::ffff:142.251.153.119:443
+uid=0 remote=::ffff:142.251.154.119:443
+uid=0 remote=::ffff:172.217.114.4:443
+uid=0 remote=::ffff:172.217.116.4:443
+uid=0 remote=::ffff:192.178.239.188:5228
+uid=10153 remote=142.251.154.119:443
+uid=10153 remote=v6:0.0.0.0:443
+uid=10158 remote=142.251.151.7:443
+uid=10158 remote=::ffff:142.251.150.120:443
+uid=10158 remote=::ffff:172.217.112.4:443
+uid=10158 remote=::ffff:172.217.117.4:443
+uid=10158 remote=::ffff:172.217.119.4:443
+uid=10164 remote=::ffff:142.251.149.7:443
+uid=10164 remote=::ffff:172.217.114.4:443
+uid=10164 remote=::ffff:172.217.116.4:443
+uid=10181 remote=142.251.153.120:443
+uid=10188 remote=::ffff:142.251.215.46:443
+uid=10218 remote=142.250.176.78:443
+uid=10218 remote=172.217.112.4:443
+uid=10218 remote=172.217.117.4:443
+uid=10218 remote=172.217.119.4:443
+uid=10218 remote=::ffff:108.177.11.188:5228
+uid=10218 remote=::ffff:142.251.107.188:5228
+uid=10218 remote=::ffff:172.217.116.4:443
+uid=10218 remote=::ffff:192.178.239.188:5228
+uid=10218 remote=::ffff:74.125.196.188:5228
+uid=10218 remote=v6:0.0.0.0:443
+uid=10230 remote=::ffff:10.0.2.2:8012
+uid=10231 remote=::ffff:10.0.2.2:8012
+uid=10233 remote=::ffff:10.0.2.2:8012
+uid=10234 remote=::ffff:10.0.2.2:8012
+uid=10235 remote=::ffff:10.0.2.2:8012
+uid=1051 remote=10.0.2.3:853
+uid=1051 remote=v6:0.0.0.3:853
+uid=1073 remote=::ffff:142.251.150.119:443
+uid=1073 remote=::ffff:142.251.150.120:80
+uid=1073 remote=::ffff:142.251.151.119:443
+uid=1073 remote=::ffff:142.251.152.119:443
+uid=1073 remote=::ffff:142.251.154.119:443

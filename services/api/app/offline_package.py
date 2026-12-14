@@ -9,6 +9,10 @@ hashed in the manifest. If the trip changes between the manifest and a part requ
 Nothing in a package is live. Fact values are included only while their source-backed expiry has not passed at
 generation time, and the client re-checks every expiry when displaying them. Maps and audio are declared
 `not_included` with the reason instead of being faked.
+
+The manifest also carries `server_instance_id` (the random id of the server database that produced it; see
+`GET /v1/trips/{trip_id}/status`). It is deliberately not part of `package_id`: the id addresses content, and the
+manifest itself is not signed, so adding the field leaves package ids, part hashes and resumption unchanged.
 """
 
 from __future__ import annotations
@@ -122,6 +126,7 @@ def _bookings_part(db: Session, trip: Trip, v: TripVersion) -> dict[str, Any]:
 
 
 def build(db: Session, trip: Trip, routing: RoutingProvider, now: datetime) -> tuple[dict[str, Any], dict[str, bytes]]:
+    instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
     v = package_version(db, trip)
     parts = {
         "itinerary": canonical_bytes(_itinerary_part(db, trip, v, routing, now)),
@@ -146,9 +151,11 @@ def build(db: Session, trip: Trip, routing: RoutingProvider, now: datetime) -> t
     manifest: dict[str, Any] = {
         "format": FORMAT,
         "package_id": package_id,
+        "server_instance_id": instance,
         "trip_id": trip.id,
         "title": trip.title,
-        # Plain dates so the device can apply its retention rule (30 days after the trip) without decrypting.
+        # Plain dates; the device stores the end date in clear for its storage recommendation (more than 30 days
+        # after the trip). A trip's age never deletes a device copy (docs/OFFLINE_PACKAGE.md).
         "trip_start_date": trip.start_date.isoformat(),
         "trip_end_date": trip.end_date.isoformat(),
         "version_id": v.id,

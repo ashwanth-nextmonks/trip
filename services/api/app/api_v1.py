@@ -5,13 +5,13 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy import CursorResult, select
 from sqlalchemy import delete as sa_delete
-from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -31,12 +31,13 @@ from .models import (
     RawImport,
     TravelerProfile,
     Trip,
+    TripTombstone,
     TripVersion,
     User,
     utcnow,
 )
 from .proposers import ai, rule_parser
-from .retention import IDEMPOTENCY_TTL
+from .retention import IDEMPOTENCY_TTL, TOMBSTONE_TTL
 
 router = APIRouter(prefix="/v1")
 AI_UNPARSED_MESSAGE = (
@@ -253,12 +254,102 @@ def get_trip(trip_id: str, db: DB, user: UserId) -> dict[str, Any]:
     return {**trip_json(db, trip), "bookings": [booking_json(b) for b in bookings]}
 
 
+_NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+
+
+class TripStatus(BaseModel):
+    """Whether one of the caller's trips exists on this server or was deleted by them here. Never trip content."""
+
+    model_config = ConfigDict(extra="forbid")
+    trip_id: str
+    state: Literal["active", "deleted"]
+    deleted_at: str | None = Field(description="ISO 8601 UTC instant of the owner's delete; null while active")
+    server_instance_id: str = Field(
+        description=(
+            "Random id of this server database. It changes when the database is rebuilt from scratch (a new "
+            "migration run or create_all); a backup restore or clone keeps it"
+        )
+    )
+
+
+class SessionIdentity(BaseModel):
+    """The caller's server-verified identity. A namespace discriminator for offline copies, not a credential."""
+
+    model_config = ConfigDict(extra="forbid")
+    owner_id: str = Field(
+        description="Stable internal account id (users.id) of the verified caller; never an email or display name"
+    )
+    server_instance_id: str = Field(
+        description="Random id of this server database; the same value GET /v1/trips/{trip_id}/status returns"
+    )
+    auth_mode: Literal["dev"] = Field(description="How the caller was authenticated")
+
+
+@router.get("/session", response_model=SessionIdentity)
+def get_session(request: Request, db: DB, user: UserId, response: Response) -> SessionIdentity:
+    """The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.
+
+    It is a namespace discriminator so copies saved under one account or one server database are never shown under
+    another; it is not a credential and grants nothing. When OIDC replaces dev auth this must still return the
+    internal users.id mapped from the token subject, never the raw subject, email or display name. Read-only: does
+    not create the user."""
+    instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
+    response.headers.update(_NO_STORE)
+    return SessionIdentity(
+        owner_id=user,
+        server_instance_id=instance,
+        auth_mode=cast(Literal["dev"], request.app.state.settings.auth_mode),
+    )
+
+
+@router.get("/trips/{trip_id}/status", response_model=TripStatus)
+def trip_status(trip_id: str, db: DB, user: UserId, response: Response) -> TripStatus:
+    """Positive confirmation for offline copies. 200 active / 200 deleted (this owner deleted it on this server
+    within the tombstone retention window); anything else, including another user's trip or tombstone, a tombstone
+    older than the retention window and a database rebuilt from scratch, is the usual 404, so the answer never
+    reveals whether someone else's trip exists. Read-only: does not create the user."""
+    instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
+    trip = db.scalars(select(Trip.id).where(Trip.id == trip_id, Trip.owner_id == user)).first()
+    # Same window as the purge job (which deletes deleted_at < now - TOMBSTONE_TTL), so the documented retention
+    # holds even if the purge is not scheduled.
+    tomb = (
+        None
+        if trip is not None
+        else db.scalars(
+            select(TripTombstone).where(
+                TripTombstone.trip_id == trip_id,
+                TripTombstone.owner_id == user,
+                ~(TripTombstone.deleted_at < utcnow() - TOMBSTONE_TTL),
+            )
+        ).first()
+    )
+    if trip is None and tomb is None:
+        err = svc.http(404, "TRIP_NOT_FOUND", "Trip not found")
+        err.headers = dict(_NO_STORE)
+        raise err
+    response.headers.update(_NO_STORE)
+    return TripStatus(
+        trip_id=trip_id,
+        state="active" if trip is not None else "deleted",
+        deleted_at=iso(tomb.deleted_at) if tomb is not None else None,
+        server_instance_id=instance,
+    )
+
+
 @router.delete("/trips/{trip_id}", status_code=204)
 def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
-    """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents."""
-    trip = svc.get_trip(db, user, trip_id)
+    """Hard-delete a trip; FK cascades remove raw imports, versions, bookings, profiles and consents. A content-free
+    tombstone is written in the same commit so the owner's other devices get positive confirmation via /status.
+    Deleting an already-deleted trip stays 404 TRIP_NOT_FOUND (unchanged). Only the request whose DELETE actually
+    removed the trip row writes the tombstone and the audit event: a concurrent delete that read the trip before the
+    other committed removes nothing and gets the same 404, so `deleted_at` is never rewritten."""
+    trip = svc.get_trip(db, user, trip_id, lock=True)
     db.execute(sa_delete(AuditEvent).where(AuditEvent.trip_id == trip.id))
-    db.execute(sa_delete(Trip).where(Trip.id == trip.id))
+    removed = cast("CursorResult[Any]", db.execute(sa_delete(Trip).where(Trip.id == trip.id, Trip.owner_id == user)))
+    if removed.rowcount != 1:
+        db.rollback()
+        raise svc.http(404, "TRIP_NOT_FOUND", "Trip not found")
+    db.add(TripTombstone(trip_id=trip.id, owner_id=user, deleted_at=utcnow()))
     svc.audit(db, user, None, "trip.deleted")
     db.commit()
     return Response(status_code=204)
@@ -266,9 +357,12 @@ def delete_trip(trip_id: str, db: DB, user: UserId) -> Response:
 
 @router.delete("/me", status_code=204)
 def delete_me(db: DB, user: UserId) -> Response:
-    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows)."""
+    """Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows, and trip
+    tombstones). No tombstones are written for the erased trips: the user's other devices then get 404 for them
+    and must ask before removing an offline copy."""
     db.execute(sa_delete(AuditEvent).where(AuditEvent.user_id == user))
     db.execute(sa_delete(IdempotencyRecord).where(IdempotencyRecord.user_id == user))
+    db.execute(sa_delete(TripTombstone).where(TripTombstone.owner_id == user))
     db.execute(sa_delete(Trip).where(Trip.owner_id == user))
     db.execute(sa_delete(User).where(User.id == user))
     db.commit()

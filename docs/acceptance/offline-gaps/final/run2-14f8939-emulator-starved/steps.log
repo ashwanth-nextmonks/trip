@@ -1,0 +1,82 @@
+[01:02:57] uiautomator dump failed: Killed
+[01:03:08] uiautomator dump failed: Killed
+[01:03:19] uiautomator dump failed: Killed
+[01:03:30] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:03:39] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:04:27] screenshot 01-MISSING-Your_trips.png
+[01:04:30] screenshot 02-FAIL-n5_old.png
+[01:04:30] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 644, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 196, in step_n5_old
+    start_app(d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 156, in start_app
+    d.wait_for(wait, timeout=90)
+  File "C:\co-pilot\trip\apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 90s: 'Your trips'
+
+[01:04:50] screenshot 03-FAIL-n5_legacy_fixture.png
+[01:04:50] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 644, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 217, in step_n5_legacy_fixture
+    n = con.execute("UPDATE offline_packages_v2 SET api_base_url = NULL, owner_id = NULL, server_instance_id = NULL WHERE trip_id = ?",
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+sqlite3.OperationalError: no such table: offline_packages_v2
+
+[01:05:47] uiautomator dump failed: Killed
+[01:06:02] uiautomator dump failed: Killed
+[01:06:20] uiautomator dump failed: Killed
+[01:06:36] uiautomator dump failed: Killed
+[01:06:47] uiautomator dump failed: Killed
+[01:07:02] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:07:11] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:07:26] screenshot 04-MISSING-Your_trips.png
+[01:07:28] screenshot 05-FAIL-n5_upgrade.png
+[01:07:28] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 644, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 237, in step_n5_upgrade
+    start_app(d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 156, in start_app
+    d.wait_for(wait, timeout=90)
+  File "C:\co-pilot\trip\apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 90s: 'Your trips'
+
+[01:07:47] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:07:55] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:08:02] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:08:11] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:09:11] screenshot 06-MISSING-Your_trips.png
+[01:09:13] screenshot 07-FAIL-n5_recover.png
+[01:09:13] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 644, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 260, in step_n5_recover
+    start_app(d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 156, in start_app
+    d.wait_for(wait, timeout=90)
+  File "C:\co-pilot\trip\apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 90s: 'Your trips'
+
+[01:10:01] uiautomator dump failed: Killed
+[01:10:13] uiautomator dump failed: Killed
+[01:10:25] uiautomator dump failed: Killed
+[01:10:37] uiautomator dump failed: Killed
+[01:10:47] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:11:29] screenshot 08-MISSING-Your_trips.png
+[01:11:32] screenshot 09-FAIL-d1.png
+[01:11:32] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 644, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 285, in step_d1
+    start_app(d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 156, in start_app
+    d.wait_for(wait, timeout=90)
+  File "C:\co-pilot\trip\apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 90s: 'Your trips'
+
