@@ -1,0 +1,273 @@
+/**
+ * WP-OFFLINE-FINAL-CLOSURE: an authoritative session rejection invalidates ALL private application state, not only
+ * the offline copies. Reproduces the original D2 observation (GET /v1/session rejected while GET /v1/trips keeps
+ * answering 200) and the cases around it (A-G). Each test was run red on the code before the fix.
+ * Synthetic identities and data only. Jest simulation (in-memory store, mocked secure store): NOT device evidence.
+ */
+import { act, render, screen } from '@testing-library/react-native';
+import * as SecureStore from 'expo-secure-store';
+
+import { OfflineError, SessionLockedError, api, getAuthClient, setAuthClient } from '../api/client';
+import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
+import { BINDING_KEY, getAccessContext, session } from '../auth/session';
+import * as offline from '../offline';
+import type { memoryStore } from '../offline/memoryStore';
+import { downloadPackage, loadOfflineTrip } from '../offline/package';
+import { resetPrompts } from '../offline/prompts';
+import { ConsentScreen } from '../screens/ConsentScreen';
+import { DraftScreen } from '../screens/DraftScreen';
+import { HistoryScreen } from '../screens/HistoryScreen';
+import { SourceScreen } from '../screens/SourceScreen';
+import { TravelersScreen } from '../screens/TravelersScreen';
+import { TripListScreen } from '../screens/TripListScreen';
+import { TripOverviewScreen } from '../screens/TripOverviewScreen';
+import { INSTANCE, TRIP, fakeIo } from '../test-utils/offline';
+import { testBinding } from '../test-utils/session';
+
+const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
+const A = testBinding().owner_id;
+const SECRET = 'Private trip title 7f3a';
+const VERSION = '0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e';
+
+const mockFetch = jest.fn();
+global.fetch = mockFetch as unknown as typeof fetch;
+const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+const pathOf = (url: unknown) => new URL(String(url)).pathname;
+const tripBody = { id: TRIP, title: SECRET, start_date: '2026-10-21', end_date: '2026-10-27', published_version_id: null, imported_version_id: null, open_draft_ids: [] };
+
+function memKv(): KeyValueStore & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return { map, get: async (k) => map.get(k) ?? null, set: async (k, v) => void map.set(k, v), del: async (k) => void map.delete(k) };
+}
+
+type SessionMode = 'ok' | '401' | 'revoked' | 'offline';
+
+/**
+ * The fault-injection server of the native D2 run: GET /v1/session follows `mode`, every other /v1/ route keeps
+ * answering 200 with private data (the inconsistent-session case) unless `trips` says otherwise.
+ */
+async function world() {
+  const kv = memKv();
+  const dev = new DevAuthClient(A, kv);
+  setAuthClient(dev);
+  const net = { session: 'ok' as SessionMode, trips: 'ok' as 'ok' | 'forbidden' | 'offline' };
+  const privateCalls: string[] = [];
+  mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+    const p = pathOf(url);
+    if (p === '/v1/session') {
+      if (net.session === 'offline') throw new TypeError('Network request failed');
+      if (net.session === '401') return reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401);
+      if (net.session === 'revoked') return reply({ detail: { code: 'SESSION_REVOKED', message: 'x' } }, 403);
+      return reply({ owner_id: init.headers['X-Dev-User'], server_instance_id: INSTANCE, auth_mode: 'dev' });
+    }
+    privateCalls.push(p);
+    if (net.trips === 'offline') throw new TypeError('Network request failed');
+    if (net.trips === 'forbidden') return reply({ detail: { code: 'FORBIDDEN', message: 'Not allowed for this trip' } }, 403);
+    if (p === '/v1/trips') return reply([tripBody]);
+    if (p === `/v1/trips/${TRIP}`) return reply({ ...tripBody, bookings: [] });
+    return reply([]);
+  });
+  session.forceForTests('none', null);
+  expect(await session.verify()).toBe('verified');
+  return { kv, dev, net, privateCalls };
+}
+
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await act(async () => {});
+};
+const keyStored = async (tripId: string) => (await SecureStore.getItemAsync(`offline-key-v2.${tripId}`)) !== null;
+
+let originalClient: AuthClient;
+beforeEach(async () => {
+  originalClient = getAuthClient();
+  mockFetch.mockReset();
+  resetPrompts();
+  await offline.removeAllOfflineData();
+  await SecureStore.deleteItemAsync(BINDING_KEY);
+});
+afterEach(async () => {
+  setAuthClient(originalClient);
+  await offline.removeAllOfflineData();
+  await SecureStore.deleteItemAsync(BINDING_KEY);
+});
+
+describe.each([
+  ['A: /v1/session 401', '401'],
+  ['B: /v1/session 403 SESSION_REVOKED', 'revoked'],
+] as const)('%s while /v1/trips keeps answering 200', (_name, mode) => {
+  it('the online list goes, no private request is sent, the copy locks with copy and key kept', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = await world();
+    render(<TripListScreen />);
+    await settle();
+    expect(screen.getByText(SECRET)).toBeTruthy(); // D: loaded online data is on screen before the rejection
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+
+    w.net.session = mode;
+    w.privateCalls.length = 0;
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    await settle();
+
+    expect(getAccessContext().state).toBe('rejected');
+    expect(screen.queryByText(SECRET)).toBeNull(); // cached online data invalidated
+    expect(w.privateCalls).toEqual([]); // the reload after the rejection never reached the server
+    // a direct request is refused before sending, and a 200 can therefore not bring the session back
+    await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(SessionLockedError);
+    expect(w.privateCalls).toEqual([]);
+    expect(getAccessContext().state).toBe('rejected');
+    // the existing reauthentication flow is offered
+    expect(screen.getAllByRole('button', { name: 'Sign in' }).length).toBeGreaterThan(0);
+    // offline copy: locked, copy and key preserved
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    expect((await mem.listAll()).some((r) => r.trip_id === TRIP)).toBe(true);
+    expect(await keyStored(TRIP)).toBe(true);
+  });
+});
+
+describe('C: a private request in flight across the rejection', () => {
+  it('a 200 that arrives after the rejection is discarded, not returned or shown', async () => {
+    const w = await world();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      if (pathOf(url) === '/v1/trips') await gate;
+      return base(url, init);
+    });
+    const pending = api.get('/v1/trips');
+    const settled = pending.then(
+      (v) => ({ ok: true as const, v }),
+      (e: unknown) => ({ ok: false as const, e }),
+    );
+    w.net.session = '401';
+    expect(await session.verify()).toBe('rejected');
+    release();
+    const r = await settled;
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.e).toBeInstanceOf(SessionLockedError);
+    expect(getAccessContext().state).toBe('rejected'); // the late 200 did not restore anything
+  });
+
+  it('on screen: the list request started before the rejection does not repopulate the list', async () => {
+    const w = await world();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      if (pathOf(url) === '/v1/trips') await gate;
+      return base(url, init);
+    });
+    render(<TripListScreen />);
+    await settle();
+    w.net.session = 'revoked';
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    release();
+    await settle();
+    expect(screen.queryByText(SECRET)).toBeNull();
+  });
+});
+
+describe('direct routes and other private screens after the rejection', () => {
+  it.each([
+    ['TripOverviewScreen', () => <TripOverviewScreen tripId={TRIP} />],
+    ['DraftScreen', () => <DraftScreen tripId={TRIP} versionId={VERSION} />],
+    ['HistoryScreen', () => <HistoryScreen tripId={TRIP} />],
+    ['TravelersScreen', () => <TravelersScreen tripId={TRIP} />],
+    ['ConsentScreen', () => <ConsentScreen tripId={TRIP} />],
+    ['SourceScreen', () => <SourceScreen tripId={TRIP} />],
+  ])('%s sends no private request and shows no private data', async (_name, el) => {
+    const w = await world();
+    w.net.session = '401';
+    expect(await session.verify()).toBe('rejected');
+    w.privateCalls.length = 0;
+    render(el());
+    await settle();
+    expect(w.privateCalls).toEqual([]);
+    expect(screen.queryByText(SECRET)).toBeNull();
+  });
+});
+
+describe('E: explicit reauthentication restores legitimate access', () => {
+  it('after a rejection, signIn() verifies through /v1/session and the list loads again', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = await world();
+    render(<TripListScreen />);
+    await settle();
+    w.net.session = '401';
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    await settle();
+    expect(screen.queryByText(SECRET)).toBeNull();
+    // a background check that the server answers 200 again does NOT lift the rejection
+    w.net.session = 'ok';
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    await settle();
+    expect(screen.queryByText(SECRET)).toBeNull();
+    // only the explicit sign-in does
+    await act(async () => {
+      expect(await session.signIn()).toBe('verified');
+    });
+    await settle();
+    expect(getAccessContext().state).toBe('verified');
+    expect(screen.getByText(SECRET)).toBeTruthy();
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+  });
+});
+
+describe('F: an ordinary 403 FORBIDDEN is a permission answer, not a rejection', () => {
+  it('keeps the session verified and later requests allowed', async () => {
+    const w = await world();
+    w.net.trips = 'forbidden';
+    await expect(api.get('/v1/trips')).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(getAccessContext().state).toBe('verified');
+    w.net.trips = 'ok';
+    await expect(api.get('/v1/trips')).resolves.toEqual([tripBody]);
+  });
+
+  it('a permission 403 on /v1/session itself does not reject either', async () => {
+    const w = await world();
+    mockFetch.mockImplementationOnce(async () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403));
+    expect(await session.verify()).toBe('error');
+    expect(getAccessContext().state).toBe('verified');
+    await expect(api.get('/v1/trips')).resolves.toEqual([tripBody]);
+    expect(w.privateCalls).toEqual(['/v1/trips']);
+  });
+});
+
+describe('G: network failure keeps legitimate offline access', () => {
+  it('session check and private requests unreachable: copy stays readable, requests are not blocked as locked', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = await world();
+    w.net.session = 'offline';
+    w.net.trips = 'offline';
+    expect(await session.verify()).toBe('unreachable');
+    expect(getAccessContext().state).toBe('verified');
+    await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(OfflineError);
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+  });
+
+  it('expired credential while offline (offline_trusted): copy readable, requests still sent', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = await world();
+    session.markExpired();
+    expect(getAccessContext().state).toBe('offline_trusted');
+    w.net.trips = 'offline';
+    await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(OfflineError);
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+  });
+
+  it('a timeout or 5xx is not a rejection', async () => {
+    await world();
+    mockFetch.mockImplementationOnce(async () => reply({ detail: { code: 'INTERNAL', message: 'x' } }, 503));
+    expect(await session.verify()).toBe('error');
+    expect(getAccessContext().state).toBe('verified');
+    await expect(api.get('/v1/trips')).resolves.toEqual([tripBody]);
+  });
+});

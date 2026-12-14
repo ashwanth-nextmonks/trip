@@ -19,7 +19,17 @@
  * `offline_trusted` with the same binding do not change it (access is identical), so a reconnect does not tear the
  * screens down.
  */
-import { API_URL, ApiError, OfflineError, getAuthClient, isAuthRejection, request, setUnauthorizedListener } from '../api/client';
+import {
+  API_URL,
+  ApiError,
+  OfflineError,
+  SESSION_PATH,
+  getAuthClient,
+  isAuthRejection,
+  request,
+  setSessionLockCheck,
+  setUnauthorizedListener,
+} from '../api/client';
 import { secureKeyValueStore, type AuthClient, type KeyValueStore } from './index';
 
 /** Trailing slashes do not make a different server. */
@@ -63,6 +73,13 @@ export type AccessContext = Readonly<{
 export type VerifyResult = 'verified' | 'unreachable' | 'error' | 'rejected' | 'signed_out' | 'stale';
 
 export const accessAllowedState = (s: SessionState) => s === 'verified' || s === 'offline_trusted';
+
+/**
+ * Private ONLINE data is locked too in these states (WP-OFFLINE-FINAL-CLOSURE): no private request is sent, a late
+ * answer is discarded and screens show nothing loaded earlier, until an explicit sign-in is verified. `none` and the
+ * readable states are not: there the server decides per request (network failures never lock).
+ */
+export const privateDataLocked = (s: SessionState) => s === 'rejected' || s === 'signed_out';
 
 /**
  * In-memory fingerprint of the credential headers a binding was verified with (never persisted). For development
@@ -755,11 +772,12 @@ export const session = createSession({
   apiBaseUrl: API_URL,
   store: secureKeyValueStore,
   authClient: getAuthClient,
-  fetchIdentity: (signal) => request<unknown>('GET', '/v1/session', undefined, undefined, signal),
+  fetchIdentity: (signal) => request<unknown>('GET', SESSION_PATH, undefined, undefined, signal),
   now: () => new Date(),
   timeoutMs: VERIFY_TIMEOUT_MS,
 });
 
 setUnauthorizedListener(() => void session.reject());
+setSessionLockCheck(() => privateDataLocked(session.getAccessContext().state));
 
 export const getAccessContext = (): AccessContext => session.getAccessContext();

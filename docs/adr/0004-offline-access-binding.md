@@ -67,6 +67,9 @@ Downloads and legacy recovery additionally require that the requests they send c
 - The same rule applies in the api client, in the trip-status check (`getTripStatus`: an allowlisted 403 is `unauthorized`, any other 403 is `error`), in `GET /v1/session` verification and in legacy recovery.
 - This allowlist is part of the server/OIDC contract below: the server must use one of these codes, and only these, when it refuses a credential with 403.
 
+### Private online data after a rejection (WP-OFFLINE-FINAL-CLOSURE)
+The native D2 run found that `GET /v1/session` could reject the credential (copies locked correctly) while `GET /v1/trips` still answered 200, and the trip list reloaded under the new generation and showed it. The session is the one authority for online data too: while its state is `rejected` or `signed_out` (`privateDataLocked`), the api client (`assertSessionOpen` in `apps/mobile/src/api/client.ts`) refuses every request except `GET /v1/session` before sending it, and discards the answer of a request that was in flight when the session locked (`SessionLockedError`). A 200 from a private endpoint therefore never shows data or changes the state; only `signIn()`'s verified `/v1/session` answer reopens it. Earlier data is already dropped by the generation change (`useLoad`, the root layout's remount). `none` (no identity established in this run), `verified` and `offline_trusted` are not gated: network failures, timeouts, 5xx and permission 403s change nothing, as in rows F and G.
+
 A confirmed deletion from the copy's own server (ADR 0003) also requires the verified identity at the moment of deletion. Under the per-trip lock, just before the purge, the run re-checks that the generation is unchanged, the state is still `verified` and the copy is still readable.
 
 ### Threat model

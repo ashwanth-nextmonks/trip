@@ -55,6 +55,30 @@ export function setUnauthorizedListener(fn: (() => void) | null): void {
   unauthorizedListener = fn;
 }
 
+/** The session verification route: the only request allowed while the session is locked (it is how sign-in unlocks). */
+export const SESSION_PATH = '/v1/session';
+
+/**
+ * True while the session is authoritatively rejected or signed out (registered by src/auth/session.ts, the one
+ * authority). Every other request is then refused before it is sent, and a response that arrives after the lock is
+ * discarded: a 200 from a private endpoint never shows private data or restores the session.
+ */
+let sessionLocked: (() => boolean) | null = null;
+export function setSessionLockCheck(fn: (() => boolean) | null): void {
+  sessionLocked = fn;
+}
+
+/** A private request refused (or its late answer discarded) because the session is rejected or signed out. */
+export class SessionLockedError extends Error {
+  constructor() {
+    super('Sign in to see your trips.');
+  }
+}
+
+function assertSessionOpen(path: string): void {
+  if (path !== SESSION_PATH && sessionLocked?.()) throw new SessionLockedError();
+}
+
 const sameHeaders = (a: Record<string, string>, b: Record<string, string>) => {
   const ka = Object.keys(a).sort();
   const kb = Object.keys(b).sort();
@@ -100,6 +124,7 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<Response> {
   const configError = apiConfigError();
   if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
+  assertSessionOpen(path);
   const client = getAuthClient();
   let authHeaders: Record<string, string>;
   try {
@@ -129,23 +154,29 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
     if (isAuthRejection(res.status, code)) await handleUnauthorized(client, authHeaders);
     throw new ApiError(res.status, code, message, detail);
   }
+  assertSessionOpen(path); // the session was locked while this request was in flight
   return res;
 }
 
 export async function request<T>(method: Method, path: string, body?: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<T> {
   const res = await send(method, path, body, idempotencyKey, signal);
   if (res.status === 204) return undefined as T;
-  return (await res.json().catch(() => null)) as T;
+  const data = (await res.json().catch(() => null)) as T;
+  assertSessionOpen(path);
+  return data;
 }
 
 /** Exact response text (no JSON round-trip), for content that is verified against a checksum. */
 async function requestText(path: string): Promise<string> {
   const res = await send('GET', path);
+  let text: string;
   try {
-    return await res.text();
+    text = await res.text();
   } catch (e) {
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
+  assertSessionOpen(path);
+  return text;
 }
 
 export const api = {

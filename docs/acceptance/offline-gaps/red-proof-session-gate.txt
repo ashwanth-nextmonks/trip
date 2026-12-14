@@ -1,0 +1,25 @@
+# Red proof: src/__tests__/sessionRejectionGate.test.tsx on 4990896 source (client.ts/session.ts without the fix)
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T08:44:53Z)
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 114 |     expect(screen.queryByText(SECRET)).toBeNull(); // cached online data invalidated
+      117 |     await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(SessionLockedError);
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:114:40)
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 114 |     expect(screen.queryByText(SECRET)).toBeNull(); // cached online data invalidated
+      117 |     await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(SessionLockedError);
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:114:40)
+      149 |     if (!r.ok) expect(r.e).toBeInstanceOf(SessionLockedError);
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 170 |     expect(screen.queryByText(SECRET)).toBeNull();
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:170:40)
+      190 |     expect(screen.queryByText(SECRET)).toBeNull();
+      190 |     expect(screen.queryByText(SECRET)).toBeNull();
+      190 |     expect(screen.queryByText(SECRET)).toBeNull();
+    expect(received).toBeNull()
+    Received: <rendered Text element: the private trip title is still on screen>
+    > 205 |     expect(screen.queryByText(SECRET)).toBeNull();
+      at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:205:40)
+Tests:       11 failed, 5 passed, 16 total
