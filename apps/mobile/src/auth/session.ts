@@ -115,6 +115,18 @@ export function parseBinding(raw: string | null): Binding | null {
 }
 
 /** Strict reading of the GET /v1/session body; null when it is not exactly usable. */
+/** auth_mode values GET /v1/session may return; anything else is treated as unverified (never unlocks a copy). */
+export const SESSION_AUTH_MODES: readonly string[] = ['dev', 'oidc'];
+
+/**
+ * Whether a GET /v1/session answer's auth_mode fits the AuthClient that sent the request: a known mode, and for a
+ * dev or oidc client exactly its own (a 'none' client sends no identity, so a real server never answers it 200).
+ */
+export function authModeMatches(kind: AuthClient['kind'], authMode: string): boolean {
+  if (!SESSION_AUTH_MODES.includes(authMode)) return false;
+  return kind === 'none' || kind === authMode;
+}
+
 export function parseSessionIdentity(body: unknown): { owner_id: string; server_instance_id: string; auth_mode: string } | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
@@ -400,6 +412,9 @@ export function createSession(deps: SessionDeps) {
     if (ctx.generation !== gen || stateNow() === 'signed_out') return 'stale';
     const id = parseSessionIdentity(body);
     if (!id) return 'error';
+    // The server must have authenticated the caller the way this client signs in (WP-PROVIDERS-INTEGRATION): an
+    // unknown auth_mode, or a dev/oidc mismatch (e.g. a development client talking to an OIDC server), binds nothing.
+    if (!authModeMatches(client.kind, id.auth_mode)) return 'error';
     if (!explicit && stateNow() === 'rejected') return 'rejected'; // only an explicit sign-in lifts a rejection
     const binding: Binding = {
       v: 1,
