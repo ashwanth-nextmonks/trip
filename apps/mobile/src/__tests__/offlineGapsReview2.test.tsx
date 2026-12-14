@@ -1,6 +1,6 @@
 /**
- * Reproducers for the second independent review round of WP-OFFLINE-GAPS (H-R1 and LOW L-a … L-e). Each test was run
- * red on the code before its fix unless marked as a positive control.
+ * Reproducers for the second and third independent review rounds of WP-OFFLINE-GAPS (H-R1, LOW L-a … L-e; round 3:
+ * M-R3-1, L-R3-1, L-R3-4). Each test was run red on the code before its fix unless marked as a positive control.
  * Synthetic identities, tokens and data only. Jest simulation (in-memory store, mocked secure store): NOT device
  * evidence.
  */
@@ -101,9 +101,10 @@ async function expectAFailsClosedForB(dev: DevAuthClient) {
 /**
  * An OIDC-shaped AuthClient: no peekHeaders/peekNextHeaders (the identity provider decides the subject), and
  * signIn() is a browser flow that stays open until the test finishes (`finish(i, token)`) or cancels it
- * (`finish(i, null)`). Each synthetic token maps to one owner on the fake server.
+ * (`finish(i, null)`). Each synthetic token maps to one owner on the fake server. Unless `subject: false`, it
+ * implements credentialSubject() (the subject it signed in with, persisted with the token) as the contract asks.
  */
-function oidcWorld(opts: { peek?: boolean } = {}) {
+function oidcWorld(opts: { peek?: boolean; subject?: boolean } = {}) {
   const store = memKv();
   const tok = { current: 'tok-a' as string | null };
   const owners: Record<string, string> = { 'tok-a': A, 'tok-b': B };
@@ -113,6 +114,7 @@ function oidcWorld(opts: { peek?: boolean } = {}) {
     kind: 'oidc',
     headers: async () => header(),
     ...(opts.peek ? { peekHeaders: () => header() } : {}),
+    ...(opts.subject === false ? {} : { credentialSubject: async () => (tok.current ? `synthetic-sub-${tok.current}` : null) }),
     signIn: () =>
       new Promise<void>((resolve, reject) => {
         browsers.push({
@@ -691,5 +693,106 @@ describe('L-e: a download re-checks the credential before decrypting staged part
     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
     expect(delDecision).not.toHaveBeenCalled();
     expect((await mem.getDecisions()).map((d) => d.trip_id)).toEqual([TRIP]);
+  });
+});
+
+describe('M-R3-1: boot() never restores a binding across a sign-in, nor one the restored credential cannot be tied to', () => {
+  /** A new process on the same storage whose first headers() call (the one boot() makes) waits for `release`. */
+  function gatedRestart(w: ReturnType<typeof oidcWorld>) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let first = true;
+    const gated: AuthClient = {
+      ...w.client,
+      headers: async () => {
+        if (first) {
+          first = false;
+          await gate;
+        }
+        return w.client.headers();
+      },
+    };
+    return { s: createSession({ ...w.deps, authClient: () => gated }), release };
+  }
+
+  it('boot awaiting headers() while a sign-in switches to B (offline): A is not readable with B, now or after a restart (reviewer scenario)', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified'); // A's binding persisted
+    const r = gatedRestart(w);
+    const booting = r.s.boot();
+    await flush();
+    const p = r.s.signIn();
+    await flush();
+    w.net.online = false;
+    w.finish(0, 'tok-b');
+    expect(await p).toBe('unreachable');
+    r.release();
+    await booting;
+    expect(readableOwner(r.s.getAccessContext())).toBeNull();
+    // The sign-in started from a locked state, so A's stored binding was not touched: it stays restorable ONLY with
+    // A's own credential (subject tie). With B's credential a cold start restores nothing.
+    expect(parseBinding(w.store.map.get(BINDING_KEY) ?? null)).toMatchObject({ owner_id: A, credential_subject: 'synthetic-sub-tok-a' });
+    const cold = createSession(w.deps);
+    await cold.boot();
+    expect(readableOwner(cold.getAccessContext())).toBeNull(); // A's binding cannot be tied to B's credential
+    w.net.online = true;
+    expect(await r.s.verify()).toBe('verified');
+    w.expectInvariant(r.s); // B verified online: the stored binding now speaks for B
+  });
+
+  it('boot finishing while a sign-in is still pending restores nothing (stays locked)', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    const r = gatedRestart(w);
+    const booting = r.s.boot();
+    await flush();
+    const p = r.s.signIn();
+    await flush();
+    r.release();
+    expect(accessAllowedState(await booting)).toBe(false);
+    expect(readableOwner(r.s.getAccessContext())).toBeNull();
+    w.net.online = false;
+    w.finish(0, 'tok-a');
+    expect(await p).toBe('unreachable');
+    expect(readableOwner(r.s.getAccessContext())).toBeNull(); // fail closed; an online verify unlocks it
+    w.net.online = true;
+    expect(await r.s.verify()).toBe('verified');
+  });
+
+  it('an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): a cold start restores nothing', async () => {
+    const w = oidcWorld({ subject: false });
+    expect(await w.s.verify()).toBe('verified');
+    expect(parseBinding(w.store.map.get(BINDING_KEY) ?? null)).toMatchObject({ owner_id: A, status: 'active' });
+    expect(await createSession(w.deps).boot()).toBe('none');
+  });
+
+  it('a binding verified with subject A is not restored when the stored credential is for subject B', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    w.tok.current = 'tok-b'; // e.g. the app was killed after the browser flow stored B's token
+    expect(await createSession(w.deps).boot()).toBe('none');
+    w.tok.current = 'tok-a';
+    expect(await createSession(w.deps).boot()).toBe('offline_trusted'); // positive control: same subject
+  });
+
+  it('positive control (F): the development client still restores its owner offline after a restart', async () => {
+    const store = memKv();
+    const devKv = memKv();
+    devKv.map.set(DEV_USER_KEY, A);
+    const make = () => {
+      const dev = new DevAuthClient(A, devKv);
+      return createSession({
+        apiBaseUrl: BASE,
+        store,
+        authClient: () => dev,
+        fetchIdentity: async () => ({ owner_id: (await dev.headers())['X-Dev-User'], server_instance_id: INSTANCE, auth_mode: 'dev' }),
+        now: () => new Date(),
+        timeoutMs: 1_000,
+      });
+    };
+    expect(await make().verify()).toBe('verified');
+    const cold = make();
+    expect(await cold.boot()).toBe('offline_trusted');
+    expect(readableOwner(cold.getAccessContext())).toBe(A);
   });
 });

@@ -32,9 +32,14 @@ function memKv(): KeyValueStore & { map: Map<string, string>; failGet?: boolean;
 
 const answer = (owner = 'user-a', instance = 'inst-1') => ({ owner_id: owner, server_instance_id: instance, auth_mode: 'dev' });
 
+/** What the fixture client's credentialSubject() returns (review M-R3-1: boot restores only a tied binding). */
+const SUBJECT = 'synthetic-subject-user-a';
+
 function makeSession(over: Partial<SessionDeps> = {}) {
   const store = memKv();
-  const client = new NoAuthClient();
+  // A credential-less client that can still tie its (constant) credential to a binding; a plain NoAuthClient cannot,
+  // so boot() would restore nothing (fail closed) and the boot/verify tests below would pass vacuously.
+  const client: AuthClient = Object.assign(new NoAuthClient(), { credentialSubject: async () => SUBJECT });
   const fetchIdentity = jest.fn<Promise<unknown>, [AbortSignal]>(async () => answer());
   const deps: SessionDeps = {
     apiBaseUrl: `${URL}/`,
@@ -139,10 +144,20 @@ describe('session: boot from the persisted binding', () => {
 
   it('an active binding for this API URL: offline_trusted (no online check needed)', async () => {
     const { s, store, fetchIdentity } = makeSession();
-    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a' })));
+    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a', credential_subject: SUBJECT })));
     expect(await s.boot()).toBe('offline_trusted');
     expect(s.getAccessContext().binding?.owner_id).toBe('user-a');
     expect(fetchIdentity).not.toHaveBeenCalled();
+  });
+
+  it('review M-R3-1: an active binding a plain NoAuthClient cannot tie to its credential (or one without a subject) is not restored', async () => {
+    const plain = new NoAuthClient();
+    const a = makeSession({ authClient: () => plain });
+    a.store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a', credential_subject: SUBJECT })));
+    expect(await a.s.boot()).toBe('none');
+    const b = makeSession();
+    b.store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a' })));
+    expect(await b.s.boot()).toBe('none');
   });
 
   it('a rejected binding stays locked across a cold start', async () => {
@@ -175,7 +190,7 @@ describe('session: verify against GET /v1/session', () => {
     const stored = JSON.parse(store.map.get(BINDING_KEY)!);
     expect(stored).toEqual({
       v: 1, api_base_url: URL, owner_id: 'user-a', server_instance_id: 'inst-1', auth_mode: 'dev',
-      verified_at: '2026-10-22T08:00:00.000Z', status: 'active',
+      verified_at: '2026-10-22T08:00:00.000Z', status: 'active', credential_subject: SUBJECT,
     });
     expect(JSON.stringify(stored)).not.toMatch(/token|Bearer|X-Dev-User|dev-traveler/i);
   });
@@ -188,7 +203,7 @@ describe('session: verify against GET /v1/session', () => {
     ['array body', async () => [answer()], 'error'],
   ] as const)('%s after reconnect is NOT a rejection: offline_trusted access is kept', async (_n, impl, result) => {
     const { s, store, fetchIdentity } = makeSession();
-    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a' })));
+    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a', credential_subject: SUBJECT })));
     await s.boot();
     const before = s.getAccessContext();
     fetchIdentity.mockImplementation(impl as () => Promise<unknown>);
@@ -201,7 +216,7 @@ describe('session: verify against GET /v1/session', () => {
     jest.useFakeTimers();
     try {
       const { s, store, fetchIdentity } = makeSession();
-      store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL })));
+      store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, credential_subject: SUBJECT })));
       await s.boot();
       fetchIdentity.mockImplementation(() => new Promise(() => {}));
       const p = s.verify();
@@ -215,7 +230,7 @@ describe('session: verify against GET /v1/session', () => {
 
   it.each([401, 403])('authoritative %i after reconnect: locked, persisted across a cold start, binding kept as rejected', async (status) => {
     const { s, store, fetchIdentity, deps } = makeSession();
-    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a' })));
+    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: URL, owner_id: 'user-a', credential_subject: SUBJECT })));
     await s.boot();
     fetchIdentity.mockRejectedValue(new ApiError(status, 'UNAUTHENTICATED', 'x'));
     expect(await s.verify()).toBe('rejected');

@@ -444,3 +444,43 @@ Tests:       22 skipped, 3 passed, 25 total
 # RESIDUAL (not caused by this WP; reported, not fixed): full npx jest --ci still prints the warning in 2 of 5 runs;
 #   with offlineSqlite.test.ts excluded (--testPathIgnorePatterns ... offlineSqlite) 0 of 5. That suite (added in
 #   9dd0b93, before WP-OFFLINE-GAPS) runs the real sql.js WASM engine; the probe shows no pending JS timer for it.
+
+# ===== Review round 3 =====
+
+## M-R3-1: boot() ignored the sign-in epoch; a binding was restored with a credential it could not be tied to
+# RED on HEAD 2e80cdf (unmodified src/auth): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "M-R3-1|L-R3-1" (exit 1)
+    × boot awaiting headers() while a sign-in switches to B (offline): A is not readable with B, now or after a restart (reviewer scenario) (29 ms)
+    × boot finishing while a sign-in is still pending restores nothing (stays locked) (3 ms)
+    × an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): a cold start restores nothing (3 ms)
+    × a binding verified with subject A is not restored when the stored credential is for subject B (1 ms)
+    √ positive control (F): the development client still restores its owner offline after a restart (1 ms)
+  ● M-R3-1 … › boot awaiting headers() while a sign-in switches to B (offline): …
+    Received: "dev-traveler"
+    > expect(readableOwner(r.s.getAccessContext())).toBeNull();
+  ● M-R3-1 … › boot finishing while a sign-in is still pending restores nothing (stays locked)
+    Expected: false
+    Received: true
+    > expect(accessAllowedState(await booting)).toBe(false);
+  ● M-R3-1 … › an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): …
+    Expected: "none"
+    Received: "offline_trusted"
+  ● M-R3-1 … › a binding verified with subject A is not restored when the stored credential is for subject B
+    Expected: "none"
+    Received: "offline_trusted"
+# RED (src/auth/session.ts and types.ts stashed, tests of the fix commit): npx jest --ci src/__tests__/authSession.test.ts -t "review M-R3-1" (exit 1)
+    × review M-R3-1: an active binding a plain NoAuthClient cannot tie to its credential (or one without a subject) is not restored (6 ms)
+    Expected: "none"
+    Received: "offline_trusted"
+# Fixture note: authSession.test.ts makeSession() and one offlineGapsReview.test.tsx client now implement
+# credentialSubject() and their seeded bindings carry it. Without that, boot() (correctly) restores nothing and the
+# "... after reconnect is NOT a rejection: offline_trusted access is kept" group would pass vacuously. No assertion
+# was relaxed; the persisted-binding shape assertion now includes credential_subject.
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx src/__tests__/authSession.test.ts -t "M-R3-1" (exit 0)
+    √ review M-R3-1: an active binding a plain NoAuthClient cannot tie to its credential (or one without a subject) is not restored (12 ms)
+    √ boot awaiting headers() while a sign-in switches to B (offline): A is not readable with B, now or after a restart (reviewer scenario) (17 ms)
+    √ boot finishing while a sign-in is still pending restores nothing (stays locked) (1 ms)
+    √ an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): a cold start restores nothing (1 ms)
+    √ a binding verified with subject A is not restored when the stored credential is for subject B (1 ms)
+    √ positive control (F): the development client still restores its owner offline after a restart (1 ms)
+Tests:       67 skipped, 6 passed, 73 total

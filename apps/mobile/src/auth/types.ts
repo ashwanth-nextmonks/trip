@@ -31,6 +31,15 @@ export interface AuthClient {
    * the credential changes (WP-OFFLINE-GAPS review H1).
    */
   peekNextHeaders?(): Record<string, string> | null;
+  /**
+   * Optional (required for offline access after a cold start with any client but development sign-in): an opaque,
+   * stable, NON-SECRET identifier of the identity the stored credential was issued for (OIDC: e.g. a hash of the ID
+   * token's `iss` + `sub`, persisted together with the tokens at sign-in, kept across token refreshes and deleted
+   * with them by signOut()); null when nobody is signed in. Never a token. The session records it in the offline
+   * binding when /v1/session verifies the credential, and boot() restores the binding only when it still matches
+   * (WP-OFFLINE-GAPS review M-R3-1). Without it, a cold start keeps every copy locked until /v1/session answers.
+   */
+  credentialSubject?(): Promise<string | null>;
   signIn(): Promise<void>;
   signOut(): Promise<void>;
   /**

@@ -45,6 +45,11 @@ export type Binding = {
   auth_mode: string;
   verified_at: string;
   status: 'active' | 'rejected';
+  /**
+   * AuthClient.credentialSubject() read with the credential /v1/session verified (review M-R3-1); absent when the
+   * client cannot tell. A non-development binding without it is never restored by boot().
+   */
+  credential_subject?: string;
 };
 
 export type AccessContext = Readonly<{
@@ -84,6 +89,7 @@ export function parseBinding(raw: string | null): Binding | null {
       auth_mode: typeof b.auth_mode === 'string' ? b.auth_mode : 'unknown',
       verified_at: typeof b.verified_at === 'string' ? b.verified_at : '',
       status: b.status,
+      ...(nonEmpty(b.credential_subject) ? { credential_subject: b.credential_subject } : {}),
     };
   } catch {
     return null;
@@ -126,6 +132,22 @@ export function createSession(deps: SessionDeps) {
   const headersOf = async (client: AuthClient) => client.peekHeaders?.() ?? (await client.headers());
   const fpMatches = (fp: string | null, h: Record<string, string>) =>
     fp !== null && (fp === ANY_FOR_TESTS || credentialFingerprint(h) === fp);
+  /** AuthClient.credentialSubject(), when the client implements it and returns a usable value (review M-R3-1). */
+  const subjectOf = async (client: AuthClient): Promise<string | null> => {
+    const s = client.credentialSubject ? await client.credentialSubject() : null;
+    return nonEmpty(s) ? s : null;
+  };
+  /**
+   * Boot's fail-closed rule (review M-R3-1): a persisted binding is restored only if the credential on disk is
+   * provably the one it was verified with. Development sign-in: the server echoes X-Dev-User as owner_id. Any other
+   * client: credentialSubject() must equal the subject recorded at verification; a client that cannot tell (or a
+   * binding without one) restores nothing, and copies stay locked until /v1/session answers.
+   */
+  const credentialTiedTo = async (client: AuthClient, h: Record<string, string>, b: Binding): Promise<boolean> => {
+    if (client.kind === 'dev') return h['X-Dev-User'] === b.owner_id;
+    if (b.credential_subject === undefined) return false;
+    return (await subjectOf(client)) === b.credential_subject;
+  };
   /**
    * Sign-in epoch (review H-R1): incremented when a sign-in starts and again when its AuthClient.signIn() settles
    * (the credential may have changed). A /v1/session answer is applied only if no sign-in started or finished since
@@ -277,8 +299,10 @@ export function createSession(deps: SessionDeps) {
     const epoch = signInEpoch;
     const client = deps.authClient();
     let sentFp: string;
+    let sentSubject: string | null;
     try {
       sentFp = credentialFingerprint(await headersOf(client)); // what fetchIdentity sends (same AuthClient)
+      sentSubject = await subjectOf(client);
     } catch {
       return 'error';
     }
@@ -286,12 +310,15 @@ export function createSession(deps: SessionDeps) {
     const stillCurrent = async () => {
       if (!signInQuiet(epoch)) return false;
       let now: string;
+      let subject: string | null;
       try {
-        now = credentialFingerprint(await headersOf(deps.authClient()));
+        const c = deps.authClient();
+        now = credentialFingerprint(await headersOf(c));
+        subject = await subjectOf(c);
       } catch {
         return false;
       }
-      return now === sentFp && signInQuiet(epoch);
+      return now === sentFp && subject === sentSubject && signInQuiet(epoch);
     };
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -340,6 +367,7 @@ export function createSession(deps: SessionDeps) {
       auth_mode: id.auth_mode,
       verified_at: deps.now().toISOString(),
       status: 'active',
+      ...(sentSubject !== null ? { credential_subject: sentSubject } : {}),
     };
     const prev = ctx.binding;
     const changed = !prev || prev.owner_id !== binding.owner_id || prev.server_instance_id !== binding.server_instance_id || prev.api_base_url !== binding.api_base_url;
@@ -444,11 +472,16 @@ export function createSession(deps: SessionDeps) {
       };
     },
 
-    /** Reads the persisted binding once. Any read failure leaves the state `none` (everything locked). */
+    /**
+     * Reads the persisted binding once. Any read failure leaves the state `none` (everything locked). Restores nothing
+     * if a sign-in was pending when boot started, or started or finished while it ran (review M-R3-1: the credential
+     * it read may already be the new one): that sign-in's own verify decides.
+     */
     async boot(): Promise<SessionState> {
       if (booted) return ctx.state;
       booted = true;
       const gen = ctx.generation;
+      const epoch = signInEpoch;
       let binding: Binding | null = null;
       let signedOutMarker = false;
       try {
@@ -466,15 +499,15 @@ export function createSession(deps: SessionDeps) {
         try {
           const client = deps.authClient();
           const h = await client.headers();
-          // Development sign-in: the server echoes X-Dev-User as owner_id. A binding for another owner than the
-          // persisted development user is never restored (fail closed; this only ever refuses, it never grants).
-          if (client.kind === 'dev' && h['X-Dev-User'] !== binding.owner_id) binding = null;
+          // Only a credential provably tied to the binding restores it (fail closed; this only ever refuses).
+          if (!(await credentialTiedTo(client, h, binding))) binding = null;
           else fp = credentialFingerprint(h);
         } catch {
           binding = null; // cannot tell which credential is current: locked
         }
       }
       if (ctx.generation !== gen || ctx.state !== 'none') return ctx.state; // something newer happened meanwhile
+      if (!signInQuiet(epoch)) return ctx.state; // a sign-in ran or runs meanwhile: restore nothing, stay locked
       verifiedFp = fp;
       if (!binding || binding.api_base_url !== ctx.apiBaseUrl) set('none', null);
       else if (binding.status === 'rejected') set('rejected', binding);
