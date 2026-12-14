@@ -13,6 +13,7 @@ import {
   removeAll,
   removeTrip,
   removeTripIfIdentity,
+  removeTripIfReadable,
   sweep,
   type CopySummary,
   type Progress,
@@ -74,6 +75,34 @@ export const removeAllOfflineData = async (): Promise<void> => {
   await removeAll(offlineStore);
   clearAllPrompts();
 };
+
+/**
+ * After the account was erased on the server ("Delete all my data"): removes from this device only the offline
+ * copies the current sign-in may read (decideAccess), with their saved bookings, keys, keep decisions and storage
+ * choices, the retired legacy snapshots of those trips and of `alsoTrips` (the account's listed trips), and the
+ * questions about them. Copies of other sign-ins or servers, and legacy copies of unknown origin, stay locked on the
+ * device (removable through "Remove" on the copy or "Remove all offline copies from this device"). Every removal is
+ * attempted; the first failure is thrown afterwards. Returns the removed trip ids.
+ */
+export async function removeAccountOfflineData(alsoTrips: readonly string[] = []): Promise<string[]> {
+  const ctx = getAccessContext();
+  const mine = readableCopies(await listCopies(offlineStore)).map((c) => c.tripId);
+  const removed: string[] = [];
+  let failure: unknown = null;
+  for (const tripId of mine) {
+    try {
+      if ((await removeTripIfReadable(offlineStore, tripId, ctx)) !== 'kept') {
+        removed.push(tripId);
+        forgetTrip(tripId);
+      }
+    } catch (e) {
+      failure ??= e;
+    }
+  }
+  for (const tripId of new Set([...removed, ...alsoTrips])) await clearSnapshot(tripId);
+  if (failure) throw failure;
+  return removed;
+}
 
 /**
  * Run at app start. Removes orphaned parts and retires the legacy automatic snapshots (an unencrypted copy written

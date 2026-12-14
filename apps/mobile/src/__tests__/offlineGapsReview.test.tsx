@@ -3,7 +3,9 @@
  * M-inflight-download and the LOW findings). Each test was run red on the code before its fix.
  * Synthetic identities and data only. Jest simulation (in-memory store, mocked secure store): NOT device evidence.
  */
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import { Alert } from 'react-native';
 
 import { AUTH_REJECTION_CODES, ApiError, OfflineError, api, getAuthClient, getTripStatus, setAuthClient } from '../api/client';
 import { DEV_USER_KEY, DevAuthClient, secureKeyValueStore, type AuthClient, type KeyValueStore } from '../auth';
@@ -14,6 +16,7 @@ import * as crypto from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
 import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } from '../offline/package';
 import { getPrompts, resetPrompts } from '../offline/prompts';
+import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
 import { setTestAccess, testBinding } from '../test-utils/session';
 
@@ -433,5 +436,64 @@ describe('M-rejected-autounlock: a rejected session leaves "rejected" only throu
     expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
     expect(await session.signIn()).toBe('verified');
     expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+  });
+});
+
+describe('M-delete-all: account erasure removes only this account’s offline copies', () => {
+  const THIRD = '5c4d3e2f-1a0b-4c9d-8e7f-6a5b4c3d2e1f';
+  const keyStored = async (tripId: string) => (await SecureStore.getItemAsync(`offline-key-v2.${tripId}`)) !== null;
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await act(async () => {});
+  };
+
+  it('"Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP); // this account
+    await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    await downloadPackage(mem, fakeIo('a', THIRD), THIRD);
+    for (const r of mem.rows.values()) if (r.trip_id === THIRD) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
+    await mem.putDecision({ trip_id: OTHER, server_key: 'k', server_instance_id: INSTANCE, decided_at: '2026-10-22T08:00:00.000Z' });
+    mockFetch.mockImplementation(async (url: string, init?: { method?: string }) => {
+      const path = pathOf(url);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && path === '/v1/trips') return reply([]);
+      if (method === 'DELETE' && path === '/v1/me') return reply(null, 204);
+      return new Promise(() => {});
+    });
+    const messages: string[] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, msg, buttons) => {
+      messages.push(String(msg));
+      void buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    render(<TripListScreen />);
+    await settle();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete all my data' }));
+    await settle();
+    expect(mockFetch.mock.calls.some(([u, i]) => pathOf(u) === '/v1/me' && i?.method === 'DELETE')).toBe(true);
+    const tripsLeft = [...new Set((await mem.listAll()).map((r) => r.trip_id))].sort();
+    expect(tripsLeft).toEqual([OTHER, THIRD].sort());
+    expect(await keyStored(TRIP)).toBe(false);
+    expect(await keyStored(OTHER)).toBe(true);
+    expect(await keyStored(THIRD)).toBe(true);
+    expect((await mem.getDecisions()).map((d) => d.trip_id)).toEqual([OTHER]);
+    expect(messages.join('\n')).toMatch(/this account’s offline copies/);
+    expect(messages.join('\n')).not.toMatch(/all copies on this device/);
+  });
+
+  it('"Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    mockFetch.mockImplementation(async (url: string) => (pathOf(url) === '/v1/trips' ? reply([]) : new Promise(() => {})));
+    const messages: string[] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, msg, buttons) => {
+      messages.push(String(msg));
+      void buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    render(<TripListScreen />);
+    await settle();
+    fireEvent.press(screen.getByRole('button', { name: 'Remove all offline copies from this device' }));
+    await settle();
+    expect(await mem.listAll()).toEqual([]);
+    expect(await keyStored(OTHER)).toBe(false);
+    expect(messages.join('\n')).toMatch(/every offline trip and saved booking from this device/);
   });
 });

@@ -13,9 +13,8 @@ import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title,
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
-import { offlineStore, reconcileOfflineCopies, removeAllOfflineData } from '../offline';
+import { offlineStore, reconcileOfflineCopies, removeAccountOfflineData, removeAllOfflineData } from '../offline';
 import { listCopies, type CopyView } from '../offline/package';
-import { clearAllSnapshots } from '../storage/cache';
 
 export function TripListScreen() {
   const router = useRouter();
@@ -112,7 +111,8 @@ export function TripListScreen() {
     Alert.alert(
       'Delete all my data?',
       'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
-        + 'the server, and all copies on this device, including offline copies and bookings. This cannot be undone.',
+        + 'the server, and this account’s offline copies and saved bookings on this device. Offline copies saved by '
+        + 'another sign-in stay locked on this device; remove them separately. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -122,11 +122,8 @@ export function TripListScreen() {
             setBusy(true);
             try {
               await api.del('/v1/me');
-              try {
-                await clearAllSnapshots();
-              } finally {
-                await removeAllOfflineData(); // runs even if the legacy cleanup fails
-              }
+              // Only what this sign-in may read; other sign-ins' locked copies are not this account's to erase.
+              await removeAccountOfflineData(trips.data?.map((t) => t.id) ?? []);
               await loadOfflineCopies();
               await trips.reload();
             } catch (e) {

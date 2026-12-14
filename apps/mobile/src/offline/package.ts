@@ -363,6 +363,22 @@ export function removeTripIfIdentity(
   });
 }
 
+/**
+ * Removes one trip's offline data only if, under the per-trip lock immediately before the purge, every stored row of
+ * it is readable by the live session and the generation is still `ctx`'s. Used for account erasure: copies of other
+ * identities (locked) are never touched. 'kept': not readable now (or the sign-in changed); nothing was removed.
+ */
+export function removeTripIfReadable(store: PackageStore, tripId: string, ctx: AccessContext): Promise<'removed' | 'gone' | 'kept'> {
+  return exclusive(tripId, async () => {
+    const rows = await store.getPackages(tripId);
+    if (rows.length === 0) return 'gone';
+    const live = getAccessContext();
+    if (live.generation !== ctx.generation || !rows.every((r) => decideAccess(r, live).allowed)) return 'kept';
+    await purgeTrip(store, tripId);
+    return 'removed';
+  });
+}
+
 /** How long the manifest request of a legacy recovery may take before it counts as unreachable. */
 export const RECOVERY_TIMEOUT_MS = 15_000;
 

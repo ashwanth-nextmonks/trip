@@ -137,3 +137,19 @@ Tests:       3 failed, 24 skipped, 27 total
     √ within one run: rejected, then a background verify answering 200 keeps it locked
     √ the app-wide session: AppState-style verify after an api 401 does not unlock
 Tests:       24 skipped, 3 passed, 27 total
+
+## M-delete-all: "Delete all my data" wiped other owners' locked copies and keys
+# RED on 7fabc0c (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-delete-all"
+# (the device-wide "Remove all offline copies" test is a positive control and passes at red time.)
+    × "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
+    √ "Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy
+  ● M-delete-all: account erasure removes only this account’s offline copies › "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
+    - Expected  - 4
+    + Received  + 1
+    > 473 |     expect(tripsLeft).toEqual([OTHER, THIRD].sort());
+Tests:       1 failed, 27 skipped, 1 passed, 29 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-delete-all" (exit 0)
+    √ "Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions
+    √ "Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy
+Tests:       27 skipped, 2 passed, 29 total
