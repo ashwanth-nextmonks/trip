@@ -12,6 +12,8 @@
  *  P2 Within one app run the generation never decreases, and it increases whenever the readable set changes.
  *  P3 The persisted binding never holds a credential, and names only an owner the server confirmed.
  *  P4 A copy with any unknown identity field, or from another API URL / instance, is never readable.
+ *  P5 (review M-rejected-autounlock) A background verify() never moves the session out of `rejected`; a 200 it
+ *     receives then is not an authoritative unlock event for P1. Only signIn() lifts a rejection.
  */
 import { ApiError, OfflineError } from '../api/client';
 import type { AuthClient, KeyValueStore } from '../auth';
@@ -154,9 +156,16 @@ async function runSequence(seed: number, length: number): Promise<Op[]> {
         await s.signOut();
         w.last = { kind: 'signout' };
         break;
-      case 'verify':
+      case 'verify': {
+        const before = w.last;
+        const wasRejected = s.getAccessContext().state === 'rejected';
         await s.verify();
+        if (wasRejected) {
+          if (s.getAccessContext().state !== 'rejected') fail('P5: a background verify left the rejected state');
+          if (w.last.kind === 'served') w.last = before; // answered, but not an unlock
+        }
         break;
+      }
       case 'markExpired':
         s.markExpired();
         break;

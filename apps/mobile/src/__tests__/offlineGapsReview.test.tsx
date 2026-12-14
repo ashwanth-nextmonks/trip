@@ -9,6 +9,7 @@ import { AUTH_REJECTION_CODES, ApiError, OfflineError, api, getAuthClient, getTr
 import { DEV_USER_KEY, DevAuthClient, secureKeyValueStore, type AuthClient, type KeyValueStore } from '../auth';
 import { BINDING_KEY, createSession, getAccessContext, session, type SessionDeps } from '../auth/session';
 import * as offline from '../offline';
+import { decideAccess } from '../offline/access';
 import * as crypto from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
 import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } from '../offline/package';
@@ -361,5 +362,76 @@ describe('M-403: only 401, or a 403 with an allowlisted auth-rejection code, rej
     const res = await recoverLegacyPackage(mem, TRIP, () => Promise.reject(new ApiError(403, 'CONSENT_REQUIRED', 'x')));
     expect(res).toEqual({ status: 'not_recovered', reason: 'server_error' });
     expect(getAccessContext().state).toBe('verified');
+  });
+});
+
+describe('M-rejected-autounlock: a rejected session leaves "rejected" only through an explicit sign-in', () => {
+  function world() {
+    const store = memKv();
+    const mode = { v: 'online' as 'online' | 'reject' | 'offline' };
+    const c: AuthClient = {
+      kind: 'dev',
+      headers: async () => ({ 'X-Dev-User': A }),
+      peekNextHeaders: () => ({ 'X-Dev-User': A }),
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+      onUnauthorized: async () => undefined,
+    };
+    const deps: SessionDeps = {
+      apiBaseUrl: BASE,
+      store,
+      authClient: () => c,
+      fetchIdentity: async () => {
+        if (mode.v === 'offline') throw new OfflineError('Network request failed');
+        if (mode.v === 'reject') throw new ApiError(401, 'UNAUTHENTICATED', 'x');
+        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'dev' };
+      },
+      now: () => new Date(),
+      timeoutMs: 1_000,
+    };
+    return { store, mode, deps };
+  }
+
+  it('reject -> cold start -> background verify answers 200 -> still locked; explicit sign-in -> verified', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = world();
+    const s = createSession(w.deps);
+    expect(await s.verify()).toBe('verified');
+    w.mode.v = 'reject';
+    expect(await s.verify()).toBe('rejected');
+    w.mode.v = 'online';
+    const cold = createSession(w.deps);
+    expect(await cold.boot()).toBe('rejected');
+    const g = cold.getAccessContext().generation;
+    expect(await cold.verify()).toBe('rejected'); // boot/AppState background check
+    expect(cold.getAccessContext()).toMatchObject({ state: 'rejected', generation: g });
+    expect(JSON.parse(w.store.map.get(BINDING_KEY)!).status).toBe('rejected');
+    expect(decideAccess(mem.rows.values().next().value!, cold.getAccessContext()).allowed).toBe(false);
+    expect(await cold.signIn()).toBe('verified');
+    expect(cold.getAccessContext().state).toBe('verified');
+    expect(decideAccess(mem.rows.values().next().value!, cold.getAccessContext()).allowed).toBe(true);
+  });
+
+  it('within one run: rejected, then a background verify answering 200 keeps it locked', async () => {
+    const w = world();
+    const s = createSession(w.deps);
+    expect(await s.verify()).toBe('verified');
+    w.mode.v = 'reject';
+    expect(await s.verify()).toBe('rejected');
+    w.mode.v = 'online';
+    expect(await s.verify()).toBe('rejected');
+    expect(s.getAccessContext().state).toBe('rejected');
+  });
+
+  it('the app-wide session: AppState-style verify after an api 401 does not unlock', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = await liveDevWorld();
+    w.dev.simulateRejection(true);
+    expect(await session.verify()).toBe('rejected');
+    w.dev.simulateRejection(false);
+    expect(await session.verify()).toBe('rejected');
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    expect(await session.signIn()).toBe('verified');
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
   });
 });

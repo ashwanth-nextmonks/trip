@@ -158,7 +158,11 @@ export function createSession(deps: SessionDeps) {
     if (b) await persist({ ...b, status: 'rejected' }).catch(() => undefined);
   }
 
-  async function runVerify(): Promise<VerifyResult> {
+  /**
+   * `explicit`: started by signIn(). A `rejected` session leaves that state only through an explicit sign-in; a
+   * background check (boot, AppState, the account screen) may confirm the server answers, but never unlocks it.
+   */
+  async function runVerify(explicit: boolean): Promise<VerifyResult> {
     if (ctx.state === 'signed_out') return 'signed_out';
     const gen = ctx.generation;
     const client = deps.authClient();
@@ -200,6 +204,7 @@ export function createSession(deps: SessionDeps) {
     if (ctx.generation !== gen || stateNow() === 'signed_out') return 'stale';
     const id = parseSessionIdentity(body);
     if (!id) return 'error';
+    if (!explicit && stateNow() === 'rejected') return 'rejected'; // only an explicit sign-in lifts a rejection
     const binding: Binding = {
       v: 1,
       api_base_url: ctx.apiBaseUrl,
@@ -238,10 +243,21 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
-  function verify(): Promise<VerifyResult> {
-    inflight ??= runVerify().finally(() => {
-      inflight = null;
-    });
+  function verify(explicit = false): Promise<VerifyResult> {
+    if (explicit) {
+      // Never joins a background check: that one may not lift a rejection.
+      const run: Promise<VerifyResult> = runVerify(true).finally(() => {
+        if (inflight === run) inflight = null;
+      });
+      inflight = run;
+      return run;
+    }
+    if (!inflight) {
+      const run: Promise<VerifyResult> = runVerify(false).finally(() => {
+        if (inflight === run) inflight = null;
+      });
+      inflight = run;
+    }
     return inflight;
   }
 
@@ -287,8 +303,11 @@ export function createSession(deps: SessionDeps) {
       return ctx.state;
     },
 
-    /** Checks the current credential with the server. Overlapping calls share one request. */
-    verify,
+    /**
+     * Background check of the current credential (boot, AppState). Overlapping calls share one request. It never
+     * lifts a `rejected` state: only signIn() does.
+     */
+    verify: (): Promise<VerifyResult> => verify(false),
 
     reject,
 
@@ -322,7 +341,7 @@ export function createSession(deps: SessionDeps) {
       await client.signIn();
       await inflight?.catch(() => undefined); // a check started before signing in speaks for the old state
       if (ctx.state === 'signed_out') set('none', null);
-      return verify();
+      return verify(true);
     },
 
     /**
