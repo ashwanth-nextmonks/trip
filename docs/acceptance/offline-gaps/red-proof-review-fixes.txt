@@ -405,3 +405,27 @@ Tests:       3 failed, 19 skipped, 22 total
     √ refuses to start while an offline download is running: nothing is deleted on the server or the device (41 ms)
     √ the confirmation says copies of earlier app versions or other sign-ins stay locked and how to remove them (26 ms)
 Tests:       19 skipped, 3 passed, 22 total
+
+## L-e: downloadOnce decrypted staged parts / deleted after a credential switch it could only see asynchronously
+# RED on cd9ce8e (before the fix): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-e:" (exit 1)
+    × credential switched while the last part is fetched: no open() after the switch, nothing activated (72 ms)
+    × credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry) (12 ms)
+    × credential switched during touch() of an up-to-date copy: the keep decision is not deleted (20 ms)
+  ● L-e: a download re-checks the credential before decrypting staged parts or deleting anything › credential switched while the last part is fetched: no open() after the switch, nothing activated
+    Expected: 0
+    Received: 3
+    > 661 |     expect(open.mock.calls.length).toBe(opensAtSwitch);
+  ● L-e: a download re-checks the credential before decrypting staged parts or deleting anything › credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry)
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 675 |     expect(del).not.toHaveBeenCalled();
+  ● L-e: a download re-checks the credential before decrypting staged parts or deleting anything › credential switched during touch() of an up-to-date copy: the keep decision is not deleted
+    Received promise resolved instead of rejected
+    > 689 |     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+Tests:       3 failed, 22 skipped, 25 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-e:" (exit 0)
+    √ credential switched while the last part is fetched: no open() after the switch, nothing activated (67 ms)
+    √ credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry) (5 ms)
+    √ credential switched during touch() of an up-to-date copy: the keep decision is not deleted (18 ms)
+Tests:       22 skipped, 3 passed, 25 total

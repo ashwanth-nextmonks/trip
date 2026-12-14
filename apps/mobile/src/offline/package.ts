@@ -256,6 +256,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     // The old sealed manifest is kept. No instance backfill any more: a copy with an unknown identity is locked and
     // never reaches this point (it is never adopted by the current account).
     await store.touch(tripId, active.package_id, nowIso());
+    await sameCredential(); // review L-e: before deleting anything
     await store.deleteDecision(tripId); // the server just served this trip: an earlier "keep" no longer applies
     return { status: 'up_to_date', packageId: manifest.package_id, resumed: 0, repaired };
   }
@@ -300,11 +301,13 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
         text = await io.getPart(tripId, manifest.package_id, entry.name);
       } catch (e) {
         if (e instanceof ApiError && e.code === 'PACKAGE_CHANGED') {
+          await sameCredential(); // review L-e: the answer may speak for another sign-in; delete nothing then
           await store.deletePackage(tripId, manifest.package_id);
           throw new OfflinePackageError('PACKAGE_CHANGED', 'The trip changed during the download. Please try again.');
         }
         throw e; // offline or server error: verified parts stay staged for the next attempt
       }
+      await sameCredential(); // review L-e: the part was fetched as the verified credential, before sealing it
       if ((await sha256Hex(text)) !== entry.sha256 || utf8Length(text) !== entry.bytes) {
         throw new OfflinePackageError('CHECKSUM_MISMATCH', `Part "${entry.name}" failed its checksum and was discarded.`);
       }
@@ -316,7 +319,9 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     done += 1;
     onProgress?.({ done, total: manifest.parts.length, resumed });
   }
+  await sameCredential(); // review L-e: before decrypting the staged parts again
   for (const entry of manifest.parts) {
+    sameSignIn();
     if ((await verifyPart(staged, manifest, entry.name, await store.getPart(tripId, manifest.package_id, entry.name))) === null) {
       throw new OfflinePackageError('INTEGRITY_FAILED', `Part "${entry.name}" could not be verified after saving.`);
     }

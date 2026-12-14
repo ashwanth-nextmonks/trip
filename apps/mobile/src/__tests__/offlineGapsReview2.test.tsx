@@ -624,3 +624,70 @@ describe('L-d: "Delete all my data" reports what it could not remove and never r
     expect(text).toMatch(/Remove all offline copies/);
   });
 });
+
+describe('L-e: a download re-checks the credential before decrypting staged parts or deleting anything', () => {
+  /** App-wide session verified as A through a real /v1/session answer, with a client that cannot peek its headers. */
+  async function oidcVerified() {
+    const tok = { current: 'tok-a' };
+    const client: AuthClient = {
+      kind: 'oidc',
+      headers: async () => ({ Authorization: `Bearer ${tok.current}` }),
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+      onUnauthorized: async () => undefined,
+    };
+    setAuthClient(client);
+    mockFetch.mockImplementation(async (url: string) =>
+      new URL(url).pathname === '/v1/session' ? reply({ owner_id: A, server_instance_id: INSTANCE, auth_mode: 'oidc' }) : new Promise(() => {}),
+    );
+    session.forceForTests('none', null);
+    expect(await session.verify()).toBe('verified');
+    return { tok, switchTo: (t: string) => void (tok.current = t) };
+  }
+
+  it('credential switched while the last part is fetched: no open() after the switch, nothing activated', async () => {
+    const w = await oidcVerified();
+    const io = fakeIo('a', TRIP);
+    const open = jest.spyOn(crypto, 'open');
+    let opensAtSwitch = -1;
+    io.onPart = async () => {
+      if (io.calls.length === 3) {
+        w.switchTo('tok-b');
+        opensAtSwitch = open.mock.calls.length;
+      }
+    };
+    await expect(downloadPackage(mem, io, TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(opensAtSwitch).toBeGreaterThanOrEqual(0);
+    expect(open.mock.calls.length).toBe(opensAtSwitch);
+    expect((await mem.listAll()).some((r) => r.state === 'active')).toBe(false);
+  });
+
+  it('credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry)', async () => {
+    const w = await oidcVerified();
+    const io = fakeIo('a', TRIP);
+    const del = jest.spyOn(mem, 'deletePackage');
+    io.fail = (_name, n) => {
+      if (n !== 2) return null;
+      w.switchTo('tok-b');
+      return new ApiError(409, 'PACKAGE_CHANGED', 'changed');
+    };
+    await expect(downloadPackage(mem, io, TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(del).not.toHaveBeenCalled();
+    expect((await mem.listAll()).map((r) => r.state)).toEqual(['staging']);
+  });
+
+  it('credential switched during touch() of an up-to-date copy: the keep decision is not deleted', async () => {
+    const w = await oidcVerified();
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    await mem.putDecision({ trip_id: TRIP, server_key: 'k', server_instance_id: INSTANCE, decided_at: '2026-10-22T08:00:00.000Z' });
+    const touch = mem.touch.bind(mem);
+    jest.spyOn(mem, 'touch').mockImplementation(async (...args: Parameters<typeof mem.touch>) => {
+      w.switchTo('tok-b');
+      return touch(...args);
+    });
+    const delDecision = jest.spyOn(mem, 'deleteDecision');
+    await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(delDecision).not.toHaveBeenCalled();
+    expect((await mem.getDecisions()).map((d) => d.trip_id)).toEqual([TRIP]);
+  });
+});
