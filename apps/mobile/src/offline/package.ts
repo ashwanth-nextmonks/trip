@@ -246,7 +246,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   const nowIso = () => io.now().toISOString();
   sameSignIn(); // before decrypting the active copy
   if (active && !(await activeIsReadable(store, tripId))) {
-    sameSignIn();
+    await sameCredential(); // review L-R3-4: before purging anything
     // Unreadable (key lost, e.g. after a backup restore, or data damaged): purge it and download afresh.
     await purgeTrip(store, tripId);
     rows = [];
@@ -261,7 +261,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
     return { status: 'up_to_date', packageId: manifest.package_id, resumed: 0, repaired };
   }
   // An interrupted download of different (older) content can never be completed: drop it.
-  sameSignIn();
+  await sameCredential(); // review L-R3-4: before deleting anything
   for (const r of rows) {
     if (r.state === 'staging' && r.package_id !== manifest.package_id) await store.deletePackage(tripId, r.package_id);
   }
@@ -278,6 +278,7 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   let staged = rows.find((r) => r.state === 'staging' && r.package_id === manifest.package_id);
   sameSignIn(); // before decrypting an unfinished download
   if (staged && !(await openManifest(staged))) {
+    await sameCredential(); // review L-R3-4: before deleting anything
     await store.deletePackage(tripId, staged.package_id); // unreadable staging (key lost): restart it
     staged = undefined;
   }

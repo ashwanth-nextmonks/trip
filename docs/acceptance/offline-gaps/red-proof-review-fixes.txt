@@ -498,3 +498,28 @@ Tests:       1 failed, 30 skipped, 1 passed, 32 total
     √ reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart (44 ms)
     √ positive control: without a rejection the cancelled sign-in still restores A (L-a) (2 ms)
 Tests:       30 skipped, 2 passed, 32 total
+
+## L-R3-4: purge of an unreadable active copy and both staging deletes only re-checked the generation
+# Client: OIDC-shaped, no peekHeaders (a token switch is visible only asynchronously, so the generation never moves).
+# RED on 9ca634d: npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-4" (exit 1)
+    × credential switched while the active copy is checked and found unreadable: the copy is not purged (74 ms)
+    × credential switched before an older unfinished download is dropped: it is not deleted (16 ms)
+    × credential switched while an unfinished download is checked and found unreadable: it is not deleted (7 ms)
+    √ positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded (8 ms)
+    Expected number of calls: 0
+    Received number of calls: 1
+    > expect(deleteTrip).not.toHaveBeenCalled();
+    Expected number of calls: 0
+    Received number of calls: 1
+    > expect(del).not.toHaveBeenCalled();
+    Expected number of calls: 0
+    Received number of calls: 1
+    > expect(del).not.toHaveBeenCalled();
+Tests:       3 failed, 32 skipped, 1 passed, 36 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-4" (exit 0)
+    √ credential switched while the active copy is checked and found unreadable: the copy is not purged (66 ms)
+    √ credential switched before an older unfinished download is dropped: it is not deleted (44 ms)
+    √ credential switched while an unfinished download is checked and found unreadable: it is not deleted (14 ms)
+    √ positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded (9 ms)
+Tests:       32 skipped, 4 passed, 36 total

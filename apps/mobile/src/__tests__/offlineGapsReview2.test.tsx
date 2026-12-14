@@ -629,26 +629,26 @@ describe('L-d: "Delete all my data" reports what it could not remove and never r
   });
 });
 
-describe('L-e: a download re-checks the credential before decrypting staged parts or deleting anything', () => {
-  /** App-wide session verified as A through a real /v1/session answer, with a client that cannot peek its headers. */
-  async function oidcVerified() {
-    const tok = { current: 'tok-a' };
-    const client: AuthClient = {
-      kind: 'oidc',
-      headers: async () => ({ Authorization: `Bearer ${tok.current}` }),
-      signIn: async () => undefined,
-      signOut: async () => undefined,
-      onUnauthorized: async () => undefined,
-    };
-    setAuthClient(client);
-    mockFetch.mockImplementation(async (url: string) =>
-      new URL(url).pathname === '/v1/session' ? reply({ owner_id: A, server_instance_id: INSTANCE, auth_mode: 'oidc' }) : new Promise(() => {}),
-    );
-    session.forceForTests('none', null);
-    expect(await session.verify()).toBe('verified');
-    return { tok, switchTo: (t: string) => void (tok.current = t) };
-  }
+/** App-wide session verified as A through a real /v1/session answer, with a client that cannot peek its headers. */
+async function oidcVerified() {
+  const tok = { current: 'tok-a' };
+  const client: AuthClient = {
+    kind: 'oidc',
+    headers: async () => ({ Authorization: `Bearer ${tok.current}` }),
+    signIn: async () => undefined,
+    signOut: async () => undefined,
+    onUnauthorized: async () => undefined,
+  };
+  setAuthClient(client);
+  mockFetch.mockImplementation(async (url: string) =>
+    new URL(url).pathname === '/v1/session' ? reply({ owner_id: A, server_instance_id: INSTANCE, auth_mode: 'oidc' }) : new Promise(() => {}),
+  );
+  session.forceForTests('none', null);
+  expect(await session.verify()).toBe('verified');
+  return { tok, switchTo: (t: string) => void (tok.current = t) };
+}
 
+describe('L-e: a download re-checks the credential before decrypting staged parts or deleting anything', () => {
   it('credential switched while the last part is fetched: no open() after the switch, nothing activated', async () => {
     const w = await oidcVerified();
     const io = fakeIo('a', TRIP);
@@ -825,5 +825,65 @@ describe('L-R3-1: a rejection during the sign-in window is not lost', () => {
     w.finish(0, null);
     await expect(p).rejects.toThrow('sign-in cancelled');
     expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+  });
+});
+
+describe('L-R3-4: a download re-checks the credential before purging or deleting staged data', () => {
+  /** Leaves an unfinished download (staging) of `variant` as the verified credential. */
+  async function interrupted(variant: string) {
+    const io = fakeIo(variant, TRIP);
+    io.fail = (_name, n) => (n === 2 ? new OfflineError('Network request failed') : null);
+    await expect(downloadPackage(mem, io, TRIP)).rejects.toThrow('Network request failed');
+    expect((await mem.listAll()).map((r) => r.state)).toEqual(['staging']);
+  }
+
+  it('credential switched while the active copy is checked and found unreadable: the copy is not purged', async () => {
+    const w = await oidcVerified();
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    jest.spyOn(crypto, 'open').mockImplementationOnce(async () => {
+      w.switchTo('tok-b');
+      throw new crypto.KeyMissingError('key lost');
+    });
+    const deleteTrip = jest.spyOn(mem, 'deleteTrip');
+    const destroyKey = jest.spyOn(crypto, 'destroyKey');
+    await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(deleteTrip).not.toHaveBeenCalled();
+    expect(destroyKey).not.toHaveBeenCalled();
+    expect((await mem.listAll()).map((r) => r.state)).toEqual(['active']);
+  });
+
+  it('credential switched before an older unfinished download is dropped: it is not deleted', async () => {
+    const w = await oidcVerified();
+    await interrupted('a');
+    const getPackages = mem.getPackages.bind(mem);
+    jest.spyOn(mem, 'getPackages').mockImplementationOnce(async (tripId: string) => {
+      w.switchTo('tok-b');
+      return getPackages(tripId);
+    });
+    const del = jest.spyOn(mem, 'deletePackage');
+    await expect(downloadPackage(mem, fakeIo('b', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('credential switched while an unfinished download is checked and found unreadable: it is not deleted', async () => {
+    const w = await oidcVerified();
+    await interrupted('a');
+    jest.spyOn(crypto, 'open').mockImplementationOnce(async () => {
+      w.switchTo('tok-b');
+      throw new crypto.KeyMissingError('key lost');
+    });
+    const del = jest.spyOn(mem, 'deletePackage');
+    await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+    expect(del).not.toHaveBeenCalled();
+    expect((await mem.listAll()).map((r) => r.state)).toEqual(['staging']);
+  });
+
+  it('positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded', async () => {
+    await oidcVerified();
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    jest.spyOn(crypto, 'open').mockImplementationOnce(async () => {
+      throw new crypto.KeyMissingError('key lost');
+    });
+    await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).resolves.toMatchObject({ status: 'activated', repaired: true });
   });
 });
