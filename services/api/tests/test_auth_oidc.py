@@ -86,12 +86,12 @@ def unsigned_token(header: dict[str, Any], body: dict[str, Any], signature: byte
     return f"{_b64(json.dumps(header).encode())}.{_b64(json.dumps(body).encode())}.{_b64(signature)}"
 
 
-def oidc_settings(url: str, app_env: str = "test") -> Settings:
+def oidc_settings(url: str, app_env: str = "test", ai_provider: str = "mock") -> Settings:
     return Settings(
         app_env=app_env,
         database_url=url,
         auth_mode="oidc",
-        ai_provider="mock",
+        ai_provider=ai_provider,
         oidc_issuer=ISS,
         oidc_audience=AUD,
         oidc_jwks_url="https://issuer.example.test/.well-known/jwks.json",
@@ -430,7 +430,9 @@ def test_malformed_dev_header_is_still_422_in_dev_mode(client):
 # --- fail closed without an injected verifier -----------------------------------------------------------------------
 @pytest.mark.usefixtures("no_fake_now")
 def test_oidc_mode_without_a_wired_fetcher_fails_closed(database, frozen):
-    app = create_app(oidc_settings(str(database.engine.url), app_env="production"), database=database)
+    # AI off: the mock provider is refused outside development/test (integration, ADR 0005).
+    settings = oidc_settings(str(database.engine.url), app_env="production", ai_provider="disabled")
+    app = create_app(settings, database=database)
     with TestClient(app) as c:
         r = c.get("/v1/trips", headers=bearer(token()))
         assert r.status_code == 503 and r.json()["detail"]["code"] == "AUTH_UNAVAILABLE"

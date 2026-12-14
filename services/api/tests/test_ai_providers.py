@@ -883,6 +883,7 @@ def test_legacy_text_client_injection_is_test_only_and_never_overrides_disabled(
             settings(
                 url,
                 app_env="production",
+                ai_provider="disabled",  # mock itself is refused outside development/test (integration, ADR 0005)
                 auth_mode="oidc",
                 oidc_issuer="https://issuer.example",
                 oidc_audience="trip-api",

@@ -346,6 +346,9 @@ class TripStatus(BaseModel):
     )
 
 
+SessionAuthMode = Literal["dev", "oidc"]  # config.AUTH_MODES
+
+
 class SessionIdentity(BaseModel):
     """The caller's server-verified identity. A namespace discriminator for offline copies, not a credential."""
 
@@ -356,7 +359,12 @@ class SessionIdentity(BaseModel):
     server_instance_id: str = Field(
         description="Random id of this server database; the same value GET /v1/trips/{trip_id}/status returns"
     )
-    auth_mode: Literal["dev"] = Field(description="How the caller was authenticated")
+    auth_mode: SessionAuthMode = Field(
+        description=(
+            "How the caller was authenticated: dev (development X-Dev-User) or oidc (verified bearer token). Clients "
+            "must treat an unknown value as unverified; more modes may be added"
+        )
+    )
 
 
 @router.get("/session", response_model=SessionIdentity)
@@ -364,15 +372,15 @@ def get_session(request: Request, db: DB, user: UserId, response: Response) -> S
     """The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.
 
     It is a namespace discriminator so copies saved under one account or one server database are never shown under
-    another; it is not a credential and grants nothing. When OIDC replaces dev auth this must still return the
-    internal users.id mapped from the token subject, never the raw subject, email or display name. Read-only: does
-    not create the user."""
+    another; it is not a credential and grants nothing. Under OIDC the owner is the internal users.id derived from
+    the verified token's issuer + subject (app/auth.py oidc_user_id), never the raw subject, email or display name.
+    Read-only: does not create the user."""
     instance = svc.server_instance_id(db)  # first: may insert (and commit) the singleton on a create_all database
     response.headers.update(_NO_STORE)
     return SessionIdentity(
         owner_id=user,
         server_instance_id=instance,
-        auth_mode=cast(Literal["dev"], request.app.state.settings.auth_mode),
+        auth_mode=cast(SessionAuthMode, request.app.state.settings.auth_mode),
     )
 
 

@@ -18,6 +18,9 @@ FIXTURE_PATH = REPO_ROOT / "fixtures" / "vegas_2026.json"
 DEV_ENVS = frozenset({"development", "test"})
 AUTH_MODES = ("dev", "oidc")
 DEV_AUTH_REFUSED = "AUTH_MODE=dev is only allowed when APP_ENV is development or test"
+# The built-in mock AI provider is a test double: its suggestions must never be presented as a real assistant.
+MOCK_AI_PROVIDER = "mock"
+MOCK_AI_REFUSED = "AI_PROVIDER=mock is a test double and is only allowed when APP_ENV is development or test"
 # Asymmetric JWS algorithms only: "none" and HMAC (HS*) would let anyone holding the public key mint tokens.
 OIDC_ALLOWED_ALGORITHMS = frozenset({"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"})
 OIDC_DEFAULT_ALGORITHMS = ("RS256", "ES256")
@@ -136,13 +139,15 @@ def _algorithms_env() -> tuple[str, ...]:
     return tuple(a.strip() for a in raw.split(",") if a.strip())
 
 
-def _ai_provider_env() -> str:
+def _ai_provider_env(app_env: str) -> str:
+    """AI_PROVIDER wins; the deprecated EDIT_PROPOSER_AI is used only when AI_PROVIDER is unset, and two different
+    values refuse to start. Unset: the mock test double in development/test, AI off everywhere else."""
     current, legacy = _env("AI_PROVIDER"), _env("EDIT_PROPOSER_AI")
     if current is not None and legacy is not None and current != legacy:
         raise RuntimeError(
             "AI_PROVIDER and the deprecated EDIT_PROPOSER_AI are both set and disagree; set only AI_PROVIDER"
         )
-    return current or legacy or "mock"
+    return current or legacy or (MOCK_AI_PROVIDER if app_env in DEV_ENVS else "disabled")
 
 
 def load_settings() -> Settings:
@@ -150,11 +155,12 @@ def load_settings() -> Settings:
     cap = _int_env("AI_MONTHLY_TOKEN_CAP", None, minimum=0)
     rpm = _int_env("AI_USER_REQUESTS_PER_MINUTE", AI_DEFAULT_USER_REQUESTS_PER_MINUTE, minimum=1)
     leeway = _int_env("OIDC_LEEWAY_S", 60, minimum=0, maximum=OIDC_MAX_LEEWAY_S)
+    app_env = os.environ.get("APP_ENV", "production")
     settings = Settings(
-        app_env=os.environ.get("APP_ENV", "production"),
+        app_env=app_env,
         database_url=os.environ.get("DATABASE_URL", "sqlite:///./trip_dev.db"),
         auth_mode=os.environ.get("AUTH_MODE", "dev"),
-        ai_provider=_ai_provider_env(),
+        ai_provider=_ai_provider_env(app_env),
         ai_monthly_token_cap=cap,
         ai_user_requests_per_minute=rpm if rpm is not None else AI_DEFAULT_USER_REQUESTS_PER_MINUTE,
         ai_timeout_s=_float_env("AI_TIMEOUT_S", AI_DEFAULT_TIMEOUT_S, maximum=AI_MAX_TIMEOUT_S),
@@ -192,6 +198,8 @@ def validate_settings(settings: Settings) -> None:
 
     from .ai.registry import DISABLED, registered_names  # late import: the registry imports provider modules
 
+    if settings.ai_provider == MOCK_AI_PROVIDER and settings.app_env not in DEV_ENVS:
+        raise RuntimeError(MOCK_AI_REFUSED)
     if settings.ai_provider != DISABLED and settings.ai_provider not in registered_names():
         raise RuntimeError(
             "AI_PROVIDER is not a registered provider; registered: " + ", ".join([DISABLED, *registered_names()])

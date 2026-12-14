@@ -553,8 +553,11 @@
         "description": "The caller's server-verified identity. A namespace discriminator for offline copies, not a credential.",
         "properties": {
           "auth_mode": {
-            "const": "dev",
-            "description": "How the caller was authenticated",
+            "description": "How the caller was authenticated: dev (development X-Dev-User) or oidc (verified bearer token). Clients must treat an unknown value as unverified; more modes may be added",
+            "enum": [
+              "dev",
+              "oidc"
+            ],
             "title": "Auth Mode",
             "type": "string"
           },
@@ -2167,7 +2170,7 @@
     },
     "/v1/session": {
       "get": {
-        "description": "The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.\n\nIt is a namespace discriminator so copies saved under one account or one server database are never shown under\nanother; it is not a credential and grants nothing. When OIDC replaces dev auth this must still return the\ninternal users.id mapped from the token subject, never the raw subject, email or display name. Read-only: does\nnot create the user.",
+        "description": "The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.\n\nIt is a namespace discriminator so copies saved under one account or one server database are never shown under\nanother; it is not a credential and grants nothing. Under OIDC the owner is the internal users.id derived from\nthe verified token's issuer + subject (app/auth.py oidc_user_id), never the raw subject, email or display name.\nRead-only: does not create the user.",
         "operationId": "get_session_v1_session_get",
         "parameters": [
           {
