@@ -94,11 +94,25 @@ All in `offlineGapsReview2.test.tsx` unless noted. Red/green record: the "Review
 | L-e | Downloads re-check the credential before decrypting staged parts or deleting | `credential switched while the last part is fetched: no open() after the switch, nothing activated`; `credential switched, then PACKAGE_CHANGED: the staged download is not deleted (LOCKED, no retry)`; `credential switched during touch() of an up-to-date copy: the keep decision is not deleted` |
 | L-f | No timer of this WP's tests outlives its test file | evidence in the red-proof file (temporary probe; residual warning from `offlineSqlite.test.ts`, not this WP) |
 
+### Independent review fixes, round 3 (M-R3-1, L-R3-1 … L-R3-4)
+All in `offlineGapsReview2.test.tsx` unless noted. Red/green record: the "Review round 3" part of [red-proof-review-fixes.txt](red-proof-review-fixes.txt). L-R3-2 and L-R3-3 are documentation decisions in ADR 0004 (no code change).
+
+| Finding | Requirement | Test name(s) |
+|---|---|---|
+| M-R3-1 (rows F, K) | `boot()` restores nothing across a sign-in, and only a binding the restored credential is tied to | `boot awaiting headers() while a sign-in switches to B (offline): A is not readable with B, now or after a restart (reviewer scenario)`; `boot finishing while a sign-in is still pending restores nothing (stays locked)`; `an OIDC-shaped client that cannot tie its credential to the binding (no credentialSubject): a cold start restores nothing`; `a binding verified with subject A is not restored when the stored credential is for subject B`; positive control `positive control (F): the development client still restores its owner offline after a restart`; `authSession.test.ts`: `review M-R3-1: an active binding a plain NoAuthClient cannot tie to its credential (or one without a subject) is not restored` |
+| L-R3-1 (row G) | A rejection during the sign-in window is kept; a cancelled sign-in does not restore the rejected owner | `reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart`; positive control `positive control: without a rejection the cancelled sign-in still restores A (L-a)` |
+| L-R3-2 (decision) | A sign-in the user started that completes after an explicit sign-out signs the user in; the account screen disables Sign out while a sign-in is busy | ADR 0004, "Sign-in that completes after a sign-out" (no new test) |
+| L-R3-3 (decision) | If the signed-out marker cannot be deleted after a successful explicit sign-in, later cold starts come up `signed_out` until an online explicit sign-in deletes it | ADR 0004, "Signed-out marker" (no new test) |
+| L-R3-4 | Downloads re-check the credential before purging an unreadable copy or deleting an unfinished download | `credential switched while the active copy is checked and found unreadable: the copy is not purged`; `credential switched before an older unfinished download is dropped: it is not deleted`; `credential switched while an unfinished download is checked and found unreadable: it is not deleted`; positive control `positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded` |
+
+Fixture change (M-R3-1): the `authSession.test.ts` session fixture and one client in `offlineGapsReview.test.tsx` now implement `credentialSubject()` and seed bindings with it. A plain `NoAuthClient` now restores nothing, so without this the boot tests would pass vacuously. No assertion was relaxed.
+
 ### Gate results
 Commands, exit codes and counts are recorded in each slice's commit message and in the WP report.
 - Final run for this skeleton: `npx jest --ci`, 25 suites, 552 tests, exit 0.
 - After the review fixes: `npx jest --ci`, 28 suites, 636 tests, exit 0.
 - After the round-2 fixes: `npx jest --ci`, 29 suites, 661 tests, exit 0.
+- After the round-3 fixes: `npx jest --ci`, 29 suites, 673 tests, exit 0.
 - `npm run lint`: exit 0.
 - `npm run typecheck`: exit 0.
 
@@ -106,7 +120,7 @@ Commands, exit codes and counts are recorded in each slice's commit message and 
 Each test was written black-box, run on the unmodified code (failing), then run again unchanged after the fix (passing).
 - [red-proof-access.txt](red-proof-access.txt): access policy. 7/7 failing at `5aaf1b9`, green at the fix.
 - [red-proof-retention.txt](red-proof-retention.txt): age never deletes a copy. 2/2 failing at `e0b640a`, green after slice 7.
-- [red-proof-review-fixes.txt](red-proof-review-fixes.txt): independent review fixes, rounds 1 and 2. Each reproducer was run red on the commit before its fix and green on the fix commit (positive controls noted per section). The seeding helper of `offlineAccessRedProof.test.ts` now goes through `downloadAs` (test infrastructure only; its assertions are unchanged).
+- [red-proof-review-fixes.txt](red-proof-review-fixes.txt): independent review fixes, rounds 1, 2 and 3. One round-3 reproducer (M-R3-1, reviewer scenario) had one assertion replaced between its red and green runs; the file's "Round 3 note" section says which and why. Each reproducer was run red on the commit before its fix and green on the fix commit (positive controls noted per section). The seeding helper of `offlineAccessRedProof.test.ts` now goes through `downloadAs` (test infrastructure only; its assertions are unchanged).
 
 ## 3. Native Android acceptance
 **Status: PENDING.** No native run has been performed for WP-OFFLINE-GAPS, and nothing here is claimed. Fill this section in from a run of the Expo development build on an Android emulator or physical device, with evidence (screenshots, logcat excerpts and TalkBack notes) stored next to this file. Physical-device verification is required for the secure store across reboots, background/foreground transitions and TalkBack.

@@ -523,3 +523,14 @@ Tests:       3 failed, 32 skipped, 1 passed, 36 total
     √ credential switched while an unfinished download is checked and found unreadable: it is not deleted (14 ms)
     √ positive control: with the credential unchanged an unreadable active copy is still purged and re-downloaded (9 ms)
 Tests:       32 skipped, 4 passed, 36 total
+
+## Round 3 note: one reproducer was edited between its red and green runs (disclosed)
+# "boot awaiting headers() while a sign-in switches to B (offline): …" was red on 2e80cdf at its first assertion
+# (readableOwner(...) toBeNull, Received "dev-traveler"), which is unchanged. After the fix it still failed at a later
+# line: w.expectInvariant(r.s) also requires the STORED active binding to be B's. The sign-in started from a locked
+# state, so A's binding stays in storage by design; it is now restorable only with A's own credential. That one call
+# was replaced by: the stored binding is A's with credential_subject "synthetic-sub-tok-a"; a cold start with B's
+# credential is not readable (unchanged line); after B is verified online, w.expectInvariant(r.s) holds. Decision
+# recorded in ADR 0004 ("Boot restore rule"). All other round-3 reproducers ran unchanged red -> green.
+
+## L-R3-2 and L-R3-3: documentation decisions only (ADR 0004); no code change, no reproducer.
