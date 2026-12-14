@@ -20,7 +20,7 @@ import type { KeepDecision } from './types';
 export type AskReason =
   | 'not_found' // 404 TRIP_NOT_FOUND from the server the copy came from
   | 'unreachable' // network error or timeout
-  | 'unauthorized' // 401 / 403
+  | 'unauthorized' // 401, or 403 with an AUTH_REJECTION_CODES code
   | 'server_error' // 5xx, unexpected status, malformed or mismatched answer
   | 'different_server' // the copy came from another URL or owner
   | 'server_replaced' // same URL and owner, but another server database (instance id) answered

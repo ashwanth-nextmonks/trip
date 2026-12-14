@@ -7,7 +7,7 @@
  * - offline_trusted: a binding verified earlier is persisted and still active; used while the live credential cannot
  *   be checked (offline, expired) -> that owner's copies are readable without an online refresh.
  * - verified: GET /v1/session answered for the current credential just now.
- * - rejected: the server answered 401/403 for the current credential -> locked (persisted across restarts), copies
+ * - rejected: the server answered 401 (or a 403 with an AUTH_REJECTION_CODES code) for the current credential -> locked (persisted across restarts), copies
  *   and keys kept, user asked to sign in again.
  * - signed_out: explicit sign-out -> locked at once; copies and keys kept.
  *
@@ -19,7 +19,7 @@
  * `offline_trusted` with the same binding do not change it (access is identical), so a reconnect does not tear the
  * screens down.
  */
-import { API_URL, ApiError, OfflineError, getAuthClient, request, setUnauthorizedListener } from '../api/client';
+import { API_URL, ApiError, OfflineError, getAuthClient, isAuthRejection, request, setUnauthorizedListener } from '../api/client';
 import { secureKeyValueStore, type AuthClient, type KeyValueStore } from './index';
 
 /** Trailing slashes do not make a different server. */
@@ -180,11 +180,11 @@ export function createSession(deps: SessionDeps) {
     try {
       body = await Promise.race([deps.fetchIdentity(ctl.signal), timeout]);
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+      if (e instanceof ApiError && isAuthRejection(e.status, e.code)) {
         if (ctx.generation === gen) await reject();
         return 'rejected';
       }
-      // Transport failure, timeout, 5xx, misconfiguration: NOT a rejection. Nothing changes.
+      // Transport failure, timeout, 5xx, a permission 403, misconfiguration: NOT a rejection. Nothing changes.
       return e instanceof OfflineError ? 'unreachable' : 'error';
     } finally {
       clearTimeout(timer);

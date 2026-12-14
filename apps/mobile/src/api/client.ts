@@ -28,7 +28,18 @@ export function setAuthClient(client: AuthClient): void {
   authClient = client;
 }
 
-/** Called when the CURRENT credential was rejected (401/403); registered by src/auth/session.ts. */
+/**
+ * Error codes with which a 403 means "this credential is no longer accepted" (part of the server/OIDC contract in
+ * ADR 0004). Any other 403 (CONSENT_REQUIRED, CURATION_FORBIDDEN, a missing role, ...) is a permission answer about
+ * one request: it never locks the session or clears the credential.
+ */
+export const AUTH_REJECTION_CODES: readonly string[] = ['UNAUTHENTICATED', 'SESSION_REVOKED', 'ACCOUNT_DISABLED'];
+
+/** An authoritative rejection of the credential: any 401, or a 403 whose code is in AUTH_REJECTION_CODES. */
+export const isAuthRejection = (status: number, code: string | null | undefined) =>
+  status === 401 || (status === 403 && typeof code === 'string' && AUTH_REJECTION_CODES.includes(code));
+
+/** Called when the CURRENT credential was rejected (isAuthRejection); registered by src/auth/session.ts. */
 let unauthorizedListener: (() => void) | null = null;
 export function setUnauthorizedListener(fn: (() => void) | null): void {
   unauthorizedListener = fn;
@@ -41,7 +52,7 @@ const sameHeaders = (a: Record<string, string>, b: Record<string, string>) => {
 };
 
 /**
- * A 401/403 locks the session only if the request was sent by the current client with the headers it would send
+ * An auth rejection (isAuthRejection) locks the session only if the request was sent by the current client with the headers it would send
  * now: a stale request from before a sign-out or account switch must not lock the identity that replaced it.
  */
 async function handleUnauthorized(client: AuthClient, sent: Record<string, string>): Promise<void> {
@@ -101,11 +112,12 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
     throw new OfflineError(e instanceof Error ? e.message : String(e));
   }
   if (!res.ok) {
-    if (res.status === 401 || res.status === 403) await handleUnauthorized(client, authHeaders);
     const data = await res.json().catch(() => null);
     const detail = data && typeof data.detail === 'object' && data.detail !== null ? data.detail : {};
     const message = typeof detail.message === 'string' ? detail.message : `Request failed (${res.status})`;
-    throw new ApiError(res.status, typeof detail.code === 'string' ? detail.code : 'HTTP_ERROR', message, detail);
+    const code = typeof detail.code === 'string' ? detail.code : 'HTTP_ERROR';
+    if (isAuthRejection(res.status, code)) await handleUnauthorized(client, authHeaders);
+    throw new ApiError(res.status, code, message, detail);
   }
   return res;
 }
@@ -145,7 +157,7 @@ export type TripStatusResult =
   | { kind: 'active'; serverInstanceId: string }
   | { kind: 'deleted'; serverInstanceId: string; deletedAt: string }
   | { kind: 'not_found' } // 404 TRIP_NOT_FOUND: never existed here, another owner, reset database, purged, erased
-  | { kind: 'unauthorized' } // 401 / 403
+  | { kind: 'unauthorized' } // 401, or 403 with an AUTH_REJECTION_CODES code (another 403 is 'error')
   | { kind: 'unreachable' } // network error or timeout
   | { kind: 'error' }; // 5xx, other statuses, malformed or mismatched body, misconfigured client
 
@@ -184,7 +196,7 @@ export async function getTripStatus(tripId: string, timeoutMs: number = STATUS_T
     if (e instanceof OfflineError) return { kind: 'unreachable' };
     if (e instanceof ApiError) {
       if (e.status === 404 && e.code === 'TRIP_NOT_FOUND') return { kind: 'not_found' };
-      if (e.status === 401 || e.status === 403) return { kind: 'unauthorized' };
+      if (isAuthRejection(e.status, e.code)) return { kind: 'unauthorized' };
     }
     return { kind: 'error' };
   } finally {

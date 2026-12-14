@@ -1,4 +1,4 @@
-import { ApiError, OfflineError, api } from '../api/client';
+import { ApiError, OfflineError, api, isAuthRejection } from '../api/client';
 import { getAccessContext, normalizeBaseUrl, session, type AccessContext } from '../auth/session';
 import { bindingIdentity, decideAccess } from './access';
 import { IntegrityError, KeyMissingError, destroyAllKeys, destroyKey, open, seal, sha256Hex, utf8Length } from './crypto';
@@ -374,7 +374,7 @@ export type RecoveryFailure =
   /** Another operation on this trip is running. */
   | 'busy'
   | 'not_found'
-  /** 401/403: the session is rejected as everywhere else. */
+  /** 401, or 403 with an AUTH_REJECTION_CODES code: the session is rejected as everywhere else. */
   | 'unauthorized'
   | 'unreachable'
   | 'server_error'
@@ -443,7 +443,7 @@ export function recoverLegacyPackage(
         }),
       ]);
     } catch (e) {
-      if (e instanceof ApiError && (e.status === 401 || e.status === 403)) {
+      if (e instanceof ApiError && isAuthRejection(e.status, e.code)) {
         if (getAccessContext().generation === start.generation) await session.reject();
         return notRecovered('unauthorized');
       }

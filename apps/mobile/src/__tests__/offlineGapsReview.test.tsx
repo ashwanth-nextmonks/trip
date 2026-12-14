@@ -5,14 +5,14 @@
  */
 import * as SecureStore from 'expo-secure-store';
 
-import { OfflineError, getAuthClient, setAuthClient } from '../api/client';
+import { AUTH_REJECTION_CODES, ApiError, OfflineError, api, getAuthClient, getTripStatus, setAuthClient } from '../api/client';
 import { DEV_USER_KEY, DevAuthClient, secureKeyValueStore, type AuthClient, type KeyValueStore } from '../auth';
 import { BINDING_KEY, createSession, getAccessContext, session, type SessionDeps } from '../auth/session';
 import * as offline from '../offline';
 import * as crypto from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
 import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } from '../offline/package';
-import { resetPrompts } from '../offline/prompts';
+import { getPrompts, resetPrompts } from '../offline/prompts';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
 import { setTestAccess, testBinding } from '../test-utils/session';
 
@@ -277,5 +277,89 @@ describe('H1: switching the development user locks the previous owner before the
       now: () => new Date(), timeoutMs: 1_000,
     });
     expect(await s.boot()).toBe('none');
+  });
+});
+
+describe('M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session', () => {
+  const err403 = (code: string) => reply({ detail: { code, message: 'x' } }, 403);
+  function currentClient(): AuthClient & { onUnauthorized: jest.Mock } {
+    return {
+      kind: 'dev',
+      headers: async () => ({ 'X-Dev-User': A }),
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+      onUnauthorized: jest.fn(async () => undefined),
+    };
+  }
+
+  it.each(['CONSENT_REQUIRED', 'CURATION_FORBIDDEN', 'FORBIDDEN'])('api client: 403 %s for the current credential does not lock or clear it', async (code) => {
+    const c = currentClient();
+    setAuthClient(c);
+    mockFetch.mockResolvedValue(err403(code));
+    await expect(api.get('/v1/trips')).rejects.toMatchObject({ status: 403, code });
+    expect(c.onUnauthorized).not.toHaveBeenCalled();
+    expect(getAccessContext().state).toBe('verified');
+  });
+
+  it('the allowlist is exactly the documented contract (ADR 0004)', () => {
+    expect([...AUTH_REJECTION_CODES]).toEqual(['UNAUTHENTICATED', 'SESSION_REVOKED', 'ACCOUNT_DISABLED']);
+  });
+
+  it.each(AUTH_REJECTION_CODES)('api client: 403 %s (allowlisted) locks', async (code) => {
+    const c = currentClient();
+    setAuthClient(c);
+    mockFetch.mockResolvedValue(err403(code));
+    await expect(api.get('/v1/trips')).rejects.toMatchObject({ status: 403 });
+    expect(c.onUnauthorized).toHaveBeenCalled();
+    expect(getAccessContext().state).toBe('rejected');
+  });
+
+  it('api client: 401 locks whatever its code', async () => {
+    setAuthClient(currentClient());
+    mockFetch.mockResolvedValue(reply({ detail: { code: 'SOMETHING_ELSE', message: 'x' } }, 401));
+    await expect(api.get('/v1/trips')).rejects.toMatchObject({ status: 401 });
+    expect(getAccessContext().state).toBe('rejected');
+  });
+
+  it('getTripStatus: permission 403 is an error, allowlisted 403 and 401 are unauthorized', async () => {
+    setAuthClient(currentClient());
+    mockFetch.mockResolvedValue(err403('CONSENT_REQUIRED'));
+    expect(await getTripStatus(TRIP)).toEqual({ kind: 'error' });
+    expect(getAccessContext().state).toBe('verified');
+    mockFetch.mockResolvedValue(err403('ACCOUNT_DISABLED'));
+    expect(await getTripStatus(TRIP)).toEqual({ kind: 'unauthorized' });
+  });
+
+  it('/v1/session verify: 403 CONSENT_REQUIRED is an error (access kept); 403 SESSION_REVOKED rejects', async () => {
+    const store = memKv();
+    store.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: BASE })));
+    const fetchIdentity = jest.fn<Promise<unknown>, [AbortSignal]>();
+    const c = currentClient();
+    const s = createSession({ apiBaseUrl: BASE, store, authClient: () => c, fetchIdentity, now: () => new Date(), timeoutMs: 1_000 });
+    expect(await s.boot()).toBe('offline_trusted');
+    fetchIdentity.mockRejectedValue(new ApiError(403, 'CONSENT_REQUIRED', 'x'));
+    expect(await s.verify()).toBe('error');
+    expect(s.getAccessContext().state).toBe('offline_trusted');
+    expect(JSON.parse(store.map.get(BINDING_KEY)!).status).toBe('active');
+    fetchIdentity.mockRejectedValue(new ApiError(403, 'SESSION_REVOKED', 'x'));
+    expect(await s.verify()).toBe('rejected');
+    expect(s.getAccessContext().state).toBe('rejected');
+  });
+
+  it('reconciliation: a permission 403 on a status check keeps the copy, does not lock, and asks', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    mockFetch.mockResolvedValue(err403('CONSENT_REQUIRED'));
+    await offline.reconcileOfflineCopies([]);
+    expect(getAccessContext().state).toBe('verified');
+    expect((await listCopies(mem)).map((c) => [c.tripId, c.kind])).toEqual([[TRIP, 'readable']]);
+    expect(getPrompts().asks.map((a) => a.tripId)).toEqual([TRIP]);
+  });
+
+  it('legacy recovery: a permission 403 does not reject the session and binds nothing', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    for (const r of mem.rows.values()) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
+    const res = await recoverLegacyPackage(mem, TRIP, () => Promise.reject(new ApiError(403, 'CONSENT_REQUIRED', 'x')));
+    expect(res).toEqual({ status: 'not_recovered', reason: 'server_error' });
+    expect(getAccessContext().state).toBe('verified');
   });
 });

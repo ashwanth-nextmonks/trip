@@ -64,7 +64,9 @@ describe('getTripStatus', () => {
     ['404 TRIP_NOT_FOUND', () => notFound(), 'not_found'],
     ['a non-API 404 (proxy, captive portal)', () => reply({ detail: 'Not Found' }, 404), 'error'],
     ['401', () => reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401), 'unauthorized'],
-    ['403', () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403), 'unauthorized'],
+    // Review M-403: only a 403 with an AUTH_REJECTION_CODES code is an auth rejection; a permission 403 is an error.
+    ['403 FORBIDDEN (permission)', () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403), 'error'],
+    ['403 SESSION_REVOKED (auth rejection)', () => reply({ detail: { code: 'SESSION_REVOKED', message: 'x' } }, 403), 'unauthorized'],
     ['500', () => reply({ detail: { code: 'INTERNAL', message: 'x' } }, 500), 'error'],
     ['503', () => reply(null, 503), 'error'],
     ['malformed JSON', () => ({ ok: true, status: 200, json: async () => Promise.reject(new SyntaxError('Unexpected token')) }), 'error'],
@@ -128,6 +130,7 @@ describe('(e) end to end: no failure of the status check removes a copy', () => 
     ['{}', () => reply({})],
     ['deleted, wrong trip_id', () => reply({ ...deleted, trip_id: 'someone-else' })],
     ['deleted, another server instance', () => reply({ ...deleted, server_instance_id: 'another-instance' })],
+    ['403 FORBIDDEN (permission, not an auth rejection)', () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403)],
   ];
 
   it.each(failures)('%s: kept and asked', async (_n, res) => {
@@ -139,11 +142,11 @@ describe('(e) end to end: no failure of the status check removes a copy', () => 
     expect(getPrompts().notices).toEqual([]);
   });
 
-  // WP-OFFLINE-GAPS policy G: an authoritative 401/403 locks the session (copy, bookings and key kept) instead of
+  // WP-OFFLINE-GAPS policy G: an authoritative 401 (or 403 with an AUTH_REJECTION_CODES code) locks the session (copy, bookings and key kept) instead of
   // asking about the copy; the question would name a trip the session may no longer show.
   it.each([
     ['401', () => reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401)],
-    ['403', () => reply({ detail: { code: 'FORBIDDEN', message: 'x' } }, 403)],
+    ['403 SESSION_REVOKED', () => reply({ detail: { code: 'SESSION_REVOKED', message: 'x' } }, 403)],
   ])('%s: kept, session locked, not asked', async (_n, res) => {
     await downloadPackage(offlineStore, fakeIo('a', TRIP), TRIP);
     mockFetch.mockImplementation(async () => res());

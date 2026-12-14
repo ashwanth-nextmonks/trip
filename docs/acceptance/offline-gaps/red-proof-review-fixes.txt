@@ -67,3 +67,51 @@ Tests:       1 failed, 11 skipped, 12 total
     √ binding delete fails: it is marked rejected before B is persisted; delete AND mark fail: sign-in stops, B never persisted
     √ boot never restores a binding whose owner differs from the persisted development user (fail closed)
 Tests:       12 passed, 12 total
+
+## M-403: a permission 403 rejected and persisted the session
+# RED on 59f6730 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "M-403"
+# (4 passing at red time are positive controls: allowlisted 403 codes and 401 still lock.)
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › api client: 403 CONSENT_REQUIRED for the current credential does not lock or clear it
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 303 |     expect(c.onUnauthorized).not.toHaveBeenCalled();
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › api client: 403 CURATION_FORBIDDEN for the current credential does not lock or clear it
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 303 |     expect(c.onUnauthorized).not.toHaveBeenCalled();
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › api client: 403 FORBIDDEN for the current credential does not lock or clear it
+    Expected number of calls: 0
+    Received number of calls: 1
+    > 303 |     expect(c.onUnauthorized).not.toHaveBeenCalled();
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › getTripStatus: permission 403 is an error, allowlisted 403 and 401 are unauthorized
+    - Expected  - 1
+    + Received  + 1
+    > 326 |     expect(await getTripStatus(TRIP)).toEqual({ kind: 'error' });
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › /v1/session verify: 403 CONSENT_REQUIRED is an error (access kept); 403 SESSION_REVOKED rejects
+    Expected: "error"
+    Received: "rejected"
+    > 340 |     expect(await s.verify()).toBe('error');
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › reconciliation: a permission 403 on a status check keeps the copy, does not lock, and asks
+    Expected: "verified"
+    Received: "rejected"
+    > 352 |     expect(getAccessContext().state).toBe('verified');
+  ● M-403: only 401, or a 403 with an allowlisted auth-rejection code, rejects the session › legacy recovery: a permission 403 does not reject the session and binds nothing
+    - Expected  - 1
+    + Received  + 1
+    > 361 |     expect(res).toEqual({ status: 'not_recovered', reason: 'server_error' });
+Tests:       7 failed, 12 skipped, 4 passed, 23 total
+
+# GREEN on the M-403 fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "M-403" (exit 0)
+    √ api client: 403 CONSENT_REQUIRED for the current credential does not lock or clear it
+    √ api client: 403 CURATION_FORBIDDEN for the current credential does not lock or clear it
+    √ api client: 403 FORBIDDEN for the current credential does not lock or clear it
+    √ the allowlist is exactly the documented contract (ADR 0004)
+    √ api client: 403 UNAUTHENTICATED (allowlisted) locks
+    √ api client: 403 SESSION_REVOKED (allowlisted) locks
+    √ api client: 403 ACCOUNT_DISABLED (allowlisted) locks
+    √ api client: 401 locks whatever its code
+    √ getTripStatus: permission 403 is an error, allowlisted 403 and 401 are unauthorized
+    √ /v1/session verify: 403 CONSENT_REQUIRED is an error (access kept); 403 SESSION_REVOKED rejects
+    √ reconciliation: a permission 403 on a status check keeps the copy, does not lock, and asks
+    √ legacy recovery: a permission 403 does not reject the session and binds nothing
+Tests:       12 skipped, 12 passed, 24 total
