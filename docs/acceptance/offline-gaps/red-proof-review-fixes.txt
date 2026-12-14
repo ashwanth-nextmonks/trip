@@ -572,3 +572,40 @@ Tests:       6 passed, 6 total
 # the final test file against the unfixed session.ts, and the green is the same file on the fix commit. That the
 # cold-start AppState event arrives during boot on the device is inferred from React Native's AppStateModule source
 # (onHostResume always emits); it is not device evidence. Native re-check of D2 pending (no adb in this fix session).
+
+## D1 (native Android acceptance, test-build recipe): the TRIP_LOCAL_TEST_BUILD=1 release APK loaded JS from Metro
+# Root cause: plugins/withLocalTestCleartext.js sets 'debuggable true' on the release build type -> the app module's
+# BuildConfig.DEBUG is true -> MainApplication.getUseDeveloperSupport() (= BuildConfig.DEBUG) is true -> bundle from
+# 10.0.2.2:8081 whenever Metro answers. Fix: the plugin rewrites that line to 'false' for the test build only.
+# RED on 401e66b (plugins/withLocalTestCleartext.js stashed, test of the fix commit): npx jest --ci --verbose src/__tests__/localTestBuildPlugin.test.ts (exit 1)
+    × TRIP_LOCAL_TEST_BUILD=1: getUseDeveloperSupport() returns false, not BuildConfig.DEBUG
+    √ TRIP_LOCAL_TEST_BUILD=1 keeps the release build debuggable (adb run-as still works)
+    × prebuilding twice with TRIP_LOCAL_TEST_BUILD=1 is idempotent
+    × a later build without the variable restores the template line exactly (android/ persists between prebuilds)
+    × also works on a generated file with CRLF line endings (Windows prebuild)
+    × fails the prebuild instead of building a debuggable APK with developer support when the template differs
+  ● D1: the local test build never uses developer support (no Metro) › TRIP_LOCAL_TEST_BUILD=1: getUseDeveloperSupport() returns false, not BuildConfig.DEBUG
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › prebuilding twice with TRIP_LOCAL_TEST_BUILD=1 is idempotent
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › a later build without the variable restores the template line exactly (android/ persists between prebuilds)
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › also works on a generated file with CRLF line endings (Windows prebuild)
+    > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+  ● D1: the local test build never uses developer support (no Metro) › fails the prebuild instead of building a debuggable APK with developer support when the template differs
+    Expected pattern: /getUseDeveloperSupport/
+    Received message: "plugin registers no android mainApplication mod"
+        > 55 |     if (!mod) throw new Error(`plugin registers no android ${modName} mod`);
+Tests:       5 failed, 1 passed, 6 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/localTestBuildPlugin.test.ts (exit 0)
+    √ TRIP_LOCAL_TEST_BUILD=1: getUseDeveloperSupport() returns false, not BuildConfig.DEBUG
+    √ TRIP_LOCAL_TEST_BUILD=1 keeps the release build debuggable (adb run-as still works)
+    √ prebuilding twice with TRIP_LOCAL_TEST_BUILD=1 is idempotent
+    √ a later build without the variable restores the template line exactly (android/ persists between prebuilds)
+    √ also works on a generated file with CRLF line endings (Windows prebuild)
+    √ fails the prebuild instead of building a debuggable APK with developer support when the template differs
+Tests:       6 passed, 6 total
+# Disclosure: the regex was corrected (newline, then CRLF) between drafts; the red above is the final test file on the
+# unfixed plugin. Text-level proof only: native verification (rebuild, then no app connection to :8081 with Metro up)
+# is PENDING.
