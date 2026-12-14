@@ -4,7 +4,9 @@
  * Synthetic identities, tokens and data only. Jest simulation (in-memory store, mocked secure store): NOT device
  * evidence.
  */
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import { Alert } from 'react-native';
 
 import { ApiError, OfflineError, getAuthClient, setAuthClient } from '../api/client';
 import { DEV_SIGNED_OUT_KEY, DEV_USER_KEY, DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
@@ -23,9 +25,11 @@ import {
 import * as offline from '../offline';
 import * as crypto from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
-import { downloadPackage, loadOfflineTrip } from '../offline/package';
+import * as pkg from '../offline/package';
+import { OfflinePackageError, downloadPackage, loadOfflineTrip } from '../offline/package';
 import { resetPrompts } from '../offline/prompts';
-import { INSTANCE, TRIP, fakeIo } from '../test-utils/offline';
+import { TripListScreen } from '../screens/TripListScreen';
+import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
 import { setTestAccess, testBinding } from '../test-utils/session';
 
 const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
@@ -541,5 +545,82 @@ describe('L-c: a rejection that cannot be written to the binding still locks a c
     expect(accessAllowedState(booted)).toBe(false);
     expect(await cold.verify()).not.toBe('verified'); // the server answers 200 again: still locked
     expect(readableOwner(cold.getAccessContext())).toBeNull();
+  });
+});
+
+describe('L-d: "Delete all my data" reports what it could not remove and never races a download', () => {
+  const settle = async () => {
+    for (let i = 0; i < 8; i++) await act(async () => {});
+  };
+  const pathOf = (url: unknown) => new URL(String(url)).pathname;
+  const meDeleted = () => mockFetch.mock.calls.some(([u, i]) => pathOf(u) === '/v1/me' && i?.method === 'DELETE');
+  function server() {
+    mockFetch.mockImplementation(async (url: string, init?: { method?: string }) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && pathOf(url) === '/v1/trips') return reply([]);
+      if (method === 'DELETE' && pathOf(url) === '/v1/me') return reply(null, 204);
+      return new Promise(() => {});
+    });
+  }
+  function confirmEverything(messages: string[] = []) {
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, msg, buttons) => {
+      messages.push(String(msg));
+      void buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    return messages;
+  }
+
+  it('copies kept (sign-in changed) or BUSY are reported with a generic message, not dropped', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    await downloadPackage(mem, fakeIo('a', OTHER), OTHER);
+    server();
+    confirmEverything();
+    jest.spyOn(pkg, 'removeTripIfReadable').mockImplementation(async (_s, tripId) => {
+      if (tripId === TRIP) return 'kept';
+      throw new OfflinePackageError('BUSY', 'An offline-copy operation for this trip is already running.');
+    });
+    render(<TripListScreen />);
+    await settle();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete all my data' }));
+    await settle();
+    expect(meDeleted()).toBe(true);
+    const notice = screen.getByText(/Some offline copies of this account could not be removed from this device/);
+    expect(String(notice.props.children)).toMatch(/Remove all offline copies from this device/);
+    expect(String(notice.props.children)).not.toMatch(new RegExp(`vegas-pilot-2026|${TRIP}|${OTHER}`)); // generic
+  });
+
+  it('refuses to start while an offline download is running: nothing is deleted on the server or the device', async () => {
+    server();
+    confirmEverything();
+    const io = fakeIo('a', TRIP);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    io.onPart = () => gate;
+    const dl = downloadPackage(mem, io, TRIP);
+    try {
+      render(<TripListScreen />);
+      await settle();
+      fireEvent.press(screen.getByRole('button', { name: 'Delete all my data' }));
+      await settle();
+      expect(meDeleted()).toBe(false);
+      expect(screen.getByText(/An offline download is still running/)).toBeTruthy();
+    } finally {
+      release();
+      await dl.catch(() => undefined);
+    }
+    expect((await mem.listAll()).length).toBeGreaterThan(0);
+  });
+
+  it('the confirmation says copies of earlier app versions or other sign-ins stay locked and how to remove them', async () => {
+    server();
+    const messages: string[] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((_t, msg) => void messages.push(String(msg)));
+    render(<TripListScreen />);
+    await settle();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete all my data' }));
+    const text = messages.join(' ');
+    expect(text).toMatch(/this account’s offline copies/);
+    expect(text).toMatch(/earlier app versions or other sign-ins stay locked on this device/);
+    expect(text).toMatch(/Remove all offline copies/);
   });
 });

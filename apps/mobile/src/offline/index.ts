@@ -8,6 +8,7 @@ import {
   defaultIo,
   downloadPackage,
   listCopies,
+  offlineWorkRunning,
   readableCopies,
   recoverLegacyPackage,
   removeAll,
@@ -76,32 +77,34 @@ export const removeAllOfflineData = async (): Promise<void> => {
   clearAllPrompts();
 };
 
+export { offlineWorkRunning };
+
 /**
  * After the account was erased on the server ("Delete all my data"): removes from this device only the offline
  * copies the current sign-in may read (decideAccess), with their saved bookings, keys, keep decisions and storage
  * choices, the retired legacy snapshots of those trips and of `alsoTrips` (the account's listed trips), and the
  * questions about them. Copies of other sign-ins or servers, and legacy copies of unknown origin, stay locked on the
  * device (removable through "Remove" on the copy or "Remove all offline copies from this device"). Every removal is
- * attempted; the first failure is thrown afterwards. Returns the removed trip ids.
+ * attempted. `kept` lists this account's copies that are still on the device (the sign-in changed meanwhile, another
+ * operation on the trip was running, or the removal failed): the caller must tell the user (review L-d).
  */
-export async function removeAccountOfflineData(alsoTrips: readonly string[] = []): Promise<string[]> {
+export async function removeAccountOfflineData(alsoTrips: readonly string[] = []): Promise<{ removed: string[]; kept: string[] }> {
   const ctx = getAccessContext();
   const mine = readableCopies(await listCopies(offlineStore)).map((c) => c.tripId);
   const removed: string[] = [];
-  let failure: unknown = null;
+  const kept: string[] = [];
   for (const tripId of mine) {
     try {
       if ((await removeTripIfReadable(offlineStore, tripId, ctx)) !== 'kept') {
         removed.push(tripId);
         forgetTrip(tripId);
-      }
-    } catch (e) {
-      failure ??= e;
+      } else kept.push(tripId);
+    } catch {
+      kept.push(tripId); // BUSY or a store failure: still on the device
     }
   }
-  for (const tripId of new Set([...removed, ...alsoTrips])) await clearSnapshot(tripId);
-  if (failure) throw failure;
-  return removed;
+  for (const tripId of new Set([...removed, ...alsoTrips])) await clearSnapshot(tripId).catch(() => undefined);
+  return { removed, kept };
 }
 
 /**

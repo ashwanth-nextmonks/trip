@@ -117,6 +117,9 @@ async function exclusive<T>(tripId: string, op: () => Promise<T>): Promise<T> {
   }
 }
 
+/** True while any offline download, removal or recovery is running (review L-d: account erasure waits for it). */
+export const offlineWorkRunning = (): boolean => inFlight.size > 0;
+
 export function validateManifest(m: unknown, tripId: string): Manifest {
   const x = m as Manifest;
   const ok =

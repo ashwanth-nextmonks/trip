@@ -13,7 +13,7 @@ import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title,
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
-import { offlineStore, reconcileOfflineCopies, removeAccountOfflineData, removeAllOfflineData } from '../offline';
+import { offlineStore, offlineWorkRunning, reconcileOfflineCopies, removeAccountOfflineData, removeAllOfflineData } from '../offline';
 import { listCopies, type CopyView } from '../offline/package';
 
 export function TripListScreen() {
@@ -107,23 +107,42 @@ export function TripListScreen() {
     }
   };
 
-  const deleteMyData = () =>
+  // A download that finishes after the erase would save a copy of the erased account again (review L-d).
+  const DOWNLOAD_RUNNING = 'An offline download is still running. Wait for it to finish, then try again.';
+  const deleteMyData = () => {
+    if (offlineWorkRunning()) {
+      setError(DOWNLOAD_RUNNING);
+      return;
+    }
     Alert.alert(
       'Delete all my data?',
       'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
         + 'the server, and this account’s offline copies and saved bookings on this device. Offline copies saved by '
-        + 'another sign-in stay locked on this device; remove them separately. This cannot be undone.',
+        + 'earlier app versions or other sign-ins stay locked on this device; remove them with “Remove all offline '
+        + 'copies from this device”. This cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete everything',
           style: 'destructive',
           onPress: async () => {
+            if (offlineWorkRunning()) {
+              setError(DOWNLOAD_RUNNING);
+              return;
+            }
             setBusy(true);
+            setError(null);
             try {
               await api.del('/v1/me');
               // Only what this sign-in may read; other sign-ins' locked copies are not this account's to erase.
-              await removeAccountOfflineData(trips.data?.map((t) => t.id) ?? []);
+              const { kept } = await removeAccountOfflineData(trips.data?.map((t) => t.id) ?? []);
+              if (kept.length > 0) {
+                setError(
+                  'Your data was deleted from the server. Some offline copies of this account could not be removed '
+                    + 'from this device. Remove them under “Saved on this device” or with “Remove all offline copies '
+                    + 'from this device”.',
+                );
+              }
               await loadOfflineCopies();
               await trips.reload();
             } catch (e) {
@@ -135,6 +154,7 @@ export function TripListScreen() {
         },
       ],
     );
+  };
 
   return (
     <Screen refreshing={pulling} onRefresh={pullToRefresh}>
