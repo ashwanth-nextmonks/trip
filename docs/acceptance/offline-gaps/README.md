@@ -7,6 +7,14 @@ Branch `wp2/mobile-security-and-list-refresh`, not pushed. Design: [ADR 0004](..
 - Section 3 holds a native run on an **Android emulator** (2026-12-13): 14 scenarios PASS, TalkBack PARTIAL, and 2 defects found. No physical device has been used.
 - No iOS build exists.
 
+> **WARNING: test-build recipe (defect D1, section 3.3).** Up to `707e24a`, the `TRIP_LOCAL_TEST_BUILD=1` release-variant APK is debuggable and therefore uses React Native developer support: it loads JavaScript from Metro (`10.0.2.2:8081`) whenever Metro is reachable, and falls back to the embedded bundle only when Metro is down. During this run it reached the owner's Metro and API once (read requests only).
+> - **Fix:** `707e24a` makes the plugin rewrite `getUseDeveloperSupport()` to `false` for the test build. It is proven by Jest at the text level only. **Native verification is PENDING** (it needs a rebuild).
+> - **Until that check passes, use this workaround for every run:**
+>   1. Clear the app's data (`pm clear`).
+>   2. Before the first launch, set its `debug_http_host` shared preference to an unreachable host (`127.0.0.1:9` was used).
+>   3. Read the guest's `/proc/net/tcp` and `/proc/net/tcp6`, and confirm the app's uid has no connection to `:8081` (`1F91`) or `:8000` (`1F40`).
+> - Earlier release-variant runs (the [2026-10-22 incident](../android/INCIDENT_2026-10-22_offline_transaction.md) acceptance) count as embedded-bundle evidence only because Metro was stopped during them.
+
 ## 1. Jest evidence
 All paths are relative to `apps/mobile/src/__tests__/`. Run from `apps/mobile` with `npx jest --ci <file>`.
 
@@ -113,6 +121,7 @@ Commands, exit codes and counts are recorded in each slice's commit message and 
 - After the review fixes: `npx jest --ci`, 28 suites, 636 tests, exit 0.
 - After the round-2 fixes: `npx jest --ci`, 29 suites, 661 tests, exit 0.
 - After the round-3 fixes: `npx jest --ci`, 29 suites, 673 tests, exit 0.
+- After the native-acceptance fixes D2 (`401e66b`) and D1 (`707e24a`): `npx jest --ci`, 31 suites, 685 tests, exit 0 (30 suites, 679 tests, after D2 alone).
 - `npm run lint`: exit 0.
 - `npm run typecheck`: exit 0.
 
@@ -121,10 +130,11 @@ Each test was written black-box, run on the unmodified code (failing), then run 
 - [red-proof-access.txt](red-proof-access.txt): access policy. 7/7 failing at `5aaf1b9`, green at the fix.
 - [red-proof-retention.txt](red-proof-retention.txt): age never deletes a copy. 2/2 failing at `e0b640a`, green after slice 7.
 - [red-proof-review-fixes.txt](red-proof-review-fixes.txt): independent review fixes, rounds 1, 2 and 3. One round-3 reproducer (M-R3-1, reviewer scenario) had one assertion replaced between its red and green runs; the file's "Round 3 note" section says which and why. Each reproducer was run red on the commit before its fix and green on the fix commit (positive controls noted per section). The seeding helper of `offlineAccessRedProof.test.ts` now goes through `downloadAs` (test infrastructure only; its assertions are unchanged).
+- The same file, sections D2 and D1: the native-acceptance defects. `coldStartVerify.test.tsx` was 3 of 6 failing with `session.ts` stashed and 6 of 6 green at `401e66b`. `localTestBuildPlugin.test.ts` was 5 of 6 failing with the plugin stashed and 6 of 6 green at `707e24a`. Both harnesses were iterated before their recorded red run, and the recorded red and green runs used the same test file; this is disclosed in the file.
 
 ## 3. Native Android acceptance
 ### 3.1 Emulator run, 2026-12-13
-**Status: 14 of 15 scenarios PASS; scenario 15 (TalkBack) is PARTIAL; 2 defects found (D1, D2).** This is emulator evidence. It is not physical-device evidence.
+**Status: 14 of 15 scenarios PASS; scenario 15 (TalkBack) is PARTIAL; 2 defects found (D1, D2).** This is emulator evidence. It is not physical-device evidence. D1 and D2 were fixed afterwards (`707e24a`, `401e66b`) with Jest proof only; both native re-checks are pending (see 3.3).
 
 Evidence is in [`android/`](android/):
 - numbered screenshots;
@@ -195,6 +205,13 @@ Driver: `apps/mobile/e2e/offline_gaps_acceptance.py`, one `--step` at a time. It
     - Override `getUseDeveloperSupport()` for the test build, for example with a `buildConfigField` flag.
     - Or keep `debuggable` off and inspect the database another way.
     - Document the Metro-down precondition in the meantime.
+  - **Fix status (after the run): code fixed, native verification PENDING.**
+    - `707e24a`: with `TRIP_LOCAL_TEST_BUILD=1`, `plugins/withLocalTestCleartext.js` rewrites `getUseDeveloperSupport()` in `MainApplication.kt` to `false`. The release variant stays debuggable, so `run-as` still works.
+    - Without the variable, it restores the template line. If that line is not found, the prebuild fails.
+    - Only the tracked plugin changed; generated `android/` files were not edited.
+    - Proof: `src/__tests__/localTestBuildPlugin.test.ts`, 6 tests, red then green (`red-proof-review-fixes.txt`). It checks the generated source text only.
+    - Expo's release-variant `expo-dev-launcher` registers no host handler, so `MainApplication`'s override is the value used. That is from reading the source, not device evidence.
+    - **Pending:** prebuild and build the test APK again; launch it with Metro running; confirm there is no app connection to `:8081`. Until then, use the workaround at the top of this document.
 - **D2 (Medium, product). An online cold start does not promote `offline_trusted` to `verified`.**
   - **Repro:**
     1. Signed in as A with a copy, backend reachable, `am force-stop` and launch.
@@ -205,6 +222,15 @@ Driver: `apps/mobile/e2e/offline_gaps_acceptance.py`, one `--step` at a time. It
   - **Expected (ADR 0004):** a background `/v1/session` 200 for the current credential moves `offline_trusted` to `verified`. Only `rejected` is sticky.
   - **Root cause:** not determined. The boot-time `session.verify()` in `app/_layout.tsx` (called right after `session.boot()`) apparently returns `stale` or `error` without applying the answer.
   - **Impact:** downloads, refreshes, reconciliation and legacy recovery are unavailable after every cold start until the app is backgrounded or the user signs in again.
+  - **Root cause (found after the run):** the background verify started by AppState, not the boot-time one.
+    - Android's `AppStateModule.onHostResume()` emits `active` on every resume, cold start included.
+    - The root layout's listener is registered before `session.boot()` resolves. That verify started from the pre-boot `none` state.
+    - Boot's restore to `offline_trusted` bumped the generation, so the 200 answer was discarded as `stale`. The post-boot `session.verify()` joined that same in-flight check.
+    - If the check finished before boot read the binding, it bypassed boot. It could then lift a persisted rejection without an explicit sign-in, which is the same root cause and a security hole.
+  - **Fix status: code fixed, native re-check PENDING.**
+    - `401e66b`: `boot()` is single-flight, and a background verify waits for a running boot. Explicit sign-in and every ADR 0004 rule are unchanged.
+    - Proof: `src/__tests__/coldStartVerify.test.tsx` renders the real root layout. 6 tests went red then green (`red-proof-review-fixes.txt`). They include a persisted rejection that stays rejected and a sign-out that stays signed out on an online cold start.
+    - The device timing is inferred from React Native's source; it is not device evidence.
 - **Observation (not a defect):** after an account switch (A, `offline_trusted` → B), the trip list was not always scrolled back to its top. The content was correctly locked.
 
 ### 3.4 Driver repairs during the run (test code only)

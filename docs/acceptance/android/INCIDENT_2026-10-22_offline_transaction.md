@@ -3,6 +3,15 @@
 **Status:** fixed. The full 12-step acceptance passed on the user's emulator (`Pixel_9`) without deleting its data. On `Pixel_9_admin` and `Pixel_9_dev`, the user's exact journey passed, but the remaining steps are **blocked by emulator network instability** (see below). Offline access is therefore accepted on one emulator only.
 **Severity:** a failed offline acceptance gate. The earlier report (`README.md`, 9/9 on three emulators) did not catch this failure, and is corrected below.
 
+> **WARNING (added 2026-12-13, defect D1 of the [WP-OFFLINE-GAPS native acceptance](../offline-gaps/README.md#33-defects-and-findings-not-fixed-here-acceptance-only)): the `TRIP_LOCAL_TEST_BUILD=1` "release" APK used here loads Metro's JavaScript whenever Metro is reachable.**
+> - **Cause:** the plugin made the release variant `debuggable`. That makes `BuildConfig.DEBUG` true, and `MainApplication.getUseDeveloperSupport()` returned `BuildConfig.DEBUG`, so the app fetched its bundle from `10.0.2.2:8081` and used the embedded bundle only when Metro did not answer.
+> - **What this means for the runs below:** they are evidence of the embedded bundle **only because Metro was stopped** (the table states it was stopped at every offline step). Any step run while Metro was reachable may have run Metro's JavaScript instead.
+> - **Fix:** commit `707e24a` changes `apps/mobile/plugins/withLocalTestCleartext.js` so the test build rewrites `getUseDeveloperSupport()` to `false`. The release variant stays debuggable, so `adb run-as` still works. The change is proven at the text level by Jest only (`src/__tests__/localTestBuildPlugin.test.ts`). **Native verification is PENDING**: it needs a fresh prebuild and APK, then a launch with Metro up and no app connection to `:8081`.
+> - **Until that native check passes, use this workaround for any run of this recipe:**
+>   1. Clear the app's data (`pm clear`) before the first launch.
+>   2. Set the app's React Native `debug_http_host` shared preference to an unreachable host, for example `127.0.0.1:9`.
+>   3. After launch, read the guest's `/proc/net/tcp` and `/proc/net/tcp6`. Confirm the app's uid has no connection to port `:8081` (`1F91`) or `:8000` (`1F40`), only to the intended test API.
+
 ## What the user saw
 This happened on emulator `Pixel_9`, with the backend stopped:
 1. The Trips screen showed `vegas-pilot-2026` with a server error.
@@ -68,7 +77,7 @@ A second, latent bug came to light during the investigation:
 
 ## Acceptance on the installed app (no mocks, no Metro)
 **Build:** a release-variant test APK with embedded JavaScript, made with `TRIP_LOCAL_TEST_BUILD=1`.
-- **What the variable changes:** it permits cleartext HTTP only to the emulator loopback aliases, and makes the release variant debuggable so the database can be inspected.
+- **What the variable changes:** it permits cleartext HTTP only to the emulator loopback aliases, and makes the release variant debuggable so the database can be inspected. **Side effect, not known at the time (D1, see the warning at the top):** being debuggable also turned on developer support, so this APK used Metro's JavaScript whenever Metro was reachable. Since `707e24a` the plugin also turns developer support off; native verification of that change is pending.
 - **How it was installed:** as an **in-place update** over the existing debug install. The signing certificate is the same, and nothing was uninstalled or cleared.
 - **Driver:** `e2e/offline_acceptance.py`.
 - **Evidence:** in `.emulator-run/acceptance/` (git-ignored); selected screenshots are in `incident-2026-10-22/`.
