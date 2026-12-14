@@ -201,8 +201,7 @@ def test_dev_auth_refused_without_explicit_dev_env(monkeypatch):
     with pytest.raises(RuntimeError):
         load_settings()
     assert (
-        Settings(app_env="production", database_url="x", auth_mode="dev", edit_proposer_ai="mock").dev_auth_allowed
-        is False
+        Settings(app_env="production", database_url="x", auth_mode="dev", ai_provider="mock").dev_auth_allowed is False
     )
 
 
@@ -389,12 +388,12 @@ def test_create_app_refuses_dev_auth_outside_dev(database):
     from app.main import create_app
 
     with pytest.raises(RuntimeError):
-        create_app(Settings(app_env="production", database_url="sqlite://", auth_mode="dev", edit_proposer_ai="mock"))
+        create_app(Settings(app_env="production", database_url="sqlite://", auth_mode="dev", ai_provider="mock"))
 
 
 def test_dev_auth_rechecked_per_request(client):
     client.app.state.settings = Settings(
-        app_env="production", database_url="sqlite://", auth_mode="dev", edit_proposer_ai="mock"
+        app_env="production", database_url="sqlite://", auth_mode="dev", ai_provider="mock"
     )
     r = client.get("/v1/trips", headers={"X-Dev-User": "alice"})
     assert r.status_code == 503

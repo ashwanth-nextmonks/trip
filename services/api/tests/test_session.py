@@ -43,7 +43,7 @@ def test_unauthenticated_without_header(client):
 
 def test_auth_unavailable_when_dev_auth_disabled(client):
     client.app.state.settings = Settings(
-        app_env="production", database_url="sqlite://", auth_mode="dev", edit_proposer_ai="mock"
+        app_env="production", database_url="sqlite://", auth_mode="dev", ai_provider="mock"
     )
     r = client.get("/v1/session", headers={"X-Dev-User": "alice"})
     assert r.status_code == 503

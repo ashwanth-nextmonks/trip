@@ -108,7 +108,7 @@ jobs:
         run: npm run bundle:check
       - name: no server secrets in the client bundle
         run: |
-          ! grep -rEi "(sk-ant-|ANTHROPIC_API_KEY|OPENAI_API_KEY|DATABASE_URL|postgresql\+psycopg)" dist
+          ! grep -rEi "(sk-ant-|AI_API_KEY|ANTHROPIC_API_KEY|OPENAI_API_KEY|DATABASE_URL|postgresql\+psycopg)" dist
 
   dependency-audit:
     name: dependency audit

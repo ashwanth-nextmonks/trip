@@ -21,7 +21,7 @@ py -3.11 -m venv .venv                      # first time only
 
 $env:APP_ENV = "development"                # REQUIRED: dev header auth is refused otherwise
 $env:DATABASE_URL = "sqlite:///./trip_dev.db"
-.\.venv\Scripts\alembic upgrade head        # creates/updates the local database (revisions 0001-0005)
+.\.venv\Scripts\alembic upgrade head        # creates/updates the local database (revisions 0001-0007)
 .\.venv\Scripts\python scripts\seed_places.py   # pilot place catalog (idempotent)
 .\.venv\Scripts\python scripts\reindex_search.py --check   # search index consistent with the catalog (exit 0)
 .\.venv\Scripts\uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
@@ -29,6 +29,17 @@ $env:DATABASE_URL = "sqlite:///./trip_dev.db"
 - Check it from the PC: open `http://127.0.0.1:8000/health`. Interactive docs: `http://127.0.0.1:8000/docs` (development only).
 - Keep `--host 127.0.0.1`: the API uses development header auth (anyone who can reach it can act as any user). The emulator still reaches it as `10.0.2.2` (the emulator's alias for the PC's loopback), and a USB phone reaches it through `adb reverse` (see docs/PHONE_PILOT.md). Binding `0.0.0.0` exposes it to your whole network; section 2 is the discouraged exception.
 - The `$env:` variables only last for that terminal session. Set them again in every new terminal.
+
+**AI and sign-in providers (ADR 0005).** Defaults need no extra variables: `AI_PROVIDER=mock` (built-in, no third party) and `AUTH_MODE=dev`. Useful local variations:
+```powershell
+$env:AI_PROVIDER = "disabled"               # AI off; the rule-based editor still works; /v1/meta/ai says "disabled"
+$env:AI_MONTHLY_TOKEN_CAP = "0"             # AI off by budget; /v1/meta/ai says "budget_exhausted"
+$env:AI_USER_REQUESTS_PER_MINUTE = "6"      # per-user limit; the 7th request in 60 s gets 429 AI_RATE_LIMITED
+```
+- Switching `AI_PROVIDER` makes every user grant AI consent again (the consent text names the provider).
+- `AUTH_MODE=oidc` needs `OIDC_ISSUER`, `OIDC_AUDIENCE` and `OIDC_JWKS_URL`. No sign-in provider is chosen yet, so in this mode every request gets 503 `AUTH_UNAVAILABLE` (fails closed). Keep `dev` locally.
+- After pulling this change, run `alembic upgrade head` before restarting uvicorn: revision 0007 adds the `ai_usage` table and provider columns on consents.
+- Never put `AI_API_KEY` in `apps/mobile/.env`: only `EXPO_PUBLIC_*` values reach the app, and they are public. The mobile sign-in mode is `EXPO_PUBLIC_AUTH_MODE` (`dev` for development builds).
 
 **Optional end-to-end check against the running API** (terminal 3, with the API running):
 ```powershell
@@ -188,6 +199,11 @@ npm run lint ; npm run typecheck ; npm test ; npx expo-doctor
 | Symptom | Fix |
 |---|---|
 | `RuntimeError: AUTH_MODE=dev is only allowed when APP_ENV is development or test` | Set `$env:APP_ENV = "development"` in that terminal |
+| `RuntimeError: AUTH_MODE=oidc requires ...` or `OIDC_ALGORITHMS must not include ...` | OIDC configuration is incomplete or unsafe. Locally, use `$env:AUTH_MODE = "dev"` |
+| `RuntimeError: AI_PROVIDER is not a registered provider` / `... EDIT_PROPOSER_AI are both set and disagree` | Use `mock` or `disabled`; remove the old `EDIT_PROPOSER_AI` variable |
+| Consent or AI endpoints fail with `no such table: ai_usage` / `no such column: ai_consents.provider_id` | Run `.\.venv\Scripts\alembic upgrade head` and restart uvicorn |
+| App says "AI assistant is turned off on this server" | `AI_PROVIDER=disabled` or `AI_MONTHLY_TOKEN_CAP=0`. The rule-based editor still works |
+| Release build says "This build uses development sign-in, which is only allowed in development builds." | Release builds refuse `EXPO_PUBLIC_AUTH_MODE=dev`. No production sign-in exists yet (ADR 0005) |
 | App shows "Cannot reach the trip server" | Wrong `EXPO_PUBLIC_API_URL` (emulator `http://10.0.2.2:8000`; USB phone `http://127.0.0.1:8000` with `adb reverse tcp:8000 tcp:8000`), or the API is not running. Restart Metro with `-c` after editing `.env` |
 | Phone shows "Project is incompatible with this version of Expo Go" | SDK mismatch (project 54, store Expo Go 57). Use the emulator or a development build |
 | `.env` change has no effect | `npx expo start -c` |

@@ -5,10 +5,40 @@ import { AuthError, type AuthClient } from './types';
 export { AuthError, type AuthClient, type AuthErrorCode, type AuthKind } from './types';
 
 /**
- * Known limitation (until OIDC lands): every build that is not the development variant uses NoAuthClient, so it
- * has no sign-in at all. Its requests carry no identity, GET /v1/session cannot verify anyone, and every offline
- * copy on such a build stays locked. See ./types.ts for the contract an OidcAuthClient must meet.
+ * The one AuthClient factory (createAuthClient below). Which client a build gets depends on its variant
+ * (src/api/client.ts resolveAppVariant) and on EXPO_PUBLIC_AUTH_MODE:
+ * - unset: the development variant gets DevAuthClient; every other variant gets NoAuthClient (no sign-in at all).
+ * - 'dev': the same, and a non-development variant also reports CLIENT_MISCONFIGURED (authConfigError).
+ * - 'oidc': OidcAuthClient (Authorization: Bearer from the secure store). No identity provider is chosen yet, so its
+ *   signIn() refuses and nothing ever stores a token: an OIDC build is signed out and fails closed.
+ * - anything else: NoAuthClient and CLIENT_MISCONFIGURED.
+ * Known limitation (until a real OIDC provider lands): every non-development build has no working sign-in, so its
+ * requests carry no identity, GET /v1/session cannot verify anyone and every offline copy stays locked. See ./types.ts
+ * for the contract an OIDC sign-in must meet.
  */
+export type AuthMode = 'dev' | 'oidc';
+export const AUTH_MODES: readonly AuthMode[] = ['dev', 'oidc'];
+/** EXPO_PUBLIC_AUTH_MODE as built; '' when unset (the variant decides, see above). */
+export const AUTH_MODE: string = process.env.EXPO_PUBLIC_AUTH_MODE ?? '';
+
+export function isAuthMode(mode: string): mode is AuthMode {
+  return (AUTH_MODES as readonly string[]).includes(mode);
+}
+
+/**
+ * Null when this build may use its auth mode; otherwise a user-facing reason (CLIENT_MISCONFIGURED, checked before
+ * every request in src/api/client.ts). Development sign-in needs the development variant; a release bundle only
+ * resolves to that variant when it is an explicitly flagged local test build (resolveAppVariant), and
+ * plugins/withReleaseAuthGuard.js refuses production and preview builds that ask for it.
+ */
+export function authConfigError(mode: string, variant: string): string | null {
+  if (mode === '') return null;
+  if (!isAuthMode(mode)) return 'This build has an unknown sign-in mode.';
+  if (mode === 'dev' && variant !== 'development') {
+    return 'This build uses development sign-in, which is only allowed in development builds.';
+  }
+  return null;
+}
 
 // Same protection as the offline package keys (src/offline/crypto.ts): readable only while unlocked, never backed up
 // or migrated to another device.
@@ -137,7 +167,7 @@ export class DevAuthClient implements AuthClient {
   }
 }
 
-/** Every non-development build until OIDC lands: no identity, no sign-in. */
+/** Every non-development build until a sign-in provider lands: no identity, no sign-in. */
 export class NoAuthClient implements AuthClient {
   readonly kind = 'none' as const;
   async headers(): Promise<Record<string, string>> {
@@ -153,9 +183,97 @@ export class NoAuthClient implements AuthClient {
   async onUnauthorized(_sentHeaders: Record<string, string>): Promise<void> {}
 }
 
-/** The development client exists only in the development variant; every other variant gets NoAuthClient. */
-export function createAuthClient(variant: string, defaultDevUser: string): AuthClient {
-  return variant === 'development' ? new DevAuthClient(defaultDevUser) : new NoAuthClient();
+export const ACCESS_TOKEN_KEY = 'trip.auth.access_token';
+
+function bearerToken(headers: Record<string, string>): string | null {
+  const value = headers.Authorization;
+  return typeof value === 'string' && value.startsWith('Bearer ') ? value.slice('Bearer '.length) : null;
+}
+
+/**
+ * OIDC bearer-token client (EXPO_PUBLIC_AUTH_MODE=oidc). A seam only: no identity provider is chosen, so signIn()
+ * refuses and nothing stores a token; until then it sends no identity. The future sign-in must follow the contract
+ * in ./types.ts and docs/AUTH_INTEGRATION.md (authorization code + PKCE in the system browser, tokens only in the
+ * secure store, credentialSubject persisted with them).
+ */
+export class OidcAuthClient implements AuthClient {
+  readonly kind = 'oidc' as const;
+  /** The token headers() last read (undefined = not read yet), so peekHeaders() can answer synchronously. */
+  private cached: string | null | undefined = undefined;
+
+  constructor(private readonly store: KeyValueStore = secureKeyValueStore) {}
+
+  private headersFor(token: string | null): Record<string, string> {
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  }
+
+  /**
+   * Throws when the secure store cannot be read (e.g. iOS before first unlock). That is "cannot tell", not "signed
+   * out": the request goes without identity and a 401 for it cannot be matched to the current credential, so it
+   * locks nothing (src/api/client.ts handleUnauthorized); a session check reports an error, never a rejection.
+   */
+  async headers(): Promise<Record<string, string>> {
+    this.cached = undefined;
+    const token = await this.store.get(ACCESS_TOKEN_KEY);
+    this.cached = token;
+    return this.headersFor(token);
+  }
+
+  peekHeaders(): Record<string, string> | null {
+    return this.cached === undefined ? null : this.headersFor(this.cached);
+  }
+
+  /** The identity provider decides who signs in next: unknown, so the session locks the previous owner first. */
+  peekNextHeaders(): null {
+    return null;
+  }
+
+  /**
+   * Null until a real sign-in persists the subject (a non-secret hash of the ID token's iss + sub) with the tokens.
+   * Until then a cold start restores no offline binding and copies stay locked until GET /v1/session answers.
+   */
+  async credentialSubject(): Promise<string | null> {
+    return null;
+  }
+
+  /** Test seam (and the future signIn()'s last step): store an access token obtained from the identity provider. */
+  async storeAccessToken(token: string): Promise<void> {
+    await this.store.set(ACCESS_TOKEN_KEY, token);
+    this.cached = token;
+  }
+
+  async signIn(): Promise<void> {
+    // TODO(auth): OAuth 2.0 authorization code + PKCE with the chosen identity provider in the system browser (never
+    // an embedded web view), redirect on the app scheme, state and nonce checked. Needs a new dependency and a new
+    // development build, so it lands once a provider is chosen. Tokens are validated server-side only.
+    throw new AuthError('AUTH_PROVIDER_NOT_CONFIGURED', 'Sign-in is not available in this build yet.');
+  }
+
+  async signOut(): Promise<void> {
+    this.cached = null; // in memory first: no request after this point carries the token
+    await this.store.del(ACCESS_TOKEN_KEY); // a failure is thrown to the caller (session.signOut surfaces it)
+  }
+
+  /** Compare-and-delete: clears the stored token only if it is the one that was rejected. */
+  async onUnauthorized(sentHeaders: Record<string, string>): Promise<void> {
+    const sent = bearerToken(sentHeaders);
+    if (!sent) return;
+    const stored = await this.store.get(ACCESS_TOKEN_KEY);
+    if (stored === sent) {
+      this.cached = null;
+      await this.store.del(ACCESS_TOKEN_KEY);
+    }
+  }
+}
+
+/**
+ * The one AuthClient for this build (see the rules at the top). Development sign-in exists only in the development
+ * variant; an unknown or disallowed mode gets NoAuthClient, never a guessed identity.
+ */
+export function createAuthClient(variant: string, defaultDevUser: string, mode: string = AUTH_MODE): AuthClient {
+  if (mode === 'oidc') return new OidcAuthClient();
+  if ((mode === '' || mode === 'dev') && variant === 'development') return new DevAuthClient(defaultDevUser);
+  return new NoAuthClient();
 }
 
 export const isDevAuthClient = (c: AuthClient): c is DevAuthClient => c instanceof DevAuthClient;

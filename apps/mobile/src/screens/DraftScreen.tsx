@@ -2,8 +2,8 @@ import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 
-import { api } from '../api/client';
-import type { Booking, Diff, Proposal, Validation, Version } from '../api/types';
+import { api, ApiError } from '../api/client';
+import type { AiStatus, Booking, Diff, Proposal, Validation, Version } from '../api/types';
 import { IssueList } from '../components/IssueList';
 import { PublishPanel } from '../components/PublishPanel';
 import { Badge, Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title, s } from '../components/ui';
@@ -16,18 +16,51 @@ type DraftData = {
   diff: Diff;
   bookings: Booking[];
   consents: Record<string, boolean>;
+  // null = the server's AI status could not be read; the AI option stays off, the rule editor is unaffected.
+  ai: AiStatus | null;
 };
+
+const AI_OFF = 'AI assistant is turned off on this server. The rule-based editor still works.';
+const AI_BUDGET = 'The AI assistant has reached its usage limit for this month. The rule-based editor still works.';
+const AI_UNKNOWN = 'AI status unknown. The rule-based editor still works.';
+
+/** Why the AI option is unavailable, or null when it may be used. */
+function aiBlockedReason(ai: AiStatus | null): string | null {
+  if (!ai) return AI_UNKNOWN;
+  if (ai.status === 'available') return null;
+  if (ai.message) return ai.message;
+  return ai.status === 'budget_exhausted' ? AI_BUDGET : ai.status === 'disabled' ? AI_OFF : AI_UNKNOWN;
+}
+
+/** User-facing text for an AI refusal, with side effects decided by the caller. */
+function aiRefusal(e: unknown): { message: string; turnOff: boolean } | null {
+  if (!(e instanceof ApiError)) return null;
+  if (e.code === 'AI_RATE_LIMITED') {
+    const wait = e.detail.retry_after_s;
+    const seconds = typeof wait === 'number' && Number.isFinite(wait) && wait > 0 ? Math.ceil(wait) : null;
+    return {
+      message: seconds ? `Too many AI requests; try again in ${seconds} seconds.` : 'Too many AI requests; try again shortly.',
+      turnOff: false,
+    };
+  }
+  if (e.code === 'AI_PROPOSER_UNAVAILABLE') {
+    const reason = e.detail.reason;
+    return { message: e.message, turnOff: reason === 'disabled' || reason === 'budget_exhausted' };
+  }
+  return null;
+}
 
 async function loadDraft(tripId: string, versionId: string): Promise<DraftData> {
   const base = `/v1/trips/${tripId}`;
-  const [version, validation, diff, bookings, consents] = await Promise.all([
+  const [version, validation, diff, bookings, consents, ai] = await Promise.all([
     api.get<Version>(`${base}/versions/${versionId}`),
     api.get<Validation>(`${base}/versions/${versionId}/validation`),
     api.get<Diff>(`${base}/versions/${versionId}/diff`),
     api.get<Booking[]>(`${base}/bookings`),
     api.get<Record<string, boolean>>(`${base}/consents`),
+    api.get<AiStatus>('/v1/meta/ai').catch(() => null),
   ]);
-  return { version, validation, diff, bookings, consents };
+  return { version, validation, diff, bookings, consents, ai };
 }
 
 export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: string }) {
@@ -39,10 +72,14 @@ export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newStop, setNewStop] = useState({ day: '', name: '' });
+  // Set when the server refuses AI for everyone (turned off / monthly budget used) during this visit.
+  const [aiOffNotice, setAiOffNotice] = useState<string | null>(null);
 
   if (view.loading && !view.data) return <Screen><Loading /></Screen>;
   if (!view.data) return <Screen><ErrorText>{view.error ?? 'Not found'}</ErrorText></Screen>;
-  const { version, validation, diff, bookings, consents } = view.data;
+  const { version, validation, diff, bookings, consents, ai } = view.data;
+  const aiBlocked = aiOffNotice ?? aiBlockedReason(ai);
+  const activeProposer = aiBlocked ? 'rule' : proposer;
   const editable = version.status === 'draft' && !view.offline;
   const base = `/v1/trips/${tripId}`;
 
@@ -65,11 +102,19 @@ export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: 
   const ask = () =>
     run(async () => {
       setProposal(
-        await api.post<Proposal>(`${base}/versions/${versionId}/proposals`, {
-          text,
-          proposer,
-          expected_revision: version.revision,
-        }),
+        await api
+          .post<Proposal>(`${base}/versions/${versionId}/proposals`, {
+            text,
+            proposer: activeProposer,
+            expected_revision: version.revision,
+          })
+          .catch((e: unknown) => {
+            const refusal = aiRefusal(e);
+            if (!refusal) throw e;
+            setProposer('rule'); // back to the rule-based editor; the typed text is kept
+            if (refusal.turnOff) setAiOffNotice(refusal.message);
+            throw new Error(refusal.message);
+          }),
       );
     });
 
@@ -179,19 +224,30 @@ export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: 
           multiline
         />
         <View style={s.row}>
-          {(['rule', 'ai'] as const).map((p) => (
-            <Pressable
-              key={p}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: proposer === p }}
-              onPress={() => setProposer(p)}
-              style={[s.badge, { backgroundColor: proposer === p ? '#2563a8' : '#22384d', minHeight: 48, justifyContent: 'center' }]}
-            >
-              <Text style={s.badgeText}>{p === 'rule' ? 'Rule-based (no AI)' : 'AI assistant'}</Text>
-            </Pressable>
-          ))}
+          {(['rule', 'ai'] as const).map((p) => {
+            const off = p === 'ai' && !!aiBlocked;
+            const label = p === 'rule' ? 'Rule-based (no AI)' : 'AI assistant';
+            return (
+              <Pressable
+                key={p}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityHint={off ? (aiBlocked ?? undefined) : undefined}
+                accessibilityState={{ selected: activeProposer === p, disabled: off }}
+                disabled={off}
+                onPress={() => setProposer(p)}
+                style={[
+                  s.badge,
+                  { backgroundColor: off ? '#1a2632' : activeProposer === p ? '#2563a8' : '#22384d', minHeight: 48, justifyContent: 'center' },
+                ]}
+              >
+                <Text style={[s.badgeText, off && { color: '#7d8b97' }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        {proposer === 'ai' && !consents.ai_edit_proposals && (
+        {!!aiBlocked && <Body muted>{aiBlocked}</Body>}
+        {activeProposer === 'ai' && !consents.ai_edit_proposals && (
           <>
             <Banner>The AI assistant needs your permission first.</Banner>
             <Button label="Review AI permissions" tone="secondary" onPress={() => router.push(`/trip/${tripId}/consent`)} />
@@ -201,7 +257,7 @@ export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: 
           label="Preview change"
           hint="Shows the proposed change. Nothing is changed until you apply it."
           onPress={ask}
-          disabled={!editable || busy || text.trim().length < 2 || (proposer === 'ai' && !consents.ai_edit_proposals)}
+          disabled={!editable || busy || text.trim().length < 2 || (activeProposer === 'ai' && !consents.ai_edit_proposals)}
         />
       </Card>
 

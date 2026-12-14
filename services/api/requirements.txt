@@ -8,3 +8,7 @@ alembic==1.20.0
 psycopg[binary]==3.3.6
 # zoneinfo needs an IANA database on Windows and slim containers.
 tzdata==2026.5
+# OIDC bearer-token verification (WP-ARCH auth seam). PyJWT verifies signatures and claims locally from a JWKS the
+# server fetches itself; cryptography supplies the RSA/EC primitives PyJWT needs. No vendor auth SDK on purpose.
+PyJWT==2.15.1
+cryptography==51.0.1

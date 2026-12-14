@@ -2,7 +2,10 @@
 
 python scripts/grant_role.py grant  --user alice --role curator        --by ops-ticket-123
 python scripts/grant_role.py revoke --user alice --role curation_admin --by ops-ticket-124
+python scripts/grant_role.py grant  --oidc-issuer https://issuer.example --oidc-sub 248289761001 --role curator --by t-1
 python scripts/grant_role.py list
+
+--oidc-issuer/--oidc-sub compute the namespaced id a signed-in (AUTH_MODE=oidc) user gets; the raw sub is not stored.
 """
 
 from __future__ import annotations
@@ -17,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # run as `python s
 
 from sqlalchemy import select  # noqa: E402
 
+from app.auth import oidc_user_id  # noqa: E402
 from app.config import load_settings  # noqa: E402
 from app.db import Database  # noqa: E402
 from app.models import ROLES, User, UserRole, utcnow  # noqa: E402
@@ -29,9 +33,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("action", choices=("grant", "revoke", "list"))
     ap.add_argument("--user")
+    ap.add_argument("--oidc-issuer", help="with --oidc-sub: target the user signed in with this issuer and subject")
+    ap.add_argument("--oidc-sub", help="the token's sub claim (used only to compute the id)")
     ap.add_argument("--role", choices=ROLES)
     ap.add_argument("--by", help="who authorised this (operator name or ticket)")
     args = ap.parse_args(argv)
+    if bool(args.oidc_issuer) != bool(args.oidc_sub):
+        ap.error("--oidc-issuer and --oidc-sub go together")
+    if args.oidc_issuer:
+        if args.user:
+            ap.error("use either --user or --oidc-issuer/--oidc-sub, not both")
+        args.user = oidc_user_id(args.oidc_issuer, args.oidc_sub)
     db = Database(load_settings().database_url)
     with db.sessionmaker() as s:
         if args.action == "list":

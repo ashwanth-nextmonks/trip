@@ -2,7 +2,7 @@ import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
-import { api } from '../api/client';
+import { api, getAuthClient } from '../api/client';
 import type { Trip } from '../api/types';
 import { getAccessContext, session } from '../auth/session';
 import { useAccessContext } from '../auth/useAccess';
@@ -134,7 +134,8 @@ export function TripListScreen() {
       'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
         + 'the server, and this account’s offline copies and saved bookings on this device. Offline copies saved by '
         + 'earlier app versions or other sign-ins stay locked on this device; remove them with “Remove all offline '
-        + 'copies from this device”. This cannot be undone.',
+        + 'copies from this device”. This cannot be undone. AI usage counts (no '
+        + 'content) are kept without any link to your account.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -170,6 +171,13 @@ export function TripListScreen() {
                   'Your data was deleted from the server. Some offline copies of this account could not be removed '
                     + 'from this device. Remove them under “Saved on this device” or with “Remove all offline copies '
                     + 'from this device”.',
+                );
+              }
+              if (getAuthClient().kind === 'oidc' && getAccessContext().generation === startGeneration) {
+                // The account is gone: its stored sign-in token goes too, through the session's sign-out (a durable
+                // lock), never AuthClient.signOut() alone. A development user id is not a credential and stays.
+                await session.signOut().catch(() =>
+                  setError('Your data was deleted, but this device could not finish signing out. Sign out again.'),
                 );
               }
               await loadOfflineCopies();
