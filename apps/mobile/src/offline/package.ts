@@ -406,6 +406,61 @@ export function removeTripIfReadable(store: PackageStore, tripId: string, ctx: A
   });
 }
 
+/**
+ * One trip's stored copy as it was when an account erasure started (privacy review M3): the package ids of all its
+ * rows and the identity they are bound to (all three fields known; every row had exactly this identity).
+ */
+export type StoredCopyRecord = {
+  tripId: string;
+  /** Sorted package ids of every stored row of the trip (active and unfinished downloads). */
+  packageIds: string[];
+  identity: { api_base_url: string; owner_id: string; server_instance_id: string };
+};
+
+/**
+ * The trips every stored row of which `ctx` may read (the same predicate as `listCopies`' readable views), recorded
+ * by stored identity. Reads only the plaintext row columns: nothing is decrypted.
+ */
+export async function recordReadableRows(store: PackageStore, ctx: AccessContext): Promise<StoredCopyRecord[]> {
+  const byTrip = new Map<string, PackageRow[]>();
+  for (const r of await store.listAll()) byTrip.set(r.trip_id, [...(byTrip.get(r.trip_id) ?? []), r]);
+  const out: StoredCopyRecord[] = [];
+  for (const [tripId, rows] of byTrip) {
+    if (!rows.every((r) => decideAccess(r, ctx).allowed)) continue;
+    const r = rows[0];
+    // decideAccess allowed every row: all three fields are known and equal the binding's.
+    out.push({
+      tripId,
+      packageIds: rows.map((x) => x.package_id).sort(),
+      identity: { api_base_url: r.api_base_url!, owner_id: r.owner_id!, server_instance_id: r.server_instance_id! },
+    });
+  }
+  return out;
+}
+
+/**
+ * After a CONFIRMED account erasure: removes the trip's copy (data, parts, keep decisions, retention choice) and
+ * destroys its key only if, under the per-trip lock, every stored row still has exactly the recorded identity and
+ * the recorded package ids. It does not look at the session (the erased account may no longer be signed in) and never
+ * decrypts. 'gone': no row of the recorded identity is stored any more (rows of other identities, e.g. another
+ * account's re-download of the same trip, are left alone, and so is the key they use); 'changed': a row of the
+ * recorded identity is still stored but the trip's rows differ from the record, so nothing was removed.
+ */
+export function removeTripIfRecorded(store: PackageStore, rec: StoredCopyRecord): Promise<'removed' | 'gone' | 'changed'> {
+  return exclusive(rec.tripId, async () => {
+    const rows = await store.getPackages(rec.tripId);
+    if (!rows.some((r) => sameIdentity(r, rec.identity))) return 'gone';
+    const ids = rows.map((r) => r.package_id).sort();
+    const same =
+      rows.every((r) => sameIdentity(r, rec.identity)) &&
+      ids.length === rec.packageIds.length &&
+      ids.every((id, i) => id === rec.packageIds[i]);
+    if (!same) return 'changed';
+    await purgeTrip(store, rec.tripId);
+    return 'removed';
+  });
+}
+
 /** How long the manifest request of a legacy recovery may take before it counts as unreachable. */
 export const RECOVERY_TIMEOUT_MS = 15_000;
 

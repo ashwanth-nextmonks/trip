@@ -1,7 +1,7 @@
 import { Paths } from 'expo-file-system';
 
 import { api, getTripStatus } from '../api/client';
-import { getAccessContext, session, type AccessContext } from '../auth/session';
+import { accessAllowedState, getAccessContext, session, type AccessContext } from '../auth/session';
 import { clearAllSnapshots, clearSnapshot } from '../storage/cache';
 import {
   currentServer,
@@ -10,15 +10,18 @@ import {
   listCopies,
   offlineWorkRunning,
   readableCopies,
+  recordReadableRows,
   recoverLegacyPackage,
   removeAll,
   removeTrip,
   removeTripIfIdentity,
   removeTripIfReadable,
+  removeTripIfRecorded,
   sweep,
   type CopySummary,
   type Progress,
   type ServerIdentity,
+  type StoredCopyRecord,
 } from './package';
 import { clearAllPrompts, forgetTrip, publishOutcome, resolveAsk } from './prompts';
 import {
@@ -104,6 +107,86 @@ export async function removeAccountOfflineData(alsoTrips: readonly string[] = []
     }
   }
   for (const tripId of new Set([...removed, ...alsoTrips])) await clearSnapshot(tripId).catch(() => undefined);
+  return { removed, kept };
+}
+
+/**
+ * This account's offline copies as they were BEFORE "Delete all my data" sent DELETE /v1/me (privacy review M3):
+ * every trip whose stored rows the current sign-in may read, by trip id, package ids and stored identity, with the
+ * session generation it was taken in. Nothing is decrypted.
+ */
+export type AccountCopiesSnapshot = { generation: number; copies: readonly StoredCopyRecord[] };
+
+/**
+ * Takes the snapshot and, when the AuthClient cannot tell its credential synchronously, reads it once so that
+ * `accountSnapshotCurrent` can check synchronously, right before the request is sent, that the request carries the
+ * credential of the identity the snapshot was taken for.
+ */
+export async function snapshotAccountCopies(): Promise<AccountCopiesSnapshot> {
+  const ctx = getAccessContext();
+  const copies = await recordReadableRows(offlineStore, ctx);
+  if (session.credentialIsVerifiedNow() === null) await session.credentialIsVerified();
+  return { generation: ctx.generation, copies };
+}
+
+/**
+ * Synchronous, so the caller can send DELETE /v1/me in the same tick: false when the sign-in changed since the
+ * snapshot, or the credential the request would carry now is definitely not the one the session was verified with.
+ * (A session that is locked anyway is left to the request, which is refused before it is sent.)
+ */
+export function accountSnapshotCurrent(snap: AccountCopiesSnapshot): boolean {
+  const ctx = getAccessContext();
+  if (ctx.generation !== snap.generation) return false;
+  return !accessAllowedState(ctx.state) || session.credentialIsVerifiedNow() !== false;
+}
+
+/**
+ * Only after the server CONFIRMED the erasure (2xx): removes exactly the snapshotted copies, by stored identity and
+ * package ids, whoever is signed in now (removeTripIfRecorded; never decrypts, never touches another identity's or a
+ * legacy copy). `removed`: snapshotted copies no longer on the device; `kept`: still on it (another operation on the
+ * trip was running, the copy changed meanwhile, or the store or key removal failed) — the caller must say so.
+ * The legacy snapshots of the removed trips and of `alsoTrips` go too.
+ */
+export async function removeSnapshottedCopies(
+  snap: AccountCopiesSnapshot,
+  alsoTrips: readonly string[] = [],
+): Promise<{ removed: string[]; kept: string[] }> {
+  const removed: string[] = [];
+  const kept: string[] = [];
+  for (const rec of snap.copies) {
+    try {
+      const res = await removeTripIfRecorded(offlineStore, rec);
+      if (res === 'changed') kept.push(rec.tripId);
+      else {
+        removed.push(rec.tripId);
+        if (res === 'removed') forgetTrip(rec.tripId);
+      }
+    } catch {
+      kept.push(rec.tripId); // BUSY, or the store or keystore failed: (part of) the copy or its key may remain
+    }
+  }
+  for (const tripId of new Set([...removed, ...alsoTrips])) await clearSnapshot(tripId).catch(() => undefined);
+  return { removed, kept };
+}
+
+/**
+ * After DELETE /v1/me answered 2xx. While the sign-in is still the one the snapshot was taken in, this is
+ * `removeAccountOfflineData` (what that sign-in may read now). If the sign-in ended or changed before or during that
+ * (rejection, sign-out, account switch), the snapshotted copies not yet removed are removed by stored identity
+ * (`removeSnapshottedCopies`); nothing is ever done "for whoever is signed in now" after a change.
+ */
+export async function removeErasedAccountData(
+  snap: AccountCopiesSnapshot,
+  alsoTrips: readonly string[] = [],
+): Promise<{ removed: string[]; kept: string[] }> {
+  const same = () => getAccessContext().generation === snap.generation;
+  if (!same()) return removeSnapshottedCopies(snap, alsoTrips);
+  const first = await removeAccountOfflineData(alsoTrips);
+  if (same()) return first;
+  // The sign-in changed during the removal: what it could not remove (or did not list) goes by stored identity.
+  const rest = await removeSnapshottedCopies({ ...snap, copies: snap.copies.filter((c) => !first.removed.includes(c.tripId)) });
+  const removed = [...new Set([...first.removed, ...rest.removed])];
+  const kept = [...new Set([...first.kept, ...rest.kept])].filter((t) => !removed.includes(t));
   return { removed, kept };
 }
 

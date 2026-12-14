@@ -466,7 +466,7 @@ describe('re-review follow-ups', () => {
     expect(screen.getByText(SECRET)).toBeTruthy();
   });
 
-  it('"Delete all my data" while the session is rejected mid-delete: says the copies stay locked on the device', async () => {
+  it('"Delete all my data" while the session is rejected mid-delete: the confirmed erasure removes the copy and key, and says so', async () => {
     await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
     const w = await world();
     let release!: () => void;
@@ -492,11 +492,13 @@ describe('re-review follow-ups', () => {
     release();
     await settle();
     expect(alerts.map(([t]) => t)).toContain('Data deleted from the server');
-    expect(alerts.find(([t]) => t === 'Data deleted from the server')?.[1]).toMatch(/stay locked/);
-    // nothing was decrypted or removed behind the user's back: the copy and key stay, locked
-    expect((await mem.listAll()).some((r) => r.trip_id === TRIP)).toBe(true);
-    expect(await keyStored(TRIP)).toBe(true);
-    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    // Privacy review M3 (WP-PROVIDERS-INTEGRATION): the erasure was confirmed (2xx), so the copy snapshotted before
+    // the request is removed by stored identity although the session is rejected now (was: kept, "stay locked").
+    expect(alerts.find(([t]) => t === 'Data deleted from the server')?.[1]).toMatch(/were removed from this device/);
+    expect((await mem.listAll()).some((r) => r.trip_id === TRIP)).toBe(false);
+    expect(await keyStored(TRIP)).toBe(false);
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('none');
+    expect(getAccessContext().state).toBe('rejected'); // the removal did not unlock or change the session
     jest.restoreAllMocks();
   });
 
@@ -532,8 +534,9 @@ describe('re-review follow-ups', () => {
     const copies = await listCopies(mem);
     expect(copies.find((c) => c.tripId === OTHER)?.kind).toBe('readable'); // B's copy untouched
     expect(await keyStored(OTHER)).toBe(true);
-    expect(copies.find((c) => c.tripId === TRIP)?.kind).toBe('locked'); // A's copy kept, locked
-    expect(await keyStored(TRIP)).toBe(true);
+    // Privacy review M3: A's erased copy and key are removed by stored identity (was: kept, locked)
+    expect(copies.find((c) => c.tripId === TRIP)).toBeUndefined();
+    expect(await keyStored(TRIP)).toBe(false);
     jest.restoreAllMocks();
   });
 });
