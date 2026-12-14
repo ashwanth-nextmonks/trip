@@ -76,22 +76,27 @@ export function TripListScreen() {
   }, [loadOfflineCopies, trips.data, trips.error, trips.loading]);
 
   const removeLocalCopies = () =>
-    Alert.alert('Remove all offline copies?', 'Deletes every offline trip and saved booking from this device. Nothing on the server changes.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove all',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await removeAllOfflineData();
-          } catch (e) {
-            setError(describeError(e));
-          } finally {
-            await loadOfflineCopies();
-          }
+    Alert.alert(
+      'Remove all offline copies?',
+      'Deletes every offline copy and saved booking on this device, including locked copies saved by other sign-ins or '
+        + 'earlier app versions. Nothing on the server changes.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove all',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeAllOfflineData();
+            } catch (e) {
+              setError(describeError(e));
+            } finally {
+              await loadOfflineCopies();
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
 
   const importPilot = async () => {
     setBusy(true);

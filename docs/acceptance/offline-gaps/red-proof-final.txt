@@ -25,3 +25,7 @@ expo config with production+development exit=1
 Error: withReleaseAuthGuard: a production build must not enable development authentication (EXPO_PUBLIC_APP_VARIANT=development).
 expo config production+production exit=1
 expo config production (EXPO_NO_DOTENV=1, as an EAS cloud build without the git-ignored .env) exit=0
+== 4. N4 device-wide wording RED
+Tests:       1 failed, 41 skipped, 42 total
+GREEN:
+Tests:       42 passed, 42 total

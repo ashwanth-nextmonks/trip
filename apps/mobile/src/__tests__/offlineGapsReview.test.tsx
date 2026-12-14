@@ -509,7 +509,10 @@ describe('M-delete-all: account erasure removes only this account’s offline co
     await settle();
     expect(await mem.listAll()).toEqual([]);
     expect(await keyStored(OTHER)).toBe(false);
-    expect(messages.join('\n')).toMatch(/every offline trip and saved booking from this device/);
+    // WP-OFFLINE-GAPS-FINAL N4: says outright that other sign-ins' locked copies go too ("Delete all my data" keeps them).
+    expect(messages.join('\n')).toMatch(
+      /every offline copy and saved booking on this device, including locked copies saved by other sign-ins or earlier app versions/,
+    );
   });
 });
 
