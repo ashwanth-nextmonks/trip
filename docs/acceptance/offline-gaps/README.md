@@ -371,4 +371,6 @@ Evidence: [`final/`](final/) (`results.json`, `steps.log`, numbered screenshots,
 - **Re-verify after a timed-out check.** Retry `/v1/session` with a backoff while the app is in the foreground.
 - **Jest "A worker process has failed to exit gracefully"** appears intermittently (3 of about 9 parallel full runs, QA). `--detectOpenHandles` shows no handle, and no single file reproduces it; it looks like slow worker shutdown under load. The 5 s default test timeout also flakes under heavy load. Track both. Do not force-exit.
 - **PostgreSQL session TimeZone.** About 10 older curation tests fail when the PostgreSQL session TimeZone is not UTC (CI's container is UTC).
+- **Every-open end-date blanking can block the store (acceptance review, Low).** If that `UPDATE` fails on a database already at v3 (disk full, read-only, corrupt page), the store does not open, so offline reading fails too. Proposed fix: keep the v3 upgrade strict and make the every-open pass best-effort.
+- **Owner's local release configs:** with the git-ignored `.env` present, a local production/preview prebuild or `eas build --local` is refused by the guard (it sets `EXPO_PUBLIC_DEV_USER`); use `EXPO_NO_DOTENV=1` or a clean environment.
 - **iOS:** expo-sqlite databases sit under Documents, which device backups include; exclude them from backup before an iOS release.

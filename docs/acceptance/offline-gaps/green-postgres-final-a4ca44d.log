@@ -1,3 +1,8 @@
+# Scratch PostgreSQL 18 cluster (initdb, 127.0.0.1:55432, scram password, no PostGIS), code at a4ca44d, Windows host, 2026-12-14
+# cd services/api; PGTZ=UTC APP_ENV=test TEST_DATABASE_URL=postgresql+psycopg://trip:***@127.0.0.1:55432/trip_test \
+#   python -m pytest -p no:cacheprovider -q -o faulthandler_timeout=90 tests/test_trip_tombstones.py tests/qa/test_qa_tombstones.py \
+#   tests/qa/test_qa_final_review.py tests/test_session.py tests/test_review_regressions.py   -> exit 0
+# (the 198-passed run in red-proof-final.txt section 1 is a different file set: it included test_curation.py and not test_qa_final_review.py)
 ........................................................................ [ 49%]
 .....sss................................................................ [ 99%]
 .                                                                        [100%]
