@@ -4,24 +4,32 @@
  * development/test. This is an MVP release blocker, not a production capability (docs/adr/0004).
  *
  * This plugin makes sure the build configuration cannot switch development authentication back on for such a build.
- * When the EAS profile (EAS_BUILD_PROFILE) or the private APP_VARIANT set by eas.json says production or preview, the
- * config is refused unless the public variant matches it, no development user is baked in and it is not a local test
- * build. It runs at config time (prebuild, EAS build, export), before anything is compiled.
+ * Every EAS profile whose name does not start with "development", and any config whose private APP_VARIANT (set by
+ * eas.json) is production or preview, is a release: it is refused if its public variant is development, if a
+ * production/preview public variant differs from it, if a development user is baked in, or if it is a local test
+ * build. It runs at config time (prebuild, EAS build, export), before anything is compiled. A release bundle built
+ * outside EAS is covered at runtime instead (resolveAppVariant in src/api/client.ts).
  */
 const RELEASE = new Set(['production', 'preview']);
 
 function releaseAuthGuardError(env) {
-  const release = [env.EAS_BUILD_PROFILE, env.APP_VARIANT].find((v) => RELEASE.has(v));
+  const profile = env.EAS_BUILD_PROFILE;
+  const release = RELEASE.has(env.APP_VARIANT)
+    ? env.APP_VARIANT
+    : profile && !profile.startsWith('development')
+      ? profile
+      : null;
   if (!release) return null;
   const pub = env.EXPO_PUBLIC_APP_VARIANT;
   if (pub === 'development') {
     return `withReleaseAuthGuard: a ${release} build must not enable development authentication (EXPO_PUBLIC_APP_VARIANT=development).`;
   }
-  if (pub !== release) {
+  if (RELEASE.has(release) && pub !== release) {
     return `withReleaseAuthGuard: a ${release} build needs EXPO_PUBLIC_APP_VARIANT=${release} (got ${pub === undefined ? 'nothing' : JSON.stringify(pub)}).`;
   }
   if (env.EXPO_PUBLIC_DEV_USER) return `withReleaseAuthGuard: a ${release} build must not set EXPO_PUBLIC_DEV_USER.`;
   if (env.TRIP_LOCAL_TEST_BUILD) return `withReleaseAuthGuard: a ${release} build must not set TRIP_LOCAL_TEST_BUILD.`;
+  if (env.EXPO_PUBLIC_LOCAL_TEST_BUILD) return `withReleaseAuthGuard: a ${release} build must not set EXPO_PUBLIC_LOCAL_TEST_BUILD.`;
   return null;
 }
 

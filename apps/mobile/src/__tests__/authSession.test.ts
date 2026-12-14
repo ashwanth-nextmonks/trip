@@ -4,7 +4,7 @@
  */
 import * as SecureStore from 'expo-secure-store';
 
-import { ApiError, OfflineError, api, getAuthClient, setAuthClient } from '../api/client';
+import { ApiError, OfflineError, api, getAuthClient, resolveAppVariant, setAuthClient } from '../api/client';
 import { DEV_SIGNED_OUT_KEY, DEV_USER_KEY, DevAuthClient, NoAuthClient, createAuthClient, type AuthClient, type KeyValueStore } from '../auth';
 import { BINDING_KEY, createSession, getAccessContext, parseBinding, type SessionDeps } from '../auth/session';
 import { setTestAccess, testBinding } from '../test-utils/session';
@@ -403,5 +403,27 @@ describe('api client: 401/403 locks the session only for the current credential'
     release(unauthorized());
     await expect(p).rejects.toMatchObject({ status: 401 });
     expect(getAccessContext().state).toBe('verified');
+  });
+});
+
+describe('a release bundle is development only when explicitly built as a local test build (WP-OFFLINE-GAPS-FINAL)', () => {
+  // Review finding (privacy M2): a local release build inherits EXPO_PUBLIC_APP_VARIANT=development from a developer's
+  // .env and would otherwise ship DevAuthClient (anyone can type another user's id).
+  it('development under __DEV__ (Metro) stays development', () => {
+    expect(resolveAppVariant('development', true, undefined)).toBe('development');
+    expect(resolveAppVariant(undefined, true, undefined)).toBe('development');
+  });
+
+  it('development in a release bundle without the local-test flag becomes production', () => {
+    expect(resolveAppVariant('development', false, undefined)).toBe('production');
+    expect(resolveAppVariant('development', false, '0')).toBe('production');
+    expect(createAuthClient(resolveAppVariant('development', false, undefined), 'dev-traveler').kind).toBe('none');
+  });
+
+  it('the local test build (EXPO_PUBLIC_LOCAL_TEST_BUILD=1) keeps development; other variants are unchanged', () => {
+    expect(resolveAppVariant('development', false, '1')).toBe('development');
+    expect(resolveAppVariant(undefined, false, undefined)).toBe('production');
+    expect(resolveAppVariant('preview', false, '1')).toBe('preview');
+    expect(resolveAppVariant('production', true, undefined)).toBe('production');
   });
 });

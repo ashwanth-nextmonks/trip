@@ -32,6 +32,15 @@ describe('release auth guard (build configuration)', () => {
     expect(guard({ ...base, TRIP_LOCAL_TEST_BUILD: '1' })).toMatch(/TRIP_LOCAL_TEST_BUILD/);
   });
 
+  it('any other EAS profile (not development*) is a release too; local-test flags are refused there', () => {
+    expect(guard({ EAS_BUILD_PROFILE: 'staging', EXPO_PUBLIC_APP_VARIANT: 'development' })).toMatch(/development authentication/);
+    expect(guard({ EAS_BUILD_PROFILE: 'staging', EXPO_PUBLIC_APP_VARIANT: 'staging' })).toBeNull();
+    expect(guard({ APP_VARIANT: 'production', EXPO_PUBLIC_APP_VARIANT: 'production', EXPO_PUBLIC_LOCAL_TEST_BUILD: '1' })).toMatch(
+      /EXPO_PUBLIC_LOCAL_TEST_BUILD/,
+    );
+    expect(guard({ EAS_BUILD_PROFILE: 'development-simulator', EXPO_PUBLIC_APP_VARIANT: 'development' })).toBeNull();
+  });
+
   it('development profiles and the local test build are not affected', () => {
     expect(guard({ APP_VARIANT: 'development', EXPO_PUBLIC_APP_VARIANT: 'development', EAS_BUILD_PROFILE: 'development' })).toBeNull();
     expect(guard({ TRIP_LOCAL_TEST_BUILD: '1', EXPO_PUBLIC_APP_VARIANT: 'development', EXPO_PUBLIC_DEV_USER: 'qa-owner-a' })).toBeNull();

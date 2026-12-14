@@ -4,7 +4,17 @@ import { createAuthClient, type AuthClient } from '../auth';
 
 // Development: set EXPO_PUBLIC_API_URL to your computer's LAN IP (never localhost on a phone).
 // Any non-development build must use an explicit https:// URL; otherwise every request fails closed.
-export const APP_VARIANT = process.env.EXPO_PUBLIC_APP_VARIANT ?? (__DEV__ ? 'development' : 'production');
+/**
+ * A release bundle (not __DEV__) is `development` only when it is explicitly a local test build
+ * (EXPO_PUBLIC_LOCAL_TEST_BUILD=1, docs/acceptance/offline-gaps): a variant of `development` inherited from a
+ * developer's .env must never ship development sign-in in a sideloaded release build. It becomes `production` (no
+ * sign-in, https only) instead.
+ */
+export function resolveAppVariant(requested: string | undefined, isDev: boolean, localTestBuild: string | undefined): string {
+  const variant = requested ?? (isDev ? 'development' : 'production');
+  return variant === 'development' && !isDev && localTestBuild !== '1' ? 'production' : variant;
+}
+export const APP_VARIANT = resolveAppVariant(process.env.EXPO_PUBLIC_APP_VARIANT, __DEV__, process.env.EXPO_PUBLIC_LOCAL_TEST_BUILD);
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || (APP_VARIANT === 'development' ? 'http://localhost:8000' : '');
 
 export function apiConfigError(url: string = API_URL, variant: string = APP_VARIANT): string | null {
