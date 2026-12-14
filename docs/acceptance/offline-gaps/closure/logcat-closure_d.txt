@@ -1,0 +1,43 @@
+# filter: uid 10236
+--------- beginning of main
+12-14 04:27:05.725 W/unknown:BridgelessReact( 6583): ReactHost{0}.onUserLeaveHint(activity)
+12-14 04:27:05.733 W/unknown:BridgelessReact( 6583): ReactHost{0}.onHostPause(activity)
+12-14 04:27:05.733 W/unknown:BridgelessReact( 6583): ReactContext.onHostPause()
+12-14 04:27:06.962 D/VRI[MainActivity]( 6583): visibilityChanged oldVisibility=true newVisibility=false
+12-14 04:27:09.057 D/ViewRootImpl( 6583): Skipping stats log for color mode
+12-14 04:27:09.060 W/WindowOnBackDispatcher( 6583): OnBackInvokedCallback is not enabled for the application.
+12-14 04:27:09.060 W/WindowOnBackDispatcher( 6583): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 04:27:09.063 W/unknown:BridgelessReact( 6583): ReactHost{0}.onHostResume(activity)
+12-14 04:27:09.063 W/unknown:BridgelessReact( 6583): ReactContext.onHostResume()
+12-14 04:27:09.077 I/Surface ( 6583): Creating surface for consumer unnamed-6583-3 with slotExpansion=1 for 64 slots
+12-14 04:27:09.077 I/Surface ( 6583): Creating surface for consumer VRI[MainActivity]#3(BLAST Consumer)3 with slotExpansion=1 for 64 slots
+--------- beginning of system
+12-14 04:27:09.296 D/InsetsController( 6583): hide(ime())
+12-14 04:27:09.296 I/ImeTracker( 6583): com.example.aitripcompanion:a860c458: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 04:28:27.867 W/unknown:BridgelessReact( 6583): ReactHost{0}.onUserLeaveHint(activity)
+12-14 04:28:27.869 W/unknown:BridgelessReact( 6583): ReactHost{0}.onHostPause(activity)
+12-14 04:28:27.869 W/unknown:BridgelessReact( 6583): ReactContext.onHostPause()
+12-14 04:28:29.106 D/VRI[MainActivity]( 6583): visibilityChanged oldVisibility=true newVisibility=false
+12-14 04:28:31.196 D/ViewRootImpl( 6583): Skipping stats log for color mode
+12-14 04:28:31.198 W/WindowOnBackDispatcher( 6583): OnBackInvokedCallback is not enabled for the application.
+12-14 04:28:31.198 W/WindowOnBackDispatcher( 6583): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 04:28:31.199 W/unknown:BridgelessReact( 6583): ReactHost{0}.onHostResume(activity)
+12-14 04:28:31.199 W/unknown:BridgelessReact( 6583): ReactContext.onHostResume()
+12-14 04:28:31.207 I/Surface ( 6583): Creating surface for consumer unnamed-6583-4 with slotExpansion=1 for 64 slots
+12-14 04:28:31.207 I/Surface ( 6583): Creating surface for consumer VRI[MainActivity]#4(BLAST Consumer)4 with slotExpansion=1 for 64 slots
+12-14 04:28:31.424 D/InsetsController( 6583): hide(ime())
+12-14 04:28:31.424 I/ImeTracker( 6583): com.example.aitripcompanion:349b701b: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 04:29:45.652 W/unknown:BridgelessReact( 6583): ReactHost{0}.onUserLeaveHint(activity)
+12-14 04:29:45.654 W/unknown:BridgelessReact( 6583): ReactHost{0}.onHostPause(activity)
+12-14 04:29:45.654 W/unknown:BridgelessReact( 6583): ReactContext.onHostPause()
+12-14 04:29:46.822 D/VRI[MainActivity]( 6583): visibilityChanged oldVisibility=true newVisibility=false
+12-14 04:29:48.976 D/ViewRootImpl( 6583): Skipping stats log for color mode
+12-14 04:29:48.984 W/WindowOnBackDispatcher( 6583): OnBackInvokedCallback is not enabled for the application.
+12-14 04:29:48.984 W/WindowOnBackDispatcher( 6583): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 04:29:48.986 W/unknown:BridgelessReact( 6583): ReactHost{0}.onHostResume(activity)
+12-14 04:29:48.986 W/unknown:BridgelessReact( 6583): ReactContext.onHostResume()
+12-14 04:29:48.997 I/Surface ( 6583): Creating surface for consumer unnamed-6583-5 with slotExpansion=1 for 64 slots
+12-14 04:29:48.998 I/Surface ( 6583): Creating surface for consumer VRI[MainActivity]#5(BLAST Consumer)5 with slotExpansion=1 for 64 slots
+12-14 04:29:49.193 D/InsetsController( 6583): hide(ime())
+12-14 04:29:49.193 I/ImeTracker( 6583): com.example.aitripcompanion:a89804fc: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+

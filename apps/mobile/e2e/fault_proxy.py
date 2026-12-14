@@ -9,6 +9,8 @@ Optional keys in the same file (WP-OFFLINE-GAPS-FINAL, test-only):
     "rules": [{"path": "/v1/session", "match": "prefix", "delay": 20, "status": 401, "body": {...}}, ...]
         the first rule whose path matches ("exact", "prefix" or "contains"; the query string is ignored) applies:
         `delay` seconds first, then the given `status`/`body` instead of the upstream (no status: forward).
+Every request is logged on arrival ("proxy ARRIVE HH:MM:SS.mmm METHOD PATH") and when answered ("proxy ANSWERED
+HH:MM:SS.mmm STATUS METHOD PATH"), so request order around an injected rejection can be read from the log.
 
     python fault_proxy.py --listen 8000 --upstream http://127.0.0.1:8002 --control control.json
 """
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import threading
 import time
 import urllib.error
@@ -26,6 +29,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 LOCK = threading.Lock()
+PRINT_LOCK = threading.Lock()
+
+
+def log(line: str) -> None:
+    """One write per line under a lock: concurrent request threads must not interleave log lines."""
+    with PRINT_LOCK:
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
 
 
 def loopback(url: str) -> bool:
@@ -39,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
     control = Path()
 
     def log_message(self, fmt: str, *args: object) -> None:
-        print(f"proxy {self.command} {self.path} {fmt % args}", flush=True)
+        log(f"proxy {self.command} {self.path} {fmt % args}")
 
     def _should_drop(self) -> bool:
         with LOCK:
@@ -72,15 +83,27 @@ class Handler(BaseHTTPRequestHandler):
                 return r
         return None
 
+    @staticmethod
+    def _ts() -> str:
+        t = time.time()
+        return time.strftime("%H:%M:%S", time.localtime(t)) + f".{int(t * 1000) % 1000:03d}"
+
+    def send_response(self, code: int, message: str | None = None) -> None:
+        # WP-OFFLINE-FINAL-CLOSURE: a timestamped line per answer, so the evidence can order every request the app
+        # sent against the moment a rejection was answered (the default log line has no time).
+        log(f"proxy ANSWERED {self._ts()} {code} {self.command} {self.path}")
+        super().send_response(code, message)
+
     def _forward(self) -> None:
+        log(f"proxy ARRIVE {self._ts()} {self.command} {self.path}")
         control = self._control()
         rule = self._matching_rule(control.get("rules") or [])
         if rule and rule.get("delay"):
-            print(f"proxy DELAY {rule['delay']}s {self.command} {self.path}", flush=True)
+            log(f"proxy DELAY {rule['delay']}s {self.command} {self.path}")
             time.sleep(float(rule["delay"]))
         if rule and "status" in rule:
             data = json.dumps(rule.get("body", {})).encode()
-            print(f"proxy RULE {rule['status']} {self.command} {self.path}", flush=True)
+            log(f"proxy RULE {rule['status']} {self.command} {self.path}")
             self.send_response(int(rule["status"]))
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -89,12 +112,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         upstream = control.get("upstream") or self.upstream
         if not loopback(upstream):
-            print(f"proxy REFUSED non-loopback upstream {upstream!r}", flush=True)
+            log(f"proxy REFUSED non-loopback upstream {upstream!r}")
             self.close_connection = True
             self.connection.close()
             return
         if self._should_drop():
-            print(f"proxy DROP {self.path}", flush=True)
+            log(f"proxy DROP {self.path}")
             self.close_connection = True
             self.connection.close()  # the client sees a network failure, not an HTTP error
             return

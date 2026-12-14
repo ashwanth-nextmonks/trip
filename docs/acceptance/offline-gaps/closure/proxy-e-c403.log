@@ -1,0 +1,6 @@
+proxy ARRIVE 04:47:44.293 GET /v1/session
+proxy ANSWERED 04:47:44.299 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 04:48:41.736 GET /v1/session
+proxy ANSWERED 04:48:41.741 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -

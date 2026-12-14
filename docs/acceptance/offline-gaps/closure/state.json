@@ -1,0 +1,176 @@
+{
+  "new_apk": "C:/co-pilot/apk-final/closure-517c64f.apk",
+  "trips": {
+    "A1": "ba8599dd-2490-47b0-9dfa-0a7945088368"
+  },
+  "b-401_obs": {
+    "after_foreground_status": "Session ended. Sign in again to open your offline copies.",
+    "after_foreground_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "after_pull_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "after_cold_start_status": "Session ended. Sign in again to open your offline copies.",
+    "after_cold_start_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "deep_links": {
+      "tripcompanion://trip/<id>": "Navigate up\nItinerary\nEmergency help\nSOS\nYour sign-in is not confirmed. Sign in, or try again when you are online.",
+      "tripcompanion://trip/<id>/offline": "Offline copy\nEmergency help\nSOS\nLocked offline copy\nAbout 57 KB on this device\nYour session ended. Sign in again to open your offline copies.\nSign in to open locked offline copy\nSign in\nRemove locked offline copy from this device\nRemove from this device\nEmergency help stays available offline from the SOS button; it opens your phone\u2019s dialer and never contacts anyone by itself."
+    },
+    "proxy": {
+      "rejection_at": "04:22:08.392",
+      "arrived_after": [
+        "04:24:11.407 GET /v1/session",
+        "04:25:03.991 GET /v1/session",
+        "04:25:23.981 GET /v1/session",
+        "04:25:44.460 GET /v1/session"
+      ],
+      "private_after": [],
+      "answered_after_non_session": []
+    },
+    "db": {
+      "files": [
+        "db",
+        "-shm"
+      ],
+      "user_version": 3,
+      "integrity": "ok",
+      "offline_packages_v2": 1,
+      "offline_parts_v2": 3,
+      "offline_keep_decisions": 0,
+      "offline_retention_choices": 0,
+      "packages_by_state_owner": [
+        [
+          "active",
+          "qa-owner-a",
+          1
+        ]
+      ],
+      "sealed_bytes": 55948,
+      "plaintext_hits": {
+        "vegas-pilot-2026": 0,
+        "Synthetic Canyon Lodge": 0,
+        "Synthetic Interrupted Inn": 0,
+        "ZXCVBN": 0,
+        "Hoover Dam": 0
+      },
+      "securestore_entries": {
+        "offline_trip_keys": 1,
+        "offline_key_index": 1,
+        "offline_binding": 1,
+        "signed_out_marker": 0,
+        "dev_user": 1
+      },
+      "rows": [
+        {
+          "trip": "A1",
+          "state": "active",
+          "owner": "qa-owner-a",
+          "url_known": true,
+          "instance": "other",
+          "clear_end_date": "empty"
+        }
+      ],
+      "raw_trip_date_hits": 0
+    }
+  },
+  "c-403_obs": {
+    "after_foreground_status": "Session ended. Sign in again to open your offline copies.",
+    "after_foreground_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "after_pull_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "after_cold_start_status": "Session ended. Sign in again to open your offline copies.",
+    "after_cold_start_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "deep_links": {
+      "tripcompanion://trip/<id>": "Navigate up\nItinerary\nEmergency help\nSOS\nYour sign-in is not confirmed. Sign in, or try again when you are online.",
+      "tripcompanion://trip/<id>/offline": "Offline copy\nEmergency help\nSOS\nLocked offline copy\nAbout 57 KB on this device\nYour session ended. Sign in again to open your offline copies.\nSign in to open locked offline copy\nSign in\nRemove locked offline copy from this device\nRemove from this device\nEmergency help stays available offline from the SOS button; it opens your phone\u2019s dialer and never contacts anyone by itself."
+    },
+    "proxy": {
+      "rejection_at": "04:43:14.561",
+      "arrived_after": [
+        "04:45:21.439 GET /v1/session",
+        "04:46:17.378 GET /v1/session",
+        "04:46:37.854 GET /v1/session",
+        "04:46:58.336 GET /v1/session"
+      ],
+      "private_after": [],
+      "answered_after_non_session": []
+    },
+    "db": {
+      "files": [
+        "db",
+        "-shm"
+      ],
+      "user_version": 3,
+      "integrity": "ok",
+      "offline_packages_v2": 1,
+      "offline_parts_v2": 3,
+      "offline_keep_decisions": 0,
+      "offline_retention_choices": 0,
+      "packages_by_state_owner": [
+        [
+          "active",
+          "qa-owner-a",
+          1
+        ]
+      ],
+      "sealed_bytes": 55948,
+      "plaintext_hits": {
+        "vegas-pilot-2026": 0,
+        "Synthetic Canyon Lodge": 0,
+        "Synthetic Interrupted Inn": 0,
+        "ZXCVBN": 0,
+        "Hoover Dam": 0
+      },
+      "securestore_entries": {
+        "offline_trip_keys": 1,
+        "offline_key_index": 1,
+        "offline_binding": 1,
+        "signed_out_marker": 0,
+        "dev_user": 1
+      },
+      "rows": [
+        {
+          "trip": "A1",
+          "state": "active",
+          "owner": "qa-owner-a",
+          "url_known": true,
+          "instance": "other",
+          "clear_end_date": "empty"
+        }
+      ],
+      "raw_trip_date_hits": 0
+    }
+  }
+}

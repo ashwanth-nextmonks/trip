@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -660,6 +661,381 @@ def step_talkback(d: Device) -> None:
     record("TalkBack", "PARTIAL", ev, json.dumps(notes)[:6000])
 
 
+# --- WP-OFFLINE-FINAL-CLOSURE: the ORIGINAL D2 fault (only GET /v1/session rejected) on the final APK ---------------
+# Run with --out docs/acceptance/offline-gaps/closure --proxy-log <fault_proxy stdout file>. The proxy (since this WP)
+# logs "proxy ARRIVE <time> METHOD PATH" per request and "proxy ANSWERED <time> STATUS METHOD PATH" per answer.
+UNREACHABLE_METRO = "127.0.0.1:9"  # nothing listens there on the device: a dev-support build could load no JS from it
+ONLINE_CARD = re.compile(r"(?m)^Open trip$")  # the online trip card's button (the offline section has none)
+PROXY_LOG: Path | None = None
+SUFFIX = ""  # --suffix: lets (e)/(f) run again after (c) without overwriting the (b) run's records
+
+
+def set_unreachable_metro_host(d: Device) -> None:
+    """Like set_decoy_metro_host, but pointing debug_http_host at an unreachable port (no Metro is ever used)."""
+    xml = (f"<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n"
+           f'    <string name="debug_http_host">{UNREACHABLE_METRO}</string>\n</map>\n')  # fmt: skip
+    local = Path(tempfile.mkdtemp()) / "prefs.xml"
+    local.write_text(xml, encoding="utf-8")
+    d.adb("push", str(local), "/data/local/tmp/trip_prefs.xml")
+    d.shell("chmod 644 /data/local/tmp/trip_prefs.xml")
+    d.shell(f"run-as {PKG} mkdir -p shared_prefs")
+    d.shell(f"run-as {PKG} cp /data/local/tmp/trip_prefs.xml shared_prefs/{PKG}_preferences.xml")
+    d.shell("rm /data/local/tmp/trip_prefs.xml")
+    got = d.shell(f"run-as {PKG} cat shared_prefs/{PKG}_preferences.xml")
+    assert UNREACHABLE_METRO in got, got
+
+
+def proxy_mark() -> int:
+    if PROXY_LOG is None or not PROXY_LOG.exists():
+        return 0
+    return len(PROXY_LOG.read_text(encoding="utf-8", errors="replace").splitlines())
+
+
+def proxy_since(mark: int) -> list[str]:
+    if PROXY_LOG is None or not PROXY_LOG.exists():
+        return []
+    return PROXY_LOG.read_text(encoding="utf-8", errors="replace").splitlines()[mark:]
+
+
+def _events(lines: list[str], kind: str) -> list[tuple[str, ...]]:
+    out = []
+    # Before the proxy serialised its output, two threads could merge lines ("GET /v1/tripsproxy ARRIVE ..."): split.
+    for ln in (part for raw in lines for part in re.split(r"(?<=\S)(?=proxy (?:ARRIVE|ANSWERED|RULE|DELAY|DROP|REFUSED|[A-Z]+ /))", raw)):
+        f = ln.split()
+        if len(f) >= 5 and f[0] == "proxy" and f[1] == kind:
+            out.append(tuple(f[2:]))  # ARRIVE: (time, method, path); ANSWERED: (time, status, method, path)
+    return out
+
+
+def requests_after_rejection(lines: list[str], status: int) -> dict:
+    """The first `status` answer to GET /v1/session in `lines` is the rejection; every request that ARRIVED after it
+    is listed. Only GET /v1/session is allowed there. In-flight answers (ANSWERED after it, other paths) are listed too."""
+    rej = next((a for a in _events(lines, "ANSWERED") if a[1] == str(status) and a[2] == "GET" and a[3].split("?")[0] == "/v1/session"), None)
+    if rej is None:
+        return {"rejection_at": None, "arrived_after": [], "private_after": [], "answered_after_non_session": []}
+    t = rej[0]
+    arrived = [" ".join(a) for a in _events(lines, "ARRIVE") if a[0] > t]
+    private = [a for a in arrived if a.split()[1:3] != ["GET", "/v1/session"]]
+    answered = [" ".join(a) for a in _events(lines, "ANSWERED") if a[0] > t and a[3].split("?")[0] != "/v1/session"]
+    return {"rejection_at": t, "arrived_after": arrived, "private_after": private, "answered_after_non_session": answered}
+
+
+def write_proxy_excerpt(name: str, lines: list[str]) -> str:
+    p = C.out / f"proxy-{name}.log"
+    p.write_text("\n".join(ln for ln in lines if ln.startswith("proxy ")) + "\n", encoding="utf-8")
+    return p.name
+
+
+def save_logcat(d: Device, name: str) -> str:
+    """The app's own log lines (its uid), else every ReactNativeJS line; the buffer is cleared at each step start."""
+    m = re.search(r"uid:(\d+)", d.shell(f"cmd package list packages -U {PKG}", check=False))  # API 37 dumpsys has no userId=
+    out = d.adb("logcat", "-d", "-v", "time", f"--uid={m.group(1)}", timeout=120, check=False) if m else ""
+    how = f"uid {m.group(1)}" if m else "none"
+    if not out.strip():
+        out = "\n".join(ln for ln in d.adb("logcat", "-d", "-v", "time", timeout=120, check=False).splitlines() if "ReactNativeJS" in ln)
+        how = "ReactNativeJS tag"
+    p = C.out / f"logcat-{name}.txt"
+    p.write_text(f"# filter: {how}\n{out}\n", encoding="utf-8")
+    return p.name
+
+
+def save_db(name: str, snap: dict) -> str:
+    p = C.out / f"db-{name}.json"
+    p.write_text(json.dumps(snap, indent=2), encoding="utf-8")
+    return p.name
+
+
+def bg_fg(d: Device, away: float = 3) -> None:
+    """Home, then back to the running task (AppState background -> active: the app's foreground verify)."""
+    d.shell("input keyevent KEYCODE_HOME")
+    time.sleep(away)
+    d.launch()
+
+
+def pull_to_refresh(d: Device) -> None:
+    d.scroll_to_top()
+    d.shell("input swipe 540 500 540 1700 500")
+    d.note("pull to refresh")
+
+
+def online_list_state(text: str) -> dict:
+    return {"online_card": bool(ONLINE_CARD.search(text)), "title": TITLE in text, "locked_card": LOCKED in text,
+            "readable_copy": f"Open offline copy: {TITLE}" in text,
+            "not_confirmed_error": "Your sign-in is not confirmed" in text}  # fmt: skip
+
+
+def assert_locked_screen(text: str, where: str) -> None:
+    g.assert_no_private_a(text, where)
+    assert not ONLINE_CARD.search(text), f"{where}: an online trip card is visible"
+
+
+def reject_rule(status: int, code: str) -> dict:
+    return {"path": "/v1/session", "match": "exact", "status": status, "body": {"detail": {"code": code, "message": "synthetic"}}}
+
+
+def step_closure_install(d: Device) -> None:
+    ev: list[str] = []
+    info = install(d, C.state["new_apk"], fresh=True)
+    set_unreachable_metro_host(d)
+    d.adb("logcat", "-G", "16M", check=False)
+    control()
+    start_app(d)
+    shot(d, "closure-fresh-install", ev)
+    record("closure-install", "PASS", ev, f"fresh install ({info}); debug_http_host={UNREACHABLE_METRO}; reached 'Your trips'")
+
+
+def step_closure_a(d: Device) -> None:
+    """(a) Verified A, pilot trip published and downloaded; the online list shows the trip title."""
+    ev: list[str] = []
+    step_d2_setup(d)
+    g.C.state["trip_a"] = C.state["trips"]["A1"]
+    start_app(d)
+    st = status_now(d)
+    text = g.full_text(d)
+    vis = online_list_state(text)
+    shot(d, "closure-a-online-list-visible", ev)
+    snap = snapshot(d)
+    ev.append(save_db("a", snap))
+    assert "Signed in as qa-owner-a" in st, st
+    assert vis["online_card"] and vis["title"] and vis["readable_copy"], vis
+    assert snap["offline_packages_v2"] == 1 and snap["securestore_entries"]["offline_trip_keys"] == 1, snap
+    record("closure-a", "PASS", ev, f"status {st!r}; list {vis}; trip {C.state['trips']['A1']}; db={json.dumps(snap)}")
+
+
+def session_only_rejection(d: Device, status: int, code: str, tag: str) -> None:
+    """(b)/(c) ORIGINAL D2 fault: only GET /v1/session is rejected; /v1/trips and every other route stay 200."""
+    ev: list[str] = []
+    obs: dict = {}
+    control()
+    start_app(d)
+    g.ensure_verified(d)
+    before = online_list_state(g.full_text(d))
+    shot(d, f"{tag}-before-verified-list", ev)
+    assert before["online_card"] and before["title"], before
+    mark = proxy_mark()
+    control(rules=[reject_rule(status, code)])
+    d.note(f"rule: ONLY GET /v1/session -> {status} {code}; every other route forwarded to server A")
+    # trigger 1: background -> foreground (the AppState verify)
+    bg_fg(d)
+    time.sleep(8)
+    obs["after_foreground_status"] = status_now(d)
+    t1 = g.full_text(d)
+    obs["after_foreground_list"] = online_list_state(t1)
+    shot(d, f"{tag}-after-foreground", ev)
+    # trigger 2: pull to refresh (twice)
+    texts = [t1]
+    for i in range(2):
+        pull_to_refresh(d)
+        time.sleep(6)
+        texts.append(d.screen_text())
+    shot(d, f"{tag}-after-pull-to-refresh", ev)
+    t2 = g.full_text(d)
+    texts.append(t2)
+    obs["after_pull_list"] = online_list_state(t2)
+    # trigger 3: cold start
+    start_app(d)
+    time.sleep(8)
+    obs["after_cold_start_status"] = status_now(d)
+    t3 = g.full_text(d)
+    texts.append(t3)
+    obs["after_cold_start_list"] = online_list_state(t3)
+    shot(d, f"{tag}-after-cold-start", ev)
+    # deep links and back navigation
+    tid = C.state["trips"]["A1"]
+    for route in (f"tripcompanion://trip/{tid}", f"tripcompanion://trip/{tid}/offline"):
+        d.launch(route)
+        time.sleep(6)
+        t = d.screen_text()
+        texts.append(t)
+        obs.setdefault("deep_links", {})[route.replace(tid, "<id>")] = t[:400]
+        shot(d, f"{tag}-deeplink-{'offline' if route.endswith('offline') else 'trip'}", ev)
+        for _ in range(2):
+            d.back()
+            time.sleep(2)
+            texts.append(d.screen_text())
+    d.launch()
+    time.sleep(3)
+    texts.append(g.full_text(d))
+    shot(d, f"{tag}-after-back-navigation", ev)
+    lines = proxy_since(mark)
+    ev.append(write_proxy_excerpt(tag, lines))
+    obs["proxy"] = requests_after_rejection(lines, status)
+    snap = snapshot(d)
+    ev.append(save_db(tag, snap))
+    obs["db"] = snap
+    C.state[f"{tag}_obs"] = obs
+    save()
+    for i, t in enumerate(texts):
+        assert_locked_screen(t, f"{tag} screen {i}")
+    for k in ("after_foreground_status", "after_cold_start_status"):
+        assert "Session ended" in obs[k], (k, obs[k])
+    assert obs["after_cold_start_list"]["locked_card"], obs["after_cold_start_list"]
+    assert obs["proxy"]["rejection_at"], "no rejection answered to GET /v1/session"
+    assert not obs["proxy"]["private_after"], obs["proxy"]
+    assert snap["offline_packages_v2"] == 1 and snap["offline_parts_v2"] == 3, snap
+    assert snap["securestore_entries"]["offline_trip_keys"] == 1, snap
+    record(f"closure-{tag}", "PASS", ev, json.dumps({k: v for k, v in obs.items() if k != "db"})[:6000] + f"; db={json.dumps(snap)}")
+
+
+def step_closure_b(d: Device) -> None:
+    session_only_rejection(d, 401, "UNAUTHENTICATED", "b-401")
+
+
+def step_closure_c(d: Device) -> None:
+    session_only_rejection(d, 403, "SESSION_REVOKED", "c-403")
+
+
+def step_closure_d(d: Device) -> None:
+    """(d) With the session-only rejection still active: pull to refresh, Retry and background/foreground several
+    times. Stays locked; no private request reaches the proxy."""
+    ev: list[str] = []
+    seq: list[dict] = []
+    status = int(C.state.get("d_status", 401))
+    control(rules=[reject_rule(status, "UNAUTHENTICATED" if status == 401 else "SESSION_REVOKED")])
+    mark = proxy_mark()
+    texts = []
+    for i in range(3):
+        pull_to_refresh(d)
+        time.sleep(5)
+        texts.append(d.screen_text())
+        retry = d.find("^Retry loading trips$")
+        if retry:
+            d.shell(f"input tap {retry.center[0]} {retry.center[1]}")
+            d.note("tap 'Retry loading trips'")
+            time.sleep(5)
+            texts.append(d.screen_text())
+        bg_fg(d)
+        time.sleep(6)
+        t = g.full_text(d)
+        texts.append(t)
+        seq.append({"round": i + 1, "retry_button": retry is not None, "status": status_now(d), "list": online_list_state(t)})
+        if i == 0:
+            shot(d, "d-retries-round1", ev)
+    shot(d, "d-retries-after-3-rounds", ev)
+    lines = proxy_since(mark)
+    ev.append(write_proxy_excerpt("d-retries", lines))
+    arrived = [" ".join(a) for a in _events(lines, "ARRIVE")]
+    private = [a for a in arrived if a.split()[1:3] != ["GET", "/v1/session"]]
+    for i, t in enumerate(texts):
+        assert_locked_screen(t, f"d screen {i}")
+    assert all("Session ended" in s["status"] for s in seq), seq
+    assert not private, private
+    record("closure-d-retries", "PASS", ev, json.dumps({"rounds": seq, "arrived": arrived, "private": private})[:6000])
+
+
+def step_closure_e(d: Device) -> None:
+    """(e) The server answers /v1/session 200 again; cold start and foreground WITHOUT Sign in: still locked."""
+    ev: list[str] = []
+    control()
+    mark = proxy_mark()
+    start_app(d)
+    time.sleep(10)
+    st1 = status_now(d)
+    t1 = g.full_text(d)
+    shot(d, "e" + SUFFIX + "-cold-start-session-200-still-locked", ev)
+    bg_fg(d)
+    time.sleep(8)
+    st2 = status_now(d)
+    t2 = g.full_text(d)
+    shot(d, "e" + SUFFIX + "-foreground-session-200-still-locked", ev)
+    lines = proxy_since(mark)
+    ev.append(write_proxy_excerpt("e" + SUFFIX, lines))
+    answered = [" ".join(a) for a in _events(lines, "ANSWERED")]
+    session_200 = [a for a in answered if a.split()[1:4] == ["200", "GET", "/v1/session"]]
+    private = [" ".join(a) for a in _events(lines, "ARRIVE") if list(a[1:3]) != ["GET", "/v1/session"]]
+    snap = snapshot(d)
+    ev.append(save_db("e" + SUFFIX, snap))
+    for t in (t1, t2):
+        assert_locked_screen(t, "e")
+        assert LOCKED in t
+    assert "Session ended" in st1 and "Session ended" in st2, (st1, st2)
+    assert session_200, f"no background /v1/session 200 observed: {answered}"
+    assert not private, private
+    record("closure-e" + SUFFIX, "PASS", ev, f"cold start {st1!r}; foreground {st2!r}; /v1/session 200s {session_200}; "
+           f"private requests {private}; db={json.dumps(snap)}")  # fmt: skip
+
+
+def step_closure_f(d: Device) -> None:
+    """(f) Explicit Sign in (development user qa-owner-a) restores the list and the copy."""
+    ev: list[str] = []
+    control()
+    mark = proxy_mark()
+    before = status_now(d)
+    g.ensure_verified(d)
+    st = status_now(d)
+    time.sleep(4)
+    text = g.full_text(d)
+    vis = online_list_state(text)
+    shot(d, "f" + SUFFIX + "-signed-in-list-restored", ev)
+    g.open_offline_copy_from_list(d)
+    g.read_copy(d)
+    shot(d, "f" + SUFFIX + "-offline-copy-readable", ev)
+    d.back()
+    lines = proxy_since(mark)
+    ev.append(write_proxy_excerpt("f" + SUFFIX, lines))
+    snap = snapshot(d)
+    ev.append(save_db("f" + SUFFIX, snap))
+    assert "Session ended" in before, before
+    assert "Signed in as qa-owner-a." in st, st
+    assert vis["online_card"] and vis["title"] and vis["readable_copy"], vis
+    record("closure-f" + SUFFIX, "PASS", ev, f"before {before!r}; after Sign in {st!r}; list {vis}; offline copy read (Days 1-7, "
+           f"masked bookings); proxy {[ln for ln in lines if 'ARRIVE' in ln][:12]}; db={json.dumps(snap)}")  # fmt: skip
+
+
+def inflight(d: Device, how: str) -> None:
+    """(d, in-flight) GET /v1/trips is delayed 8 s at the proxy and sent while the identity is still established; the
+    /v1/session rejection lands while it is in flight. Its late 200 must not repopulate the list."""
+    ev: list[str] = []
+    control()
+    start_app(d)
+    g.ensure_verified(d)
+    d.scroll_to_top()
+    mark = proxy_mark()
+    control(rules=[reject_rule(401, "UNAUTHENTICATED"), {"path": "/v1/trips", "match": "exact", "method": "GET", "delay": 8}])
+    if how == "cold":
+        d.force_stop()
+        d.launch()  # boot -> offline_trusted -> list load (delayed) + boot verify (401)
+    else:
+        d.shell("input swipe 540 500 540 1700 500")  # pull: GET /v1/trips (delayed)
+        d.note("pull to refresh (GET /v1/trips delayed 8 s)")
+        time.sleep(1.5)
+        bg_fg(d, away=1.5)  # foreground verify -> 401 while the list request is in flight
+    time.sleep(20)
+    st = status_now(d)
+    t = g.full_text(d)
+    shot(d, f"d-inflight-{how}", ev)
+    lines = proxy_since(mark)
+    ev.append(write_proxy_excerpt(f"d-inflight-{how}", lines))
+    rej = requests_after_rejection(lines, 401)
+    trips_arrive = [" ".join(a) for a in _events(lines, "ARRIVE") if a[1:3] == ("GET", "/v1/trips")]
+    trips_answer = [" ".join(a) for a in _events(lines, "ANSWERED") if a[2:4] == ("GET", "/v1/trips")]
+    control()
+    assert_locked_screen(t, f"in-flight {how}")
+    assert "Session ended" in st, st
+    assert not rej["private_after"], rej
+    late = rej["rejection_at"] and any(a.split()[0] > rej["rejection_at"] and a.split()[1] == "200" for a in trips_answer)
+    # recover for the next step
+    g.ensure_verified(d)
+    record(f"closure-d-inflight-{how}", "PASS" if late else "PASS-NO-OVERLAP", ev,
+           json.dumps({"status": st, "list": online_list_state(t), "trips_arrived": trips_arrive, "trips_answered": trips_answer,
+                       "rejection": rej, "late_200_after_rejection": bool(late)}))  # fmt: skip
+
+
+def step_closure_d_inflight_cold(d: Device) -> None:
+    inflight(d, "cold")
+
+
+def step_closure_d_inflight_pull(d: Device) -> None:
+    inflight(d, "pull")
+
+
+STEPS_CLOSURE = {
+    "closure_install": step_closure_install, "closure_a": step_closure_a, "closure_b": step_closure_b,
+    "closure_c": step_closure_c, "closure_d": step_closure_d, "closure_e": step_closure_e, "closure_f": step_closure_f,
+    "closure_d_inflight_cold": step_closure_d_inflight_cold, "closure_d_inflight_pull": step_closure_d_inflight_pull,
+}  # fmt: skip
+
+
 STEPS = {
     "n5_old": step_n5_old, "n5_legacy_fixture": step_n5_legacy_fixture, "n5_upgrade": step_n5_upgrade,
     "n5_recover": step_n5_recover, "d1": step_d1, "d1_no_metro": step_d1_no_metro, "d2_setup": step_d2_setup,
@@ -674,7 +1050,9 @@ def main() -> int:
     ap.add_argument("--serial", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--control", required=True)
-    ap.add_argument("--step", required=True, choices=[*STEPS, "db"])
+    ap.add_argument("--step", required=True, choices=[*STEPS, *STEPS_CLOSURE, "db"])
+    ap.add_argument("--proxy-log", help="fault_proxy.py stdout file (closure steps read request order from it)")
+    ap.add_argument("--suffix", default="", help="closure_e/closure_f: suffix for records and files (e.g. -c403)")
     ap.add_argument("--old-apk")
     ap.add_argument("--new-apk")
     a = ap.parse_args()
@@ -689,6 +1067,9 @@ def main() -> int:
     if a.new_apk:
         C.state["new_apk"] = a.new_apk
     g.C.out, g.C.state, g.C.results, g.C.control = C.out, {"trip_a": C.state.get("trips", {}).get("A1", "")}, {}, C.control
+    global PROXY_LOG, SUFFIX
+    PROXY_LOG = Path(a.proxy_log) if a.proxy_log else None
+    SUFFIX = a.suffix
     d = Device(a.serial, C.out)
     steps_log = C.out / "steps.log"
     shots = sorted(C.out.glob("[0-9][0-9]-*.png"))
@@ -697,7 +1078,17 @@ def main() -> int:
         if a.step == "db":
             print(json.dumps(snapshot(d), indent=2))
             return 0
-        STEPS[a.step](d)
+        per_step = PROXY_LOG is not None  # closure runs: app logcat and proxy lines for every step
+        if per_step:
+            d.adb("logcat", "-c", check=False)
+            step_mark = proxy_mark()
+            d.note(f"step {a.step}{SUFFIX} start; proxy log line {step_mark}")
+        try:
+            {**STEPS, **STEPS_CLOSURE}[a.step](d)
+        finally:
+            if per_step:
+                d.note(f"logcat saved: {save_logcat(d, a.step + SUFFIX)}; proxy saved: "
+                       f"{write_proxy_excerpt('step-' + a.step + SUFFIX, proxy_since(step_mark))}")
         g.C.state["trip_a"] = C.state.get("trips", {}).get("A1", "")
         print(f"STEP {a.step}: PASS")
         return 0

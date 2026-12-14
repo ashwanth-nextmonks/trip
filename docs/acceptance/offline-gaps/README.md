@@ -374,3 +374,81 @@ Evidence: [`final/`](final/) (`results.json`, `steps.log`, numbered screenshots,
 - **Every-open end-date blanking can block the store (acceptance review, Low).** If that `UPDATE` fails on a database already at v3 (disk full, read-only, corrupt page), the store does not open, so offline reading fails too. Proposed fix: keep the v3 upgrade strict and make the every-open pass best-effort.
 - **Owner's local release configs:** with the git-ignored `.env` present, a local production/preview prebuild or `eas build --local` is refused by the guard (it sets `EXPO_PUBLIC_DEV_USER`); use `EXPO_NO_DOTENV=1` or a clean environment.
 - **iOS:** expo-sqlite databases sit under Documents, which device backups include; exclude them from backup before an iOS release.
+
+## 5. WP-OFFLINE-FINAL-CLOSURE: session-only rejection on the final APK (517c64f)
+Native Android run, 2026-12-14 04:18–05:03 (EST). It re-runs the original D2 fault of section 4.3: only `GET /v1/session` is rejected, while `/v1/trips` and every other route keep answering 200 from the real server. It ran against the APK built from the fix commits `cdae709`, `e4e8ab4`, `8a15a37` and `517c64f` (ADR 0004, "Private online data after a rejection"). No application source was changed for this run. Evidence: [`closure/`](closure/). Driver: `apps/mobile/e2e/final_acceptance.py`, new `closure_*` steps, one `--step` at a time, with `--proxy-log`. This is **emulator evidence, not physical-device evidence**.
+
+### 5.1 Build
+| Item | Value |
+|---|---|
+| Commit | `517c64f`, built in a separate detached git worktree (`C:\co-pilot\wt-closure`, `npm ci` there; removed afterwards). The owner's `apps/mobile/android`, `node_modules` and Metro were not touched |
+| Flags | `TRIP_LOCAL_TEST_BUILD=1`, `EXPO_PUBLIC_LOCAL_TEST_BUILD=1`, `EXPO_PUBLIC_APP_VARIANT=development`, `EXPO_PUBLIC_API_URL=http://10.0.2.2:8012`, `EXPO_PUBLIC_DEV_USER=qa-owner-a`, `NODE_ENV=production`; `npx expo prebuild --platform android --no-install`, then `./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=x86_64` (BUILD SUCCESSFUL in 5 m 45 s) |
+| APK | `C:\co-pilot\apk-final\closure-517c64f.apk`, SHA256 `6e4250a9b001e30ba5f233b766bffe38b2955f9bfbbb321bee26097149371959` |
+| Embedded bundle | `assets/index.android.bundle`, SHA256 `bacc68534a946044966a95b06cacf18ff187ac47b7a3cf77ef532d88880b513f`. Contains "Your sign-in is not confirmed" (1) and `10.0.2.2:8012` (1); 0 occurrences of `localhost:8000`, `10.0.2.2:8000` or `10.0.2.2:8081` (`closure/build-info.txt`) |
+| Developer support | generated `MainApplication.getUseDeveloperSupport() = false`; release variant `debuggable` (for `run-as` only) |
+
+### 5.2 Environment
+- **Emulator:** `Pixel_9_wpgaps` (Android 17, API 37), `emulator-5556`, `-no-snapshot-save -memory 6144` (MemTotal 6.0 GB). It was a fresh install, and `debug_http_host` was set to `127.0.0.1:9` (unreachable) before the first launch. The host was otherwise idle during native steps.
+- **Servers:**
+  - Server A: `127.0.0.1:8013`, uvicorn with `APP_ENV=development`. Its own scratch SQLite is `C:\co-pilot\scratch-closure\serverA.db` (`alembic upgrade head`, `scripts/seed_places.py`), and its instance id is `b8b89165-…`.
+  - `fault_proxy.py` on `127.0.0.1:8012`, with control file `C:\co-pilot\scratch-closure\control.json`.
+  - The proxy was restarted once, between (f) and the in-flight variants of (d), to serialise its log output (see 5.4). It used the same control file and log.
+  - The driver set up data directly on :8013 (`X-Dev-User`). Synthetic data only: `qa-owner-a`, the pilot fixture.
+- **Network isolation:** a guest `/proc/net/tcp{,6}` watcher ran for the whole run. It saw **0** sockets to :8081, :8000 or :8091; the app uid 10236 connected only to `10.0.2.2:8012` (`closure/netwatch-summary.txt`).
+- **Owner's environment, unchanged:**
+
+  | | Before | After |
+  |---|---|---|
+  | `adb devices` | `emulator-5554` | `emulator-5554` (`emulator-5556` stopped) |
+  | Metro :8081 | PID 78256 | PID 78256 |
+  | API :8000 | PID 79992 | PID 79992 |
+  | PostgreSQL | service `postgresql-x64-18` Running; postmaster PID 8880 listens on **:7445**; nothing listens on :5432 | same |
+
+  Every adb command used `-s emulator-5556`; `emulator-5554` was never addressed.
+
+### 5.3 Results
+"Private requests after the rejection" comes from the proxy's timestamped `ARRIVE`/`ANSWERED` lines: every request that arrived after the first rejection answer to `GET /v1/session`. Each step also has `logcat-<step>.txt` (app uid only) and `proxy-step-<step>.log`. Results and notes are in `results.json`, `state.json` and `steps.log`.
+
+| # | Scenario | Result | Evidence (`closure/`) |
+|---|---|---|---|
+| a | Setup: A verified, pilot trip published and downloaded | **PASS.** "Signed in as qa-owner-a."; online card with title and "Open trip"; copy readable; 1 package, 3 parts, 1 key, 0 plaintext hits | `01`–`03`, `db-a.json` |
+| b | **Original D2 fault:** only `/v1/session` → 401 `UNAUTHENTICATED`; `/v1/trips` 200 with the title in the body (`fault-shape-check-401.txt`) | **PASS** (details below this table) | `04`–`10`, `proxy-b-401.log`, `db-b-401.json`, `logcat-closure_b.txt` |
+| c | Same with 403 `SESSION_REVOKED` (`fault-shape-check-403.txt`: `/v1/session` 403, `/v1/trips` 200) | **PASS**, as in (b). Rejection at 04:43:14.561, then only 4× `GET /v1/session`; 0 private requests; copy and key kept. Recovery: (e) and (f) again with suffix `-c403` PASS | `19`–`29`, `proxy-c-403.log`, `db-c-403.json`, `*-c403*` |
+| d | Stale responses cannot restore access: 3 rounds of pull to refresh + "Retry loading trips" + background/foreground, with the rejection active | **PASS.** "Session ended…" in every round; no title or online card; the proxy received only 3× `GET /v1/session`, nothing else | `11`, `12`, `proxy-d-retries.log` |
+| d | In-flight, cold start: `GET /v1/trips` delayed 8 s, `/v1/session` 401 | **PASS, with real overlap.** Trips arrived 04:37:44.293; rejection at 04:37:44.302; the trips **200 was answered at 04:37:52.311, after the rejection**. The list was not repopulated, status "Session ended…" | `17`, `proxy-d-inflight-cold.log` |
+| d | In-flight, pull then foreground | **PASS, with real overlap.** Trips arrived 04:40:07.200; rejection at 04:40:10.270; the trips 200 was answered at 04:40:15.220. The list was not repopulated | `18`, `proxy-d-inflight-pull.log` |
+| e | Rule removed (server answers 200 again); cold start and foreground **without** Sign in | **PASS.** Two `/v1/session` 200s (04:30:48, 04:31:49) and still "Session ended…" with the locked card; no private request was sent; copy and key kept | `13`, `14`, `proxy-e.log`, `db-e.json` |
+| f | Explicit Sign in (development user qa-owner-a) | **PASS.** "Signed in as qa-owner-a."; the online list shows the trip; the offline copy opens (Days 1–7, private bookings, masked confirmation); `GET /v1/trips` resumes only after the sign-in's `/v1/session` | `15`, `16`, `proxy-f.log`, `db-f.json` |
+| g | Realistic all-routes rejection (existing `d2_401`, `d2_403`), then explicit Sign in | **PASS** (both). "Session ended…"; package, parts and key kept; a cold start after recovery is still "Session ended"; Sign in → readable | `30`, `31`, `proxy-step-d2_401.log`, `proxy-step-d2_403.log` |
+| h | 403 `FORBIDDEN` on `/v1/session` (permission) | **PASS.** "Using your saved sign-in (qa-owner-a); not confirmed with the server yet."; copy readable | `32` |
+| h | Backend down (proxy upstream dead) / airplane mode | **PASS** (both). The same "Using your saved sign-in…" label after 15 s / 10 s; copy readable | `33`, `34` |
+
+**Scenario (b) details:**
+- **Status:** after background → foreground and after a cold start, "Session ended. Sign in again to open your offline copies."
+- **List:** after foreground, two pulls to refresh and a cold start, it shows only "Your sign-in is not confirmed. Sign in, or try again when you are online.", "Retry loading trips" and the generic "Locked offline copy · About 57 KB". Neither the title nor "Open trip" appears in any text or content-desc of the scrolled list.
+- **Deep links:** `tripcompanion://trip/<id>` shows only the not-confirmed message. `…/offline` shows the generic locked screen. The back stack and a relaunch also show no title, dates, trip id or bookings.
+- **Proxy:** the rejection was answered at 04:22:08.392. Afterwards only 4× `GET /v1/session` arrived, **0 private requests**, and no non-session answer was in flight.
+- **Database:** 1 package, 3 parts, **1 trip key**, binding kept, 0 plaintext hits.
+
+**Logcat** (16 app-uid files): 0 occurrences of the title, trip id, booking names, confirmation, `qa-owner-a` or `X-Dev-User`. 0 `ReactNativeJS` errors or warnings, 0 fatal exceptions or ANRs.
+
+**Answers to the closure questions:**
+- **Did the original session-only rejection pass?** Yes, for both 401 and 403.
+- **Did any private request reach the proxy after a rejection?** None, in any scenario. The only late private traffic was the two delayed `/v1/trips` requests sent *before* the rejection. Their 200 answers arrived after it and were not shown.
+- **Were the copy and key preserved?** Yes, in every rejection scenario.
+- **Did explicit sign-in restore access?** Yes, and only explicit sign-in did; background 200s did not.
+
+### 5.4 Test-tooling changes and limitations
+- **`fault_proxy.py`, test only:**
+  - It now logs `proxy ARRIVE <time> METHOD PATH` and `proxy ANSWERED <time> STATUS METHOD PATH`.
+  - It writes each line under a lock. Before the restart, concurrent threads merged 5 line pairs in `C:\co-pilot\scratch-closure\proxy.log`. All 5 lie before (b)'s rejection or after (f)'s sign-in, none inside a rejected window.
+  - The driver's parser splits merged lines, and the counts were re-checked: 65 `ARRIVE` events = 65 raw occurrences. (b), (d) and (e) re-analysed with the fixed parser gave the same results.
+- **Driver:**
+  - New `closure_*` steps.
+  - `--proxy-log` gives per-step app logcat (`logcat --uid`, uid from `cmd package list packages -U`, because API 37 `dumpsys` has no `userId=`) and per-step proxy excerpts. The first file, `logcat-closure_install.txt`, was re-captured by uid after this fix.
+  - `--suffix` lets (e)/(f) run again after (c). Existing steps are unchanged.
+- **Discarding the late answer, per layer:** natively, the late `/v1/trips` 200 not showing is the combined effect of the api client's discard (`SessionLockedError`) and `useLoad`'s generation drop. This run cannot tell which layer discarded it; Jest covers them separately (`sessionRejectionGate.test.tsx`).
+- **Not covered here:**
+  - An **emulator** only, not a physical device: no hardware keystore, reboot, real TalkBack speech or OEM networking.
+  - **iOS** was not built.
+  - The in-flight variant was run with a 401 only, not a 403.

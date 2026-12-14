@@ -1,0 +1,100 @@
+# filter: uid 10236
+--------- beginning of main
+12-14 04:49:59.125 E/ViewRootImpl(17164): Attempt to call method from wrong thread. This will throw an exception in a future version.
+12-14 04:49:59.125 E/ViewRootImpl(17164): android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views. Expected: main Calling: mqt_v_js
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewRootImpl.newCalledFromWrongThreadException(ViewRootImpl.java:12232)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewRootImpl.checkThreadCompat(ViewRootImpl.java:12270)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewRootImpl.scheduleTraversals(ViewRootImpl.java:3343)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewRootImpl.invalidate(ViewRootImpl.java:2899)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewRootImpl.onDescendantInvalidated(ViewRootImpl.java:2887)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.invalidateChild(ViewGroup.java:6254)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.View.invalidateInternal(View.java:21396)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.View.invalidate(View.java:21356)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.addView(ViewGroup.java:5258)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.view.ViewGroup.addView(ViewGroup.java:5199)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:501)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.swmansion.rnscreens.Screen.startRemovalTransition(Screen.kt:463)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.swmansion.rnscreens.NativeProxy.notifyScreenRemoved(NativeProxy.kt:64)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.facebook.jni.NativeRunnable.run(Native Method)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.os.Handler.handleCallback(Handler.java:1082)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.os.Handler.dispatchMessage(Handler.java:126)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.facebook.react.bridge.queue.MessageQueueThreadHandler.dispatchMessage(MessageQueueThreadHandler.kt:21)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.os.Looper.loopOnce(Looper.java:295)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at android.os.Looper.loop(Looper.java:398)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.startNewBackgroundThread$lambda$1(MessageQueueThreadImpl.kt:175)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.$r8$lambda$ldnZnqelhYFctGaUKkOKYj5rxo4(MessageQueueThreadImpl.kt:0)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-14 04:49:59.125 E/ViewRootImpl(17164): 	at java.lang.Thread.run(Thread.java:1571)
+12-14 04:49:59.216 W/[RNScreens](17164): backTitleVisible prop is not available on Android
+12-14 04:49:59.216 W/[RNScreens](17164): backTitleFontFamily prop is not available on Android
+12-14 04:49:59.216 W/[RNScreens](17164): disableBackButtonMenu prop is not available on Android
+12-14 04:49:59.216 W/[RNScreens](17164): largeTitleFontFamily prop is not available on Android
+12-14 04:49:59.217 W/[RNScreens](17164): largeTitleFontWeight prop is not available on Android
+12-14 04:49:59.217 W/[RNScreens](17164): largeTitleHideShadow prop is not available on Android
+12-14 04:49:59.241 W/[RNScreens](17164): backTitleVisible prop is not available on Android
+12-14 04:49:59.241 W/[RNScreens](17164): backTitleFontFamily prop is not available on Android
+12-14 04:49:59.241 W/[RNScreens](17164): disableBackButtonMenu prop is not available on Android
+12-14 04:49:59.241 W/[RNScreens](17164): largeTitleFontFamily prop is not available on Android
+12-14 04:49:59.242 W/[RNScreens](17164): largeTitleFontWeight prop is not available on Android
+12-14 04:49:59.242 W/[RNScreens](17164): largeTitleHideShadow prop is not available on Android
+12-14 04:49:59.342 E/unknown:StateWrapperImpl(17164): Race between StateWrapperImpl destruction and updateState
+12-14 04:49:59.657 I/aitripcompanion(17164): Background young concurrent mark compact GC freed 7376KB AllocSpace bytes, 12(608KB) LOS objects, 46% free, 9366KB/17MB, paused 2.079ms,22.359ms total 75.836ms
+12-14 04:50:16.185 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:16.213 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:16.247 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:16.280 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:18.636 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:18.672 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:18.721 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:18.756 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:18.802 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:21.142 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:21.187 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:21.222 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:21.252 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:21.285 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:21.313 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:39.630 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:39.663 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:39.696 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:42.121 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:42.160 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:42.204 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:44.613 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:44.646 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:44.679 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:44.713 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:50:44.746 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:51:07.620 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:51:10.104 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:51:10.155 E/SwipeRefreshLayout(17164): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 04:51:14.405 W/aitripcompanion(17164): Cleared Reference was only reachable from finalizer (only reported once)
+12-14 04:51:14.425 I/aitripcompanion(17164): Background concurrent mark compact GC freed 8048KB AllocSpace bytes, 0(0B) LOS objects, 49% free, 9381KB/18MB, paused 1.957ms,15.677ms total 43.312ms
+12-14 04:51:17.482 W/[RNScreens](17164): backTitleVisible prop is not available on Android
+12-14 04:51:17.482 W/[RNScreens](17164): backTitleFontFamily prop is not available on Android
+12-14 04:51:17.482 W/[RNScreens](17164): disableBackButtonMenu prop is not available on Android
+12-14 04:51:17.482 W/[RNScreens](17164): largeTitleFontFamily prop is not available on Android
+12-14 04:51:17.482 W/[RNScreens](17164): largeTitleFontWeight prop is not available on Android
+12-14 04:51:17.482 W/[RNScreens](17164): largeTitleHideShadow prop is not available on Android
+12-14 04:51:47.109 W/HWUI    (17164): dequeueBuffer failed, error = -110; switching to fallback
+12-14 04:51:47.123 I/Choreographer(17164): Skipped 239 frames!  The application may be doing too much work on its main thread.
+12-14 04:51:48.991 I/Choreographer(17164): Skipped 111 frames!  The application may be doing too much work on its main thread.
+12-14 04:51:49.033 I/HWUI    (17164): Davey! duration=5894ms; Flags=0, FrameTimelineVsyncId=1032066, IntendedVsync=2066907234182, Vsync=2066907234182, InputEventId=0, HandleInputStart=2066910281200, AnimationStart=2066910330100, PerformTraversalsStart=2066911013400, DrawStart=2066911174700, FrameDeadline=2066940567514, FrameStartTime=2066910183300, FrameInterval=16666666, WorkloadTarget=16666666, AnimationTime=2066907234182, AnimationCounter=-1, SyncQueued=2066911930900, SyncStart=2066912053000, IssueDrawCommandsStart=2066912229700, SwapBuffers=2066913788200, FrameCompleted=2072802289000, DequeueBufferDuration=0, QueueBufferDuration=0, GpuCompleted=2072802289000, SwapBuffersCompleted=2070934426300, DisplayPresentTime=0, CommandSubmissionCompleted=2066913788200, 
+12-14 04:51:49.063 I/HWUI    (17164): Davey! duration=1927ms; Flags=0, FrameTimelineVsyncId=1032074, IntendedVsync=2066923900848, Vsync=2066923900848, InputEventId=0, HandleInputStart=2066925804500, AnimationStart=2066925827600, PerformTraversalsStart=2066926424300, DrawStart=2066926591400, FrameDeadline=2072823900612, FrameStartTime=2066925789000, FrameInterval=16666666, WorkloadTarget=16666666, AnimationTime=2066923900848, AnimationCounter=-1, SyncQueued=2066927270500, SyncStart=2070934705900, IssueDrawCommandsStart=2070935221000, SwapBuffers=2070935455400, FrameCompleted=2072858813000, DequeueBufferDuration=1865158900, QueueBufferDuration=233200, GpuCompleted=2072858813000, SwapBuffersCompleted=2072802669100, DisplayPresentTime=0, CommandSubmissionCompleted=2070935455400, 
+12-14 04:51:50.502 I/aitripcompanion(17164): Background young concurrent mark compact GC freed 7856KB AllocSpace bytes, 3(192KB) LOS objects, 42% free, 10MB/18MB, paused 1.521ms,12.925ms total 32.432ms
+12-14 04:52:23.801 I/aitripcompanion(17164): Background concurrent mark compact GC freed 8064KB AllocSpace bytes, 0(0B) LOS objects, 49% free, 10MB/20MB, paused 1.489ms,13.867ms total 43.370ms
+

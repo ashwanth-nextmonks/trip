@@ -1,0 +1,60 @@
+proxy ARRIVE 04:19:00.910 GET /v1/trips
+proxy ARRIVE 04:19:00.916 GET /v1/session
+proxy ANSWERED 04:19:00.921 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -proxy ANSWERED 04:19:00.925 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 04:19:16.887 GET /v1/session
+proxy ANSWERED 04:19:16.893 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 04:19:28.378 GET /v1/sessionproxy ARRIVE 04:19:28.378 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368
+proxy ANSWERED 04:19:28.386 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ANSWERED 04:19:28.395 200 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368
+proxy GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368 "GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368 HTTP/1.1" 200 -
+proxy ARRIVE 04:19:29.376 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/versions/b3813dcb-8470-4412-a745-f58b6b71d77f
+proxy ANSWERED 04:19:29.383 200 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/versions/b3813dcb-8470-4412-a745-f58b6b71d77f
+proxy GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/versions/b3813dcb-8470-4412-a745-f58b6b71d77f "GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/versions/b3813dcb-8470-4412-a745-f58b6b71d77f HTTP/1.1" 200 -
+proxy ARRIVE 04:19:47.865 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package
+proxy ANSWERED 04:19:47.923 200 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package
+proxy GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package "GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package HTTP/1.1" 200 -
+proxy ARRIVE 04:19:48.863 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/itinerary?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119
+proxy ANSWERED 04:19:48.906 200 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/itinerary?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119
+proxy GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/itinerary?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119 "GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/itinerary?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119 HTTP/1.1" 200 -
+proxy ARRIVE 04:19:49.861 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/places?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119
+proxy ANSWERED 04:19:49.903 200 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/places?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119
+proxy GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/places?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119 "GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/places?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119 HTTP/1.1" 200 -
+proxy ARRIVE 04:19:50.861 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/bookings?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119
+proxy ANSWERED 04:19:50.886 200 GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/bookings?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119
+proxy GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/bookings?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119 "GET /v1/trips/ba8599dd-2490-47b0-9dfa-0a7945088368/offline-package/parts/bookings?package_id=ddf0258ac0e20119c3b3c2ed4cbe3d4e00c33bf79d9846a6e4b963b1c0afd119 HTTP/1.1" 200 -
+proxy ARRIVE 04:19:54.361 GET /v1/trips
+proxy ANSWERED 04:19:54.370 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:01.875 GET /v1/tripsproxy ARRIVE 04:20:01.875 GET /v1/session
+proxy ANSWERED 04:20:01.888 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ANSWERED 04:20:01.889 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:17.842 GET /v1/trips
+proxy ANSWERED 04:20:17.852 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:20.346 GET /v1/trips
+proxy ANSWERED 04:20:20.355 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:22.839 GET /v1/trips
+proxy ANSWERED 04:20:22.848 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:25.337 GET /v1/trips
+proxy ANSWERED 04:20:25.347 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:43.322 GET /v1/trips
+proxy ANSWERED 04:20:43.342 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:45.492 GET /v1/trips
+proxy ANSWERED 04:20:45.500 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:47.989 GET /v1/trips
+proxy ANSWERED 04:20:47.998 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:20:49.489 GET /v1/trips
+proxy ANSWERED 04:20:49.497 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -

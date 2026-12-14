@@ -1,0 +1,59 @@
+proxy ARRIVE 04:42:10.165 GET /v1/session
+proxy ANSWERED 04:42:10.171 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 04:42:10.614 GET /v1/trips
+proxy ANSWERED 04:42:10.623 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:26.097 GET /v1/trips
+proxy ANSWERED 04:42:26.115 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:29.095 GET /v1/trips
+proxy ANSWERED 04:42:29.104 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:31.595 GET /v1/trips
+proxy ANSWERED 04:42:31.603 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:34.091 GET /v1/trips
+proxy ANSWERED 04:42:34.110 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:36.586 GET /v1/trips
+proxy ANSWERED 04:42:36.595 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:39.087 GET /v1/trips
+proxy ANSWERED 04:42:39.095 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:42.585 GET /v1/trips
+proxy ANSWERED 04:42:42.593 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:42:45.079 GET /v1/trips
+proxy ANSWERED 04:42:45.087 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:43:03.061 GET /v1/trips
+proxy ANSWERED 04:43:03.070 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:43:05.559 GET /v1/trips
+proxy ANSWERED 04:43:05.577 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:43:08.058 GET /v1/trips
+proxy ANSWERED 04:43:08.067 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 04:43:14.553 GET /v1/session
+proxy RULE 403 GET /v1/session
+proxy ANSWERED 04:43:14.561 403 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 403 -
+proxy ARRIVE 04:45:21.439 GET /v1/session
+proxy RULE 403 GET /v1/session
+proxy ANSWERED 04:45:21.440 403 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 403 -
+proxy ARRIVE 04:46:17.378 GET /v1/session
+proxy RULE 403 GET /v1/session
+proxy ANSWERED 04:46:17.379 403 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 403 -
+proxy ARRIVE 04:46:37.854 GET /v1/session
+proxy RULE 403 GET /v1/session
+proxy ANSWERED 04:46:37.854 403 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 403 -
+proxy ARRIVE 04:46:58.336 GET /v1/session
+proxy RULE 403 GET /v1/session
+proxy ANSWERED 04:46:58.336 403 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 403 -

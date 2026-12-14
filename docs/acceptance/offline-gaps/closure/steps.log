@@ -1,0 +1,107 @@
+[04:18:01] step closure_install start; proxy log line 3
+[04:18:13] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:18:29] screenshot 01-closure-fresh-install.png
+[04:18:29] logcat saved: logcat-closure_install.txt; proxy saved: proxy-step-closure_install.log
+[04:18:53] step closure_a start; proxy log line 12
+[04:18:58] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:19:16] tap '^Sign in as this development user$'
+[04:19:41] tap '^(Download trip for offline use|Refresh offline copy)$'
+[04:19:55] screenshot 02-d2-verified-downloaded.png
+[04:19:59] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:20:50] screenshot 03-closure-a-online-list-visible.png
+[04:20:51] logcat saved: logcat-closure_a.txt; proxy saved: proxy-step-closure_a.log
+[04:20:59] step closure_b start; proxy log line 75
+[04:21:03] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:22:04] screenshot 04-b-401-before-verified-list.png
+[04:22:04] rule: ONLY GET /v1/session -> 401 UNAUTHENTICATED; every other route forwarded to server A
+[04:22:57] screenshot 05-b-401-after-foreground.png
+[04:23:08] pull to refresh
+[04:23:26] pull to refresh
+[04:23:35] screenshot 06-b-401-after-pull-to-refresh.png
+[04:24:09] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:25:03] screenshot 07-b-401-after-cold-start.png
+[04:25:12] screenshot 08-b-401-deeplink-trip.png
+[04:25:32] screenshot 09-b-401-deeplink-offline.png
+[04:26:17] screenshot 10-b-401-after-back-navigation.png
+[04:26:18] logcat saved: logcat-closure_b.txt; proxy saved: proxy-step-closure_b.log
+[04:26:38] step closure_d start; proxy log line 144
+[04:26:49] pull to refresh
+[04:26:58] tap 'Retry loading trips'
+[04:28:00] screenshot 11-d-retries-round1.png
+[04:28:11] pull to refresh
+[04:28:21] tap 'Retry loading trips'
+[04:29:29] pull to refresh
+[04:29:38] tap 'Retry loading trips'
+[04:30:40] screenshot 12-d-retries-after-3-rounds.png
+[04:30:40] logcat saved: logcat-closure_d.txt; proxy saved: proxy-step-closure_d.log
+[04:30:42] step closure_e start; proxy log line 156
+[04:30:45] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:31:46] screenshot 13-e-cold-start-session-200-still-locked.png
+[04:32:42] screenshot 14-e-foreground-session-200-still-locked.png
+[04:32:43] logcat saved: logcat-closure_e.txt; proxy saved: proxy-step-closure_e.log
+[04:32:44] step closure_f start; proxy log line 162
+[04:33:08] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[04:34:21] screenshot 15-f-signed-in-list-restored.png
+[04:34:27] tap 'Open offline copy: vegas-pilot-2026'
+[04:36:04] screenshot 16-f-offline-copy-readable.png
+[04:36:06] logcat saved: logcat-closure_f.txt; proxy saved: proxy-step-closure_f.log
+[04:36:57] step closure_d_inflight_cold start; proxy log line 205
+[04:37:02] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:38:44] screenshot 17-d-inflight-cold.png
+[04:39:00] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[04:39:24] logcat saved: logcat-closure_d_inflight_cold.txt; proxy saved: proxy-step-closure_d_inflight_cold.log
+[04:39:25] step closure_d_inflight_pull start; proxy log line 261
+[04:39:29] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:40:06] pull to refresh (GET /v1/trips delayed 8 s)
+[04:41:13] screenshot 18-d-inflight-pull.png
+[04:41:29] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[04:41:53] logcat saved: logcat-closure_d_inflight_pull.txt; proxy saved: proxy-step-closure_d_inflight_pull.log
+[04:42:04] step closure_c start; proxy log line 317
+[04:42:07] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:43:10] screenshot 19-c-403-before-verified-list.png
+[04:43:10] rule: ONLY GET /v1/session -> 403 SESSION_REVOKED; every other route forwarded to server A
+[04:44:07] screenshot 20-c-403-after-foreground.png
+[04:44:17] pull to refresh
+[04:44:36] pull to refresh
+[04:44:45] screenshot 21-c-403-after-pull-to-refresh.png
+[04:45:18] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:46:17] screenshot 22-c-403-after-cold-start.png
+[04:46:25] screenshot 23-c-403-deeplink-trip.png
+[04:46:46] screenshot 24-c-403-deeplink-offline.png
+[04:47:35] screenshot 25-c-403-after-back-navigation.png
+[04:47:36] logcat saved: logcat-closure_c.txt; proxy saved: proxy-step-closure_c.log
+[04:47:37] step closure_e-c403 start; proxy log line 383
+[04:47:41] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:48:38] screenshot 26-e-c403-cold-start-session-200-still-locked.png
+[04:49:34] screenshot 27-e-c403-foreground-session-200-still-locked.png
+[04:49:35] logcat saved: logcat-closure_e-c403.txt; proxy saved: proxy-step-closure_e-c403.log
+[04:49:36] step closure_f-c403 start; proxy log line 389
+[04:49:59] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[04:51:12] screenshot 28-f-c403-signed-in-list-restored.png
+[04:51:18] tap 'Open offline copy: vegas-pilot-2026'
+[04:53:01] screenshot 29-f-c403-offline-copy-readable.png
+[04:53:03] logcat saved: logcat-closure_f-c403.txt; proxy saved: proxy-step-closure_f-c403.log
+[04:53:16] step d2_401 start; proxy log line 434
+[04:53:20] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:53:44] screenshot 30-d2-401-UNAUTHENTICATED.png
+[04:54:33] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:55:01] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[04:56:09] logcat saved: logcat-d2_401.txt; proxy saved: proxy-step-d2_401.log
+[04:56:10] step d2_403 start; proxy log line 499
+[04:56:13] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:56:38] screenshot 31-d2-403-SESSION_REVOKED.png
+[04:57:23] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[04:57:51] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[04:58:59] logcat saved: logcat-d2_403.txt; proxy saved: proxy-step-d2_403.log
+[04:59:00] step d2_403_permission start; proxy log line 567
+[04:59:04] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[05:00:13] screenshot 32-d2-403-permission.png
+[05:00:14] logcat saved: logcat-d2_403_permission.txt; proxy saved: proxy-step-d2_403_permission.log
+[05:00:14] step d2_backend_down start; proxy log line 604
+[05:00:20] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[05:00:59] screenshot 33-d2-backend-down.png
+[05:01:44] logcat saved: logcat-d2_backend_down.txt; proxy saved: proxy-step-d2_backend_down.log
+[05:01:45] step d2_network_down start; proxy log line 1144
+[05:01:52] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[05:02:25] screenshot 34-d2-network-down.png
+[05:03:13] logcat saved: logcat-d2_network_down.txt; proxy saved: proxy-step-d2_network_down.log

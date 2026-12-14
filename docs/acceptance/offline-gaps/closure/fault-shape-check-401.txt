@@ -1,0 +1,3 @@
+# 2026-12-14T04:26:32-05:00 control.json: {"rules": [{"path": "/v1/session", "match": "exact", "status": 401, "body": {"detail": {"code": "UNAUTHENTICATED", "message": "synthetic"}}}]}
+GET /v1/session via proxy :8012 as qa-owner-a -> HTTP 401; body bytes 63; contains title: 0
+GET /v1/trips via proxy :8012 as qa-owner-a -> HTTP 200; body bytes 299; contains title: 1

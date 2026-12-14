@@ -1,0 +1,187 @@
+# filter: uid 10236
+--------- beginning of main
+12-14 04:30:42.675 I/Zygote  ( 9422): Process 9422 created for com.example.aitripcompanion
+12-14 04:30:42.676 I/aitripcompanion( 9422): Late-enabling -Xcheck:jni
+12-14 04:30:42.698 I/aitripcompanion( 9422): Using generational CollectorTypeCMC GC.
+12-14 04:30:42.699 W/aitripcompanion( 9422): Unexpected CPU variant for x86: x86_64.
+12-14 04:30:42.699 W/aitripcompanion( 9422): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-14 04:30:42.708 D/nativeloader( 9422): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-14 04:30:43.434 D/nativeloader( 9422): Configuring clns-9 for other apk /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/lib/x86_64:/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.example.aitripcompanion
+--------- beginning of system
+12-14 04:30:43.449 D/ActivityThread( 9422): Set OS env TMPDIR to /data/user/0/com.example.aitripcompanion/cache
+12-14 04:30:43.452 V/GraphicsEnvironment( 9422): Currently set values for:
+12-14 04:30:43.452 V/GraphicsEnvironment( 9422):   angle_gl_driver_selection_pkgs=[]
+12-14 04:30:43.452 V/GraphicsEnvironment( 9422):   angle_gl_driver_selection_values=[]
+12-14 04:30:43.452 V/GraphicsEnvironment( 9422): com.example.aitripcompanion is not listed in per-application setting
+12-14 04:30:43.452 V/GraphicsEnvironment( 9422): No special selections for ANGLE, returning default driver choice
+12-14 04:30:43.454 V/GraphicsEnvironment( 9422): Neither updatable production driver nor prerelease driver is supported.
+12-14 04:30:43.845 W/SoLoader( 9422): Initializing SoLoader: 0
+12-14 04:30:43.849 W/SoLoader( 9422): Recording new base apk path: /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk
+12-14 04:30:43.849 W/SoLoader( 9422): Previously recorded 0 base apk paths.
+12-14 04:30:43.854 I/SoLoader( 9422): Preparing SO source: DirectorySoSource[root = /vendor/lib64 flags = 2]
+12-14 04:30:43.854 I/SoLoader( 9422): Preparing SO source: DirectorySoSource[root = /system/lib64 flags = 2]
+12-14 04:30:43.854 I/SoLoader( 9422): Preparing SO source: DirectApkSoSource[root = [/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64]]
+12-14 04:30:43.905 I/SoLoader( 9422): Preparing SO source: ApplicationSoSource[DirectorySoSource[root = /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/lib/x86_64 flags = 0]]
+12-14 04:30:43.905 I/SoLoader( 9422): init finish: 4 SO sources prepared
+12-14 04:30:43.906 W/SoLoader( 9422): SoLoader initialized: 8
+12-14 04:30:43.981 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libc++_shared.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.015 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libjsi.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.042 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libfbjni.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.055 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libreactnative.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Entering merged library JNI_OnLoad.
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing 12 pre-merged libs (including stub)
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libfabricjni_so.  onload_func: 0x764c872afba0
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libreact_devsupportjni_so.  onload_func: 0x764c8738b530
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x764c8739e0a0
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x764c873c4fa0
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libreactnativeblob_so.  onload_func: 0x764c8746ca50
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libreactnativejni_so.  onload_func: 0x764c874878c0
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libreactnativejni_common_so.  onload_func: 0x764c8748e150
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register librninstance_so.  onload_func: 0x764c874ac450
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libturbomodulejsijni_so.  onload_func: 0x764c87557b80
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libuimanagerjni_so.  onload_func: 0x764c8755fab0
+12-14 04:30:44.056 D/jni_lib_merge( 9422): Preparing to register libyoga_so.  onload_func: 0x764c87567130
+12-14 04:30:44.056 D/jni_lib_merge( 9422): About to register 11 actual methods.
+12-14 04:30:44.069 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libreact_codegen_rnscreens.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Entering merged library JNI_OnLoad.
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing 12 pre-merged libs (including stub)
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libfabricjni_so.  onload_func: 0x764c872afba0
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libreact_devsupportjni_so.  onload_func: 0x764c8738b530
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x764c8739e0a0
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x764c873c4fa0
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libreactnativeblob_so.  onload_func: 0x764c8746ca50
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libreactnativejni_so.  onload_func: 0x764c874878c0
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libreactnativejni_common_so.  onload_func: 0x764c8748e150
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register librninstance_so.  onload_func: 0x764c874ac450
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libturbomodulejsijni_so.  onload_func: 0x764c87557b80
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libuimanagerjni_so.  onload_func: 0x764c8755fab0
+12-14 04:30:44.069 D/jni_lib_merge( 9422): Preparing to register libyoga_so.  onload_func: 0x764c87567130
+12-14 04:30:44.069 D/jni_lib_merge( 9422): About to register 11 actual methods.
+12-14 04:30:44.077 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libreact_codegen_safeareacontext.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.079 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libappmodules.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.100 I/DisplayManager( 9422): Choreographer implicitly registered for the refresh rate.
+12-14 04:30:44.175 I/GFXSTREAM( 9422): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-14 04:30:44.176 I/GFXSTREAM( 9422): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-14 04:30:44.214 W/libc    ( 9422): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 04:30:44.222 W/HWUI    ( 9422): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-14 04:30:44.222 W/HWUI    ( 9422): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 04:30:44.289 D/AppCompatDelegate( 9422): Checking for metadata for AppLocalesMetadataHolderService : Service not found
+12-14 04:30:44.513 W/unknown:BridgelessReact( 9422): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 04:30:44.513 W/unknown:BridgelessReact( 9422): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 04:30:44.514 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 04:30:44.515 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactInstanceTask(): Start
+12-14 04:30:44.515 W/unknown:BridgelessReact( 9422): ReactHost{0}.getJSBundleLoader()
+12-14 04:30:44.517 D/CompatChangeReporter( 9422): Compat change id reported: 377864165; UID 10236; state: ENABLED
+12-14 04:30:44.518 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactContext(): Creating BridgelessReactContext
+12-14 04:30:44.523 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactInstanceTask(): Creating ReactInstance
+12-14 04:30:44.550 I/aitripcompanion( 9422): hiddenapi: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (runtime_flags=0, domain=platform, api=unsupported) from Landroidx/appcompat/widget/ViewUtils; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 04:30:44.570 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libhermes.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.570 W/WindowOnBackDispatcher( 9422): OnBackInvokedCallback is not enabled for the application.
+12-14 04:30:44.570 W/WindowOnBackDispatcher( 9422): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 04:30:44.575 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libhermestooling.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:44.576 D/jni_lib_merge( 9422): Entering merged library JNI_OnLoad.
+12-14 04:30:44.576 D/jni_lib_merge( 9422): Preparing 4 pre-merged libs (including stub)
+12-14 04:30:44.576 D/jni_lib_merge( 9422): Preparing to register libhermes_executor_so.  onload_func: 0x764d63296730
+12-14 04:30:44.576 D/jni_lib_merge( 9422): Preparing to register libhermesinstancejni_so.  onload_func: 0x764d6329ddb0
+12-14 04:30:44.576 D/jni_lib_merge( 9422): Preparing to register libjsijniprofiler_so.  onload_func: 0x764d6329e540
+12-14 04:30:44.576 D/jni_lib_merge( 9422): About to register 3 actual methods.
+12-14 04:30:44.584 W/unknown:BridgelessReact( 9422): ReactHost{0}.onHostResume(activity)
+12-14 04:30:44.584 W/unknown:BridgelessReact( 9422): ReactContext.onHostResume()
+12-14 04:30:44.593 W/HWUI    ( 9422): Unknown dataspace 0
+12-14 04:30:44.618 D/VRI[MainActivity]( 9422): WindowInsets changed: 1080x2424 statusBars:[0,142,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,174,0,84] 
+12-14 04:30:44.619 W/libc    ( 9422): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 04:30:44.631 D/WindowOnBackDispatcher( 9422): setTopOnBackInvokedCallback (unwrapped): android.view.ViewRootImpl$$ExternalSyntheticLambda14@d06b339
+12-14 04:30:44.638 D/WindowOnBackDispatcher( 9422): setOnBackInvokedCallbackInfo: android.view.ViewRootImpl$$ExternalSyntheticLambda14@d06b339
+12-14 04:30:44.641 I/Surface ( 9422): Creating surface for consumer unnamed-9422-0 with slotExpansion=1 for 64 slots
+12-14 04:30:44.642 I/Surface ( 9422): Creating surface for consumer VRI[MainActivity]#0(BLAST Consumer)0 with slotExpansion=1 for 64 slots
+12-14 04:30:44.807 D/InsetsController( 9422): hide(ime())
+12-14 04:30:44.807 I/ImeTracker( 9422): com.example.aitripcompanion:e9fe41fb: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 04:30:45.095 I/ExpoModulesCore( 9422): ✅ AppContext was initialized
+12-14 04:30:45.147 I/HWUI    ( 9422): Using FreeType backend (prop=Auto)
+12-14 04:30:45.173 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactInstanceTask(): Loading JS Bundle
+12-14 04:30:45.173 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)
+12-14 04:30:45.174 W/unknown:BridgelessReact( 9422): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 04:30:45.176 W/unknown:BridgelessReact( 9422): ReactContext.onHostResume()
+12-14 04:30:45.176 W/unknown:BridgelessReact( 9422): ReactHost{0}.getOrCreateReactInstanceTask(): Executing ReactInstanceEventListeners
+12-14 04:30:45.237 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libexpo-modules-core.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:45.399 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaProviderManager
+12-14 04:30:45.409 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.uimanager.LayoutShadowNode
+12-14 04:30:45.417 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.SearchBarManager
+12-14 04:30:45.420 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenFooterManager
+12-14 04:30:45.424 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabScreenViewManager
+12-14 04:30:45.426 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenContainerViewManager
+12-14 04:30:45.427 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabsHostViewManager
+12-14 04:30:45.428 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ModalScreenViewManager
+12-14 04:30:45.432 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderConfigViewManager
+12-14 04:30:45.434 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenContentWrapperManager
+12-14 04:30:45.435 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewManager
+12-14 04:30:45.439 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewShadowNode
+12-14 04:30:45.441 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenViewManager
+12-14 04:30:45.442 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderSubviewManager
+12-14 04:30:45.443 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackViewManager
+12-14 04:30:45.490 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewManager
+12-14 04:30:45.491 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewShadowNode
+12-14 04:30:45.499 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.modal.ReactModalHostManager
+12-14 04:30:45.507 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageViewManager
+12-14 04:30:45.507 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageShadowNode
+12-14 04:30:45.515 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.progressbar.ReactProgressBarViewManager
+12-14 04:30:45.517 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.progressbar.ProgressBarShadowNode
+12-14 04:30:45.526 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollViewManager
+12-14 04:30:45.541 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.image.ReactImageManager
+12-14 04:30:45.551 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.ReactTextViewManager
+12-14 04:30:45.556 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.ReactTextShadowNode
+12-14 04:30:45.563 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollContainerViewManager
+12-14 04:30:45.566 I/aitripcompanion( 9422): Compiler allocated 5559KB to compile void android.view.ViewRootImpl.performTraversals(long)
+12-14 04:30:45.569 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.unimplementedview.ReactUnimplementedViewManager
+12-14 04:30:45.577 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.scroll.ReactScrollViewManager
+12-14 04:30:45.584 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.view.ReactViewManager
+12-14 04:30:45.591 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.drawer.ReactDrawerLayoutManager
+12-14 04:30:45.598 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchManager
+12-14 04:30:45.600 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchShadowNode
+12-14 04:30:45.604 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextViewManager
+12-14 04:30:45.605 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextShadowNode
+12-14 04:30:45.613 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.swiperefresh.SwipeRefreshLayoutManager
+12-14 04:30:45.617 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextManager
+12-14 04:30:45.617 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextShadowNode
+12-14 04:30:45.625 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputManager
+12-14 04:30:45.631 W/unknown:ViewManagerPropertyUpdater( 9422): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputShadowNode
+12-14 04:30:45.648 W/BridgelessReactContext( 9422): [WARNING] Bridgeless doesn't support CatalystInstance. Accessing an API that's not part of the new architecture is not encouraged usage.
+12-14 04:30:45.681 I/ExpoModulesCore( 9422): ✅ JSI interop was installed
+12-14 04:30:45.694 I/ExpoModulesCore( 9422): ✅ Constants were exported
+12-14 04:30:45.756 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/librnscreens.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes17.dex): ok
+12-14 04:30:45.763 I/ReactNativeJS( 9422): Running "main"
+12-14 04:30:46.939 D/nativeloader( 9422): Load /data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!/lib/x86_64/libexpo-sqlite.so using class loader ns clns-9 (caller=/data/app/~~u-7CiyktfWoaP25B1FwmjA==/com.example.aitripcompanion-hj-NLD6xDTfWn0wjZYbc9Q==/base.apk!classes22.dex): ok
+12-14 04:30:47.038 I/aitripcompanion( 9422): hiddenapi: Accessing hidden field Landroid/widget/ScrollView;->mScroller:Landroid/widget/OverScroller; (runtime_flags=0, domain=platform, api=unsupported) from Lcom/facebook/react/views/scroll/ReactScrollView; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 04:30:47.064 W/[RNScreens]( 9422): backTitleVisible prop is not available on Android
+12-14 04:30:47.064 W/[RNScreens]( 9422): backTitleFontFamily prop is not available on Android
+12-14 04:30:47.064 W/[RNScreens]( 9422): disableBackButtonMenu prop is not available on Android
+12-14 04:30:47.064 W/[RNScreens]( 9422): largeTitleFontFamily prop is not available on Android
+12-14 04:30:47.064 W/[RNScreens]( 9422): largeTitleFontWeight prop is not available on Android
+12-14 04:30:47.065 W/[RNScreens]( 9422): largeTitleHideShadow prop is not available on Android
+12-14 04:30:47.093 I/WebViewFactory( 9422): Loading com.google.android.webview version 149.0.7827.5 (code 782700509)
+12-14 04:30:47.097 V/ResourcesManager( 9422): The following library key has been added: ResourcesKey{ mHash=d726a8b7 mResDir=null mSplitDirs=[] mOverlayDirs=[] mLibDirs=[/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk,/system/framework/android.test.base.jar,/system_ext/framework/androidx.window.extensions.jar] mDisplayId=0 mOverrideConfig=v37 mCompatInfo={420dpi always-compat} mLoaders=[]}
+12-14 04:30:47.098 D/ApplicationLoaders( 9422): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-14 04:30:47.098 D/ApplicationLoaders( 9422): Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-14 04:30:47.103 D/nativeloader( 9422): Configuring clns-10 for other apk /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/lib/x86_64:/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64, permitted_path=/data:/mnt/expand
+12-14 04:30:47.161 I/cr_WVCFactoryProvider( 9422): version=149.0.7827.5 (782700509) minSdkVersion=29 multiprocess=true packageId=2 splits=<none>
+12-14 04:30:47.173 D/nativeloader( 9422): Load /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64/libwebviewchromium.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 04:30:47.179 D/nativeloader( 9422): Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 04:30:47.188 I/chromium( 9422): [1214/043047.188213:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 04:30:47.188 I/chromium( 9422): [1214/043047.188728:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 04:30:47.195 I/cr_LibraryLoader( 9422): Successfully loaded native library
+12-14 04:30:47.196 I/cr_CachingUmaRecorder( 9422): Flushed 41 samples from 19 histograms, 0 samples were dropped.
+12-14 04:30:49.755 D/ProfileInstaller( 9422): Installing profile for com.example.aitripcompanion
+12-14 04:31:00.829 I/aitripcompanion( 9422): Background concurrent mark compact GC freed 11MB AllocSpace bytes, 38(2208KB) LOS objects, 49% free, 8629KB/16MB, paused 1.162ms,12.167ms total 32.239ms
+12-14 04:31:45.502 W/unknown:BridgelessReact( 9422): ReactHost{0}.onUserLeaveHint(activity)
+12-14 04:31:45.507 W/unknown:BridgelessReact( 9422): ReactHost{0}.onHostPause(activity)
+12-14 04:31:45.508 W/unknown:BridgelessReact( 9422): ReactContext.onHostPause()
+12-14 04:31:46.705 D/VRI[MainActivity]( 9422): visibilityChanged oldVisibility=true newVisibility=false
+12-14 04:31:48.865 W/WindowOnBackDispatcher( 9422): OnBackInvokedCallback is not enabled for the application.
+12-14 04:31:48.865 W/WindowOnBackDispatcher( 9422): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 04:31:48.866 W/unknown:BridgelessReact( 9422): ReactHost{0}.onHostResume(activity)
+12-14 04:31:48.866 W/unknown:BridgelessReact( 9422): ReactContext.onHostResume()
+12-14 04:31:48.886 I/Surface ( 9422): Creating surface for consumer unnamed-9422-1 with slotExpansion=1 for 64 slots
+12-14 04:31:48.887 I/Surface ( 9422): Creating surface for consumer VRI[MainActivity]#1(BLAST Consumer)1 with slotExpansion=1 for 64 slots
+12-14 04:31:49.111 D/InsetsController( 9422): hide(ime())
+12-14 04:31:49.111 I/ImeTracker( 9422): com.example.aitripcompanion:e76a6785: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
