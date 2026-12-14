@@ -33,7 +33,7 @@ export function AccountPanel({ variant = APP_VARIANT }: { variant?: string }) {
     state === 'verified' && binding
       ? `Signed in as ${binding.owner_id}.`
       : state === 'offline_trusted' && binding
-        ? `Offline: using your saved sign-in (${binding.owner_id}).`
+        ? `Using your saved sign-in (${binding.owner_id}); not confirmed with the server yet.`
         : state === 'rejected'
           ? 'Session ended. Sign in again to open your offline copies.'
           : 'Signed out. Offline copies saved on this device are locked.';
