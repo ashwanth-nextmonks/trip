@@ -8,7 +8,7 @@ import * as SecureStore from 'expo-secure-store';
 import { Alert } from 'react-native';
 
 import { AUTH_REJECTION_CODES, ApiError, OfflineError, api, getAuthClient, getTripStatus, setAuthClient } from '../api/client';
-import { DEV_USER_KEY, DevAuthClient, secureKeyValueStore, type AuthClient, type KeyValueStore } from '../auth';
+import { DEV_SIGNED_OUT_KEY, DEV_USER_KEY, DevAuthClient, secureKeyValueStore, type AuthClient, type KeyValueStore } from '../auth';
 import { BINDING_KEY, createSession, getAccessContext, session, type SessionDeps } from '../auth/session';
 import * as offline from '../offline';
 import { decideAccess } from '../offline/access';
@@ -549,5 +549,92 @@ describe('M-inflight-download: a manifest answer that arrives after sign-out/swi
     expect(await mem.listAll()).toEqual([]);
     expect(seal).not.toHaveBeenCalled();
     expect(io.calls).toEqual([]); // no part was requested either
+  });
+});
+
+describe('LOW sign-out ordering: a failing secure store never leaves a cold start signed in', () => {
+  function failingKv(failOn: (op: 'get' | 'set' | 'del', key: string) => boolean) {
+    const map = new Map<string, string>();
+    const ops: string[] = [];
+    const kv: KeyValueStore & { map: Map<string, string>; ops: string[] } = {
+      map,
+      ops,
+      get: async (k) => {
+        if (failOn('get', k)) throw new Error('keystore unavailable');
+        return map.get(k) ?? null;
+      },
+      set: async (k, v) => {
+        ops.push(`set ${k}`);
+        if (failOn('set', k)) throw new Error('keystore unavailable');
+        map.set(k, v);
+      },
+      del: async (k) => {
+        ops.push(`del ${k}`);
+        if (failOn('del', k)) throw new Error('keystore unavailable');
+        map.delete(k);
+      },
+    };
+    return kv;
+  }
+
+  it('DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker', async () => {
+    const kv = failingKv(() => false);
+    const dev = new DevAuthClient(A, kv);
+    await dev.signIn();
+    kv.ops.length = 0;
+    await dev.signOut();
+    expect(kv.ops).toEqual([`del ${DEV_USER_KEY}`, `set ${DEV_SIGNED_OUT_KEY}`]);
+  });
+
+  it('DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)', async () => {
+    const kv = failingKv((op, k) => op === 'del' && k === DEV_USER_KEY);
+    const dev = new DevAuthClient(A, kv);
+    await dev.signIn();
+    await expect(dev.signOut()).rejects.toThrow('keystore unavailable');
+    expect(await dev.headers()).toEqual({}); // in memory: signed out at once
+    kv.map.set(DEV_USER_KEY, B);
+    kv.map.set(DEV_SIGNED_OUT_KEY, '1');
+    expect(await new DevAuthClient(A, kv).headers()).toEqual({});
+  });
+
+  it('session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it', async () => {
+    const kv = failingKv((op, k) => k === BINDING_KEY && (op === 'del' || op === 'set'));
+    let calls = 0;
+    const c: AuthClient = {
+      kind: 'oidc',
+      headers: async () => ({ Authorization: 'Bearer synthetic' }),
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+      onUnauthorized: async () => undefined,
+    };
+    const deps: SessionDeps = {
+      apiBaseUrl: BASE,
+      store: kv,
+      authClient: () => c,
+      fetchIdentity: async () => {
+        calls += 1;
+        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'dev' };
+      },
+      now: () => new Date(),
+      timeoutMs: 1_000,
+    };
+    kv.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: BASE, owner_id: A })));
+    const s = createSession(deps);
+    expect(await s.boot()).toBe('offline_trusted');
+    await expect(s.signOut()).rejects.toThrow('keystore unavailable');
+    expect(s.getAccessContext().state).toBe('signed_out');
+    expect(kv.map.get(BINDING_KEY)).toContain('"status":"active"'); // could not be changed
+    const cold = createSession(deps);
+    expect(await cold.boot()).toBe('signed_out');
+    calls = 0;
+    expect(await cold.verify()).toBe('signed_out');
+    expect(calls).toBe(0);
+    // The explicit sign-in path (store healthy again) replaces the binding and clears the marker.
+    const healthy = failingKv(() => false);
+    for (const [k, v] of kv.map) healthy.map.set(k, v);
+    const s2 = createSession({ ...deps, store: healthy });
+    expect(await s2.boot()).toBe('signed_out');
+    expect(await s2.signIn()).toBe('verified');
+    expect(await createSession({ ...deps, store: healthy }).boot()).toBe('offline_trusted');
   });
 });

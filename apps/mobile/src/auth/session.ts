@@ -26,6 +26,11 @@ import { secureKeyValueStore, type AuthClient, type KeyValueStore } from './inde
 export const normalizeBaseUrl = (url: string) => url.replace(/\/+$/, '');
 
 export const BINDING_KEY = 'trip.auth.offline_binding.v1';
+/**
+ * Written only when an explicit sign-out could neither delete the binding nor mark it rejected: boot() then comes up
+ * `signed_out` (fail closed). Cleared by the next successful explicit sign-in. Holds no identity.
+ */
+export const SIGNED_OUT_MARKER_KEY = 'trip.auth.signed_out.v1';
 export const VERIFY_TIMEOUT_MS = 10_000;
 
 export type SessionState = 'none' | 'offline_trusted' | 'verified' | 'rejected' | 'signed_out';
@@ -225,6 +230,8 @@ export function createSession(deps: SessionDeps) {
       return 'error';
     }
     if (ctx.generation !== genWrite) return 'stale';
+    if (explicit) await enqueue(() => deps.store.del(SIGNED_OUT_MARKER_KEY)).catch(() => undefined); // left: next start locked
+    if (ctx.generation !== genWrite) return 'stale';
     verifiedFp = sentFp;
     set('verified', binding);
     return 'verified';
@@ -277,10 +284,16 @@ export function createSession(deps: SessionDeps) {
       booted = true;
       const gen = ctx.generation;
       let binding: Binding | null = null;
+      let signedOutMarker = false;
       try {
+        signedOutMarker = (await deps.store.get(SIGNED_OUT_MARKER_KEY)) !== null;
         binding = parseBinding(await deps.store.get(BINDING_KEY));
       } catch {
         binding = null;
+      }
+      if (signedOutMarker) {
+        if (ctx.generation === gen && ctx.state === 'none') set('signed_out', null);
+        return ctx.state;
       }
       let fp: string | null = null;
       if (binding && binding.status === 'active') {
@@ -357,8 +370,14 @@ export function createSession(deps: SessionDeps) {
         await enqueue(() => deps.store.del(BINDING_KEY));
       } catch (e) {
         failure = e;
-        // At least make a cold start come up locked.
-        if (prev) await enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify({ ...prev, status: 'rejected' }))).catch(() => undefined);
+        // At least make a cold start come up locked: mark the binding rejected, else write the signed-out marker.
+        let marked = false;
+        if (prev) {
+          marked = await enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify({ ...prev, status: 'rejected' })))
+            .then(() => true)
+            .catch(() => false);
+        }
+        if (!marked) await enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined);
       }
       try {
         await deps.authClient().signOut();

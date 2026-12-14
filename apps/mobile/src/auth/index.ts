@@ -52,13 +52,17 @@ export class DevAuthClient implements AuthClient {
   private load(): Promise<void> {
     this.loaded ??= (async () => {
       try {
+        // The signed-out marker wins: a user id left behind by a partially failed sign-out never signs back in.
+        if (await this.store.get(DEV_SIGNED_OUT_KEY)) {
+          this.user = null;
+          return;
+        }
         const stored = await this.store.get(DEV_USER_KEY);
         if (stored && DEV_USER_PATTERN.test(stored)) {
           this.user = stored;
           return;
         }
-        const signedOut = await this.store.get(DEV_SIGNED_OUT_KEY);
-        this.user = signedOut ? null : DEV_USER_PATTERN.test(this.defaultUser) ? this.defaultUser : null;
+        this.user = DEV_USER_PATTERN.test(this.defaultUser) ? this.defaultUser : null;
       } catch {
         this.user = null; // secure store unreadable: nobody is signed in (fail closed)
       }
@@ -118,8 +122,9 @@ export class DevAuthClient implements AuthClient {
     await this.load();
     this.user = null; // in memory first: no request after this point carries the identity
     this.pending = null;
-    await this.store.set(DEV_SIGNED_OUT_KEY, '1');
+    // The user id goes first, then the marker; any failure is thrown to the caller (session.signOut surfaces it).
     await this.store.del(DEV_USER_KEY);
+    await this.store.set(DEV_SIGNED_OUT_KEY, '1');
   }
 
   async onUnauthorized(_sentHeaders: Record<string, string>): Promise<void> {

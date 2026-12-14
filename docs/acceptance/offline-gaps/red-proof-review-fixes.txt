@@ -182,3 +182,28 @@ Tests:       4 failed, 29 skipped, 33 total
     √ first download, sign-out while the manifest is in flight: LOCKED, no staging row, no key
     √ first download, account switch while the manifest is in flight: LOCKED, no staging row, no key
 Tests:       29 skipped, 4 passed, 33 total
+
+## LOW sign-out ordering (failing secure store)
+# RED on 7254546 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "LOW sign-out"
+    × DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker
+    × DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
+    × session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
+  ● LOW sign-out ordering: a failing secure store never leaves a cold start signed in › DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker
+    - Expected  - 1
+    + Received  + 1
+    > 586 |     expect(kv.ops).toEqual([`del ${DEV_USER_KEY}`, `set ${DEV_SIGNED_OUT_KEY}`]);
+  ● LOW sign-out ordering: a failing secure store never leaves a cold start signed in › DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
+    - Expected  - 1
+    + Received  + 3
+    > 597 |     expect(await new DevAuthClient(A, kv).headers()).toEqual({});
+  ● LOW sign-out ordering: a failing secure store never leaves a cold start signed in › session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
+    Expected: "signed_out"
+    Received: "offline_trusted"
+    > 628 |     expect(await cold.boot()).toBe('signed_out');
+Tests:       3 failed, 33 skipped, 36 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "LOW sign-out" (exit 0)
+    √ DevAuthClient.signOut deletes the stored user BEFORE writing the signed-out marker
+    √ DevAuthClient: deleting the stored user fails -> signOut surfaces the error; a marker left by any earlier partial sign-out wins over a stored user (fail closed)
+    √ session.signOut: binding delete AND rejected-mark fail -> a separate signed-out marker keeps a cold start locked; error surfaced; explicit sign-in clears it
+Tests:       33 skipped, 3 passed, 36 total
