@@ -27,8 +27,10 @@ export const normalizeBaseUrl = (url: string) => url.replace(/\/+$/, '');
 
 export const BINDING_KEY = 'trip.auth.offline_binding.v1';
 /**
- * Written only when an explicit sign-out could neither delete the binding nor mark it rejected: boot() then comes up
- * `signed_out` (fail closed). Cleared by the next successful explicit sign-in. Holds no identity.
+ * Written first on every explicit sign-out (review L-b): boot() then comes up `signed_out`, and a background verify
+ * never leaves `none` while it is stored (fail closed, also when a later sign-out step failed and a credential stayed
+ * on disk). Cleared only when a credential the user explicitly signed in with after that sign-out is verified.
+ * Holds no identity.
  */
 export const SIGNED_OUT_MARKER_KEY = 'trip.auth.signed_out.v1';
 export const VERIFY_TIMEOUT_MS = 10_000;
@@ -131,6 +133,11 @@ export function createSession(deps: SessionDeps) {
    */
   let signInEpoch = 0;
   let signInsPending = 0;
+  /**
+   * True once an explicit sign-in's AuthClient.signIn() succeeded in this run (reset by sign-out): from then on the
+   * user chose the credential, so a background check may verify it even before the signed-out marker is cleared.
+   */
+  let signedInThisRun = false;
   const signInQuiet = (epoch: number) => signInsPending === 0 && signInEpoch === epoch;
   // Binding writes and deletes run in call order, so a sign-out's delete can never be overtaken by an earlier write.
   let chain: Promise<unknown> = Promise.resolve();
@@ -229,6 +236,22 @@ export function createSession(deps: SessionDeps) {
     if (ctx.state === 'signed_out') return 'signed_out';
     // While a sign-in is switching the credential, a background check speaks for nothing (review H-R1 a).
     if (!explicit && signInsPending > 0) return 'stale';
+    if (!explicit && ctx.state === 'none' && !signedInThisRun) {
+      // Review L-b: a stored signed-out marker (or one that cannot be read) means the user signed out, maybe with a
+      // credential left on disk: a background check never signs back in. Only an explicit sign-in does.
+      const g0 = ctx.generation;
+      let marker: boolean;
+      try {
+        marker = (await deps.store.get(SIGNED_OUT_MARKER_KEY)) !== null;
+      } catch {
+        marker = true;
+      }
+      if (marker) {
+        if (ctx.generation === g0 && ctx.state === 'none' && !signedInThisRun) set('signed_out', null);
+        return stateNow() === 'signed_out' ? 'signed_out' : 'stale';
+      }
+      if (ctx.generation !== g0 || signInsPending > 0) return 'stale';
+    }
     const gen = ctx.generation;
     const epoch = signInEpoch;
     const client = deps.authClient();
@@ -313,7 +336,9 @@ export function createSession(deps: SessionDeps) {
       return 'stale';
     };
     if (ctx.generation !== genWrite || !(await stillCurrent())) return staleAfterWrite();
-    if (explicit) await enqueue(() => deps.store.del(SIGNED_OUT_MARKER_KEY)).catch(() => undefined); // left: next start locked
+    // The marker goes once a credential the user explicitly signed in with (this check, or an earlier sign-in of this
+    // run) is verified; a failed delete leaves the next start locked (fail closed).
+    if (explicit || signedInThisRun) await enqueue(() => deps.store.del(SIGNED_OUT_MARKER_KEY)).catch(() => undefined);
     if (ctx.generation !== genWrite || !(await stillCurrent())) return staleAfterWrite();
     verifiedFp = sentFp;
     set('verified', binding);
@@ -498,6 +523,7 @@ export function createSession(deps: SessionDeps) {
           throw e;
         }
         signInEpoch += 1; // the credential may have changed: no answer sent before this point applies
+        signedInThisRun = true;
         // Review H-R1 b: still readable (a known same-credential sign-in) only if the credential really is that one.
         if (accessAllowedState(ctx.state)) {
           let nowH: Record<string, string> | null = null;
@@ -532,25 +558,39 @@ export function createSession(deps: SessionDeps) {
       const prev = ctx.binding;
       set('signed_out', null);
       verifiedFp = null;
+      signedInThisRun = false;
       let failure: unknown = null;
-      try {
-        await enqueue(() => deps.store.del(BINDING_KEY));
-      } catch (e) {
-        failure = e;
-        // At least make a cold start come up locked: mark the binding rejected, else write the signed-out marker.
-        let marked = false;
-        if (prev) {
-          marked = await enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify({ ...prev, status: 'rejected' })))
-            .then(() => true)
-            .catch(() => false);
+      // Review L-b: the signed-out marker is written on EVERY sign-out, first, so that whichever later step fails
+      // (the binding, or the AuthClient keeping its credential on disk) a cold start comes up signed out and no
+      // background check signs back in. Cleared only by a verified explicit sign-in.
+      const marked = await enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1'))
+        .then(() => true)
+        .catch(() => false);
+      const del = () => enqueue(() => deps.store.del(BINDING_KEY));
+      const markRejected = (b: Binding) => enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify({ ...b, status: 'rejected' })));
+      if (marked || !prev) {
+        // The marker locks a cold start: the binding goes (else it is kept as rejected).
+        try {
+          await del();
+        } catch (e) {
+          failure = e;
+          if (prev) await markRejected(prev).catch(() => undefined);
         }
-        if (!marked) await enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined);
+      } else {
+        // No marker: a binding kept as `rejected` is the durable lock (only an explicit sign-in lifts it), else it goes.
+        try {
+          await markRejected(prev);
+        } catch (e) {
+          failure = e;
+          await del().catch(() => undefined);
+        }
       }
       try {
         await deps.authClient().signOut();
       } catch (e) {
         failure ??= e;
       }
+      // A marker that could not be written is not reported on its own: the binding step already locks a cold start.
       if (failure) throw failure;
     },
 

@@ -337,3 +337,34 @@ Tests:       2 failed, 11 skipped, 1 passed, 14 total
     √ failed sign-in that DID change the credential (token cleared): stays locked, nothing restored (2 ms)
     √ a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant (2 ms)
 Tests:       11 skipped, 3 passed, 14 total
+
+## L-b: a failed sign-out could unlock after a restart (development user left on disk, no marker)
+# RED on edba1a3 (session.ts and jest.afterEnv.js at that commit, final tests): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-b" (exit 1)
+    × the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing (51 ms)
+    × the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked (2 ms)
+    × a background verify never leaves "none" while the signed-out marker is stored (boot could not read it) (2 ms)
+    × after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run) (1 ms)
+  ● L-b: a failed sign-out never unlocks after a restart › the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing
+    Expected: "signed_out"
+    Received: "none"
+    > 444 |     expect(await cold.s.boot()).toBe('signed_out');
+  ● L-b: a failed sign-out never unlocks after a restart › the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked
+    Expected: "rejected"
+    Received: "none"
+    > 457 |     expect(await cold.s.boot()).toBe('rejected');
+  ● L-b: a failed sign-out never unlocks after a restart › a background verify never leaves "none" while the signed-out marker is stored (boot could not read it)
+    Expected: "signed_out"
+    Received: "verified"
+    > 476 |     expect(await cold.s.verify()).toBe('signed_out');
+  ● L-b: a failed sign-out never unlocks after a restart › after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run)
+    Expected: true
+    Received: false
+    > 486 |     expect(w.store.map.has(SIGNED_OUT_MARKER_KEY)).toBe(true);
+Tests:       4 failed, 14 skipped, 18 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-b" (exit 0)
+    √ the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing (46 ms)
+    √ the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked (2 ms)
+    √ a background verify never leaves "none" while the signed-out marker is stored (boot could not read it) (1 ms)
+    √ after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run) (2 ms)
+Tests:       14 skipped, 4 passed, 18 total

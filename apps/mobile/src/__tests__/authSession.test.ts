@@ -267,6 +267,9 @@ describe('session: sign-out, sign-in, expiry', () => {
     let release!: (v: unknown) => void;
     fetchIdentity.mockImplementation(() => new Promise((r) => (release = r)));
     const p = s.verify();
+    // Review round 2 (L-b): from `none` the check first reads the signed-out marker, so the request goes out one
+    // tick later; wait for it to be sent before signing out (was: sent synchronously).
+    for (let i = 0; i < 3 && !release; i++) await new Promise((r) => setImmediate(r));
     await s.signOut();
     release(answer());
     expect(await p).toBe('stale');
@@ -281,7 +284,10 @@ describe('session: sign-out, sign-in, expiry', () => {
     await expect(s.signOut()).rejects.toThrow('keystore unavailable');
     expect(s.getAccessContext().state).toBe('signed_out');
     store.failDel = false;
-    expect(await createSession(deps).boot()).toBe('rejected');
+    // Review round 2 (L-b): the signed-out marker is now written on every sign-out, so the cold start reports
+    // `signed_out` (was `rejected`, from the binding marked rejected, which is still written). Locked either way.
+    expect(await createSession(deps).boot()).toBe('signed_out');
+    expect(JSON.parse(store.map.get(BINDING_KEY)!).status).toBe('rejected');
   });
 
   it('sign in again as the same owner: verified (unlock)', async () => {

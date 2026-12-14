@@ -421,7 +421,10 @@ describe('QA: offline sign-in attempts never unlock another owner’s copies', (
     expect(open).not.toHaveBeenCalled();
     expect(w.kv.map.has(BINDING_KEY)).toBe(false);
     const cold = createSession(w.deps);
-    expect(await cold.boot()).toBe('none');
+    // Review round 2 (L-b): the signed-out marker stays until the new sign-in is verified, so the cold start is
+    // `signed_out` (was `none`). Locked either way.
+    expect(await cold.boot()).toBe('signed_out');
+    expect((await listCopies(mem, cold.getAccessContext())).map((c) => c.kind)).toEqual(['locked', 'locked']);
   });
 
   it('offline_trusted as dev-traveler, then "sign in as owner-b" offline: owner-b’s copy stays locked and no binding for owner-b is stored', async () => {

@@ -7,9 +7,10 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { ApiError, OfflineError, getAuthClient, setAuthClient } from '../api/client';
-import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
+import { DEV_SIGNED_OUT_KEY, DEV_USER_KEY, DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
 import {
   BINDING_KEY,
+  SIGNED_OUT_MARKER_KEY,
   accessAllowedState,
   createSession,
   getAccessContext,
@@ -385,5 +386,112 @@ describe('L-a: a cancelled or failed OIDC-shaped sign-in is fail-closed but reco
     expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
     w.tok.current = 'tok-b'; // any later direct switch still fails closed (H-R1 c)
     expect(readableOwner(w.s.getAccessContext())).toBeNull();
+  });
+});
+
+describe('L-b: a failed sign-out never unlocks after a restart', () => {
+  function signOutWorld(fail: { devUserDel?: boolean; markerSet?: boolean; markerGetOnce?: boolean } = {}) {
+    const devKv = memKv();
+    devKv.map.set(DEV_USER_KEY, A); // signed in earlier as A
+    const devDel = devKv.del;
+    devKv.del = async (k) => {
+      if (fail.devUserDel && k === DEV_USER_KEY) throw new Error('keystore unavailable');
+      return devDel(k);
+    };
+    const store = memKv();
+    const set = store.set;
+    const get = store.get;
+    store.set = async (k, v) => {
+      if (fail.markerSet && k === SIGNED_OUT_MARKER_KEY) throw new Error('keystore unavailable');
+      return set(k, v);
+    };
+    store.get = async (k) => {
+      if (fail.markerGetOnce && k === SIGNED_OUT_MARKER_KEY) {
+        fail.markerGetOnce = false;
+        throw new Error('keystore unavailable');
+      }
+      return get(k);
+    };
+    const net = { online: true, calls: 0 };
+    const make = () => {
+      const dev = new DevAuthClient(A, devKv);
+      const s = createSession({
+        apiBaseUrl: BASE,
+        store,
+        authClient: () => dev,
+        fetchIdentity: async () => {
+          net.calls += 1;
+          const u = (await dev.headers())['X-Dev-User'];
+          if (!net.online) throw new OfflineError('Network request failed');
+          if (!u) throw new ApiError(401, 'UNAUTHENTICATED', 'x');
+          return { owner_id: u, server_instance_id: INSTANCE, auth_mode: 'dev' };
+        },
+        now: () => new Date(),
+        timeoutMs: 1_000,
+      });
+      return { dev, s };
+    };
+    return { devKv, store, net, make };
+  }
+
+  it('the development user cannot be deleted: sign-out fails, and a restart comes up signed out; a background verify unlocks nothing', async () => {
+    const w = signOutWorld({ devUserDel: true });
+    const { s } = w.make();
+    expect(await s.verify()).toBe('verified');
+    await expect(s.signOut()).rejects.toThrow('keystore unavailable');
+    expect(w.devKv.map.get(DEV_USER_KEY)).toBe(A); // the credential survived on disk
+    const cold = w.make();
+    expect(await cold.s.boot()).toBe('signed_out');
+    const calls = w.net.calls;
+    expect(await cold.s.verify()).toBe('signed_out');
+    expect(w.net.calls).toBe(calls);
+    expect(readableOwner(cold.s.getAccessContext())).toBeNull();
+  });
+
+  it('the development user cannot be deleted AND the marker cannot be written: the binding is kept as rejected, so a restart stays locked', async () => {
+    const w = signOutWorld({ devUserDel: true, markerSet: true });
+    const { s } = w.make();
+    expect(await s.verify()).toBe('verified');
+    await expect(s.signOut()).rejects.toThrow('keystore unavailable');
+    const cold = w.make();
+    expect(await cold.s.boot()).toBe('rejected');
+    expect(await cold.s.verify()).toBe('rejected'); // the server answers 200 for A: still not unlocked
+    expect(readableOwner(cold.s.getAccessContext())).toBeNull();
+  });
+
+  it('a background verify never leaves "none" while the signed-out marker is stored (boot could not read it)', async () => {
+    const w = signOutWorld();
+    const { s } = w.make();
+    expect(await s.verify()).toBe('verified');
+    await s.signOut();
+    // The same storage on a device whose first marker read fails, with the development user still stored.
+    const failing = signOutWorld({ markerGetOnce: true });
+    for (const [k, v] of w.store.map) failing.store.map.set(k, v);
+    for (const [k, v] of w.devKv.map) failing.devKv.map.set(k, v);
+    failing.devKv.map.delete(DEV_SIGNED_OUT_KEY);
+    failing.devKv.map.set(DEV_USER_KEY, A);
+    const cold = failing.make();
+    expect(await cold.s.boot()).toBe('none'); // the marker read failed
+    const calls = failing.net.calls;
+    expect(await cold.s.verify()).toBe('signed_out');
+    expect(failing.net.calls).toBe(calls);
+    expect(readableOwner(cold.s.getAccessContext())).toBeNull();
+  });
+
+  it('after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run)', async () => {
+    const w = signOutWorld();
+    const { s } = w.make();
+    expect(await s.verify()).toBe('verified');
+    await s.signOut();
+    expect(w.store.map.has(SIGNED_OUT_MARKER_KEY)).toBe(true);
+    expect(await w.make().s.boot()).toBe('signed_out');
+    w.net.online = false;
+    expect(await s.signIn()).toBe('unreachable');
+    expect(w.store.map.has(SIGNED_OUT_MARKER_KEY)).toBe(true);
+    expect(await w.make().s.boot()).toBe('signed_out'); // not verified yet: a restart now stays signed out
+    w.net.online = true;
+    expect(await s.verify()).toBe('verified'); // this run: the user explicitly signed in, now verified
+    expect(w.store.map.has(SIGNED_OUT_MARKER_KEY)).toBe(false);
+    expect(await w.make().s.boot()).toBe('offline_trusted');
   });
 });
