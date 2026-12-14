@@ -1,0 +1,22 @@
+== APP_ENV=production AUTH_MODE=dev uvicorn (expect refusal) 2026-12-14T08:09:25-05:00
+    validate_settings(settings)
+  File "C:\co-pilot\wt-providers-int\services\api\app\config.py", line 193, in validate_settings
+    raise RuntimeError(DEV_AUTH_REFUSED)
+RuntimeError: AUTH_MODE=dev is only allowed when APP_ENV is development or test
+exit 1
+== APP_ENV=production AUTH_MODE=oidc OIDC_ISSUER=https://issuer.invalid (fake) 2026-12-14T08:09:38-05:00
+-- GET /v1/session, no credential:
+{"detail":{"code":"UNAUTHENTICATED","message":"Sign in required (Authorization: Bearer token)"}}  HTTP 401
+-- GET /v1/session, X-Dev-User: qa-owner-a:
+{"detail":{"code":"UNAUTHENTICATED","message":"Sign in required (Authorization: Bearer token)"}}  HTTP 401
+-- GET /v1/session, bogus bearer:
+{"detail":{"code":"UNAUTHENTICATED","message":"The sign-in token is invalid or expired; sign in again"}}  HTTP 401
+-- GET /v1/trips, X-Dev-User:
+{"detail":{"code":"UNAUTHENTICATED","message":"Sign in required (Authorization: Bearer token)"}}  HTTP 401
+stopping my oidc uvicorn PID 95300
+== restart same OIDC config; well-formed RS256 token (synthetic, unsigned) 2026-12-14T08:09:56-05:00
+-- GET /v1/session, well-formed bearer (JWKS host unreachable):
+{"detail":{"code":"AUTH_UNAVAILABLE","message":"Sign-in cannot be verified right now; try again later"}}  HTTP 503
+-- GET /v1/trips, same bearer:
+{"detail":{"code":"AUTH_UNAVAILABLE","message":"Sign-in cannot be verified right now; try again later"}}  HTTP 503
+stopping my oidc uvicorn PID 100332

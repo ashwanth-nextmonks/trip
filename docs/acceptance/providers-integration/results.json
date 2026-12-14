@@ -1,0 +1,166 @@
+{
+  "prov-old-install": {
+    "status": "PASS",
+    "evidence": [
+      "01-old-apk-verified-downloaded.png",
+      "01-old-apk-verified-downloaded.xml",
+      "02-old-apk-offline-copy-readable.png",
+      "02-old-apk-offline-copy-readable.xml",
+      "db-old-apk.json"
+    ],
+    "notes": "OLD APK (flags=0x0 versionName=0.1.0 flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ] lastUpdateTime=2026-12-14 09:07:43 firstInstallTime=2026-12-14 09:07:43 android.permission.ACCESS_LOCAL_NETWORK: granted=true, flags=[ REVOKE_WHEN_REQUESTED] android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT] android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT]); status 'Signed in as qa-owner-a.'; offline cold start 'Using your saved sign-in (qa-owner-a); not confirmed with the server yet.', copy read (Days 1-7, masked bookings); db={\"files\": [\"db\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}], \"raw_trip_date_hits\": 0}",
+    "at": "2026-12-14T09:12:12"
+  },
+  "prov-upgrade": {
+    "status": "PASS",
+    "evidence": [
+      "03-upgraded-offline-copy-readable.png",
+      "03-upgraded-offline-copy-readable.xml",
+      "db-upgrade-after.json",
+      "04-upgraded-online-cold-start.png",
+      "04-upgraded-online-cold-start.xml"
+    ],
+    "notes": "before: versionCode=1 minSdk=24 targetSdk=36 lastUpdateTime=2026-12-14 09:07:43 firstInstallTime=2026-12-14 09:07:43; after install -r: flags=0x0 versionName=0.1.0 flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ] lastUpdateTime=2026-12-14 09:12:20 firstInstallTime=2026-12-14 09:07:43 android.permission.ACCESS_LOCAL_NETWORK: granted=true, flags=[ REVOKE_WHEN_REQUESTED|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED] android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED|RESTRICTION_INSTALLER_EXEMPT] android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED|RESTRICTION_INSTALLER_EXEMPT]; db before/after {'offline_packages_v2': (1, 1), 'offline_parts_v2': (3, 3), 'sealed_bytes': (55948, 55948), 'user_version': (3, 3)}; keys/binding {'offline_trip_keys': 1, 'offline_key_index': 1, 'offline_binding': 1, 'signed_out_marker': 0, 'dev_user': 1}; offline cold start 'Using your saved sign-in (qa-owner-a); not confirmed with the server yet.', copy read; online cold start 'Signed in as qa-owner-a.' after 11s; debug_http_host kept",
+    "at": "2026-12-14T09:15:04"
+  },
+  "prov-s1-session": {
+    "status": "PASS",
+    "evidence": [
+      "05-s1-session-verified.png",
+      "05-s1-session-verified.xml",
+      "db-s1.json",
+      "s1-server-session-as-a.json"
+    ],
+    "notes": "'Signed in as qa-owner-a.' after 18s; proxy ['09:15:32.234 200 GET /v1/session']; server /v1/session as A {'owner_id': 'qa-owner-a', 'server_instance_id': 'e8a186fd-52ed-4a67-ad08-e8140a9257ff', 'auth_mode': 'dev'}; binding entries {'offline_trip_keys': 1, 'offline_key_index': 1, 'offline_binding': 1, 'signed_out_marker': 0, 'dev_user': 1}; online card with the trip visible",
+    "at": "2026-12-14T09:16:55"
+  },
+  "prov-s2-offline": {
+    "status": "PASS",
+    "evidence": [
+      "06-s2-offline-copy-readable.png",
+      "06-s2-offline-copy-readable.xml"
+    ],
+    "notes": "airplane mode: 'Using your saved sign-in (qa-owner-a); not confirmed with the server yet.'; copy read (Days 1-7, private bookings, masked confirmation); proxy arrivals during the step: []",
+    "at": "2026-12-14T09:19:32"
+  },
+  "driver_attempts": [
+    {
+      "step": "prov_s3_no_metro",
+      "error": "AssertionError: ['12-14 09:19:38.549 W/unknown:BridgelessReact(10502): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)', '12-14 09:21:47.618 W/unknown:BridgelessReact(11588): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)']",
+      "at": "09:22:16"
+    }
+  ],
+  "prov-s3-no-metro": {
+    "status": "PASS",
+    "evidence": [
+      "10-s3-cold-start-no-metro-offline-readable.png",
+      "10-s3-cold-start-no-metro-offline-readable.xml",
+      "11-s3-cold-start-no-metro-online.png",
+      "11-s3-cold-start-no-metro-online.xml",
+      "s3-logcat-packager-lines.txt",
+      "s3-app-sockets.json"
+    ],
+    "notes": "debug_http_host=127.0.0.1:9; offline cold start readable; online cold start 'Signed in as qa-owner-a.'; app sockets offline [], online [{'file': 'tcp6', 'remote': '0000000000000000FFFF00000202000A', 'remote_port': 8012, 'state': '08'}, {'file': 'tcp6', 'remote': '0000000000000000FFFF00000202000A', 'remote_port': 8012, 'state': '08'}]; adb reverse (emulator-5556) ''; logcat bundle-loading lines 0",
+    "at": "2026-12-14T10:01:58"
+  },
+  "prov-s4-signout": {
+    "status": "PASS",
+    "evidence": [
+      "12-s4-signed-out-locked-list.png",
+      "12-s4-signed-out-locked-list.xml",
+      "13-s4-signed-out-deeplink-offline.png",
+      "13-s4-signed-out-deeplink-offline.xml",
+      "db-s4.json"
+    ],
+    "notes": "'Signed out. Offline copies saved on this device are locked.'; list shows only the generic locked card; deep link /offline shows 'Navigate up\\nOffline copy\\nEmergency help\\nSOS\\nLocked offline copy\\nAbout 57 KB on this device\\nSign in to open offline copies saved on this device.\\nSign in to open locked offline copy\\nSign in\\nRemove locke'; copy+key kept {\"files\": [\"db\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 0, \"signed_out_marker\": 1, \"dev_user\": 0}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}], \"raw_trip_date_hits\": 0}",
+    "at": "2026-12-14T10:03:37"
+  },
+  "prov-s5-other-account": {
+    "status": "PASS",
+    "evidence": [
+      "14-s5-b-list-locked.png",
+      "14-s5-b-list-locked.xml",
+      "15-s5-b-deeplink-trip.png",
+      "15-s5-b-deeplink-trip.xml",
+      "16-s5-b-deeplink-offline.png",
+      "16-s5-b-deeplink-offline.xml",
+      "db-s5.json"
+    ],
+    "notes": "Signed in as qa-owner-b; list: generic locked card only, no A title/dates/id/bookings/owner; deep links locked; server: B's trips [], B GET A's trip -> GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d -> 404: b'{\"detail\":{\"code\":\"TRIP_NOT_FOUND\",\"message\":\"Trip not found\"}}'; db={\"files\": [\"db\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}], \"raw_trip_date_hits\": 0}",
+    "at": "2026-12-14T10:05:16"
+  },
+  "prov-s6-back-to-a": {
+    "status": "PASS",
+    "evidence": [
+      "17-s6-a-back-list.png",
+      "17-s6-a-back-list.xml",
+      "18-s6-a-copy-readable.png",
+      "18-s6-a-copy-readable.xml"
+    ],
+    "notes": "Signed in as qa-owner-a; online card and readable offline copy; copy read (Days 1-7)",
+    "at": "2026-12-14T10:08:27"
+  },
+  "closure-s7-401": {
+    "status": "PASS",
+    "evidence": [
+      "19-s7-401-before-verified-list.png",
+      "20-s7-401-after-foreground.png",
+      "21-s7-401-after-pull-to-refresh.png",
+      "22-s7-401-after-cold-start.png",
+      "23-s7-401-deeplink-trip.png",
+      "24-s7-401-deeplink-offline.png",
+      "25-s7-401-after-back-navigation.png",
+      "proxy-s7-401.log",
+      "db-s7-401.json"
+    ],
+    "notes": "{\"after_foreground_status\": \"Session ended. Sign in again to open your offline copies.\", \"after_foreground_list\": {\"online_card\": false, \"title\": false, \"locked_card\": true, \"readable_copy\": false, \"not_confirmed_error\": true}, \"after_pull_list\": {\"online_card\": false, \"title\": false, \"locked_card\": true, \"readable_copy\": false, \"not_confirmed_error\": true}, \"after_cold_start_status\": \"Session ended. Sign in again to open your offline copies.\", \"after_cold_start_list\": {\"online_card\": false, \"title\": false, \"locked_card\": true, \"readable_copy\": false, \"not_confirmed_error\": true}, \"deep_links\": {\"tripcompanion://trip/<id>\": \"Navigate up\\nItinerary\\nEmergency help\\nSOS\\nYour sign-in is not confirmed. Sign in, or try again when you are online.\", \"tripcompanion://trip/<id>/offline\": \"Offline copy\\nEmergency help\\nSOS\\nLocked offline copy\\nAbout 57 KB on this device\\nYour session ended. Sign in again to open your offline copies.\\nSign in to open locked offline copy\\nSign in\\nRemove locked offline copy from this device\\nRemove from this device\\nEmergency help stays available offline from the SOS button; it opens your phone\\u2019s dialer and never contacts anyone by itself.\"}, \"proxy\": {\"rejection_at\": \"10:09:33.113\", \"arrived_after\": [\"10:11:37.654 GET /v1/session\", \"10:12:32.177 GET /v1/session\", \"10:12:51.684 GET /v1/session\", \"10:13:11.691 GET /v1/session\"], \"private_after\": [], \"answered_after_non_session\": []}}; db={\"files\": [\"db\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}], \"raw_trip_date_hits\": 0}",
+    "at": "2026-12-14T10:13:49"
+  },
+  "prov-s7-reject": {
+    "status": "PASS",
+    "evidence": [
+      "26-s7-recovered-by-explicit-sign-in.png",
+      "26-s7-recovered-by-explicit-sign-in.xml"
+    ],
+    "notes": "see closure-s7-401 for the locked phase; after the rule was removed a cold start still said 'Session ended. Sign in again to open your offline copies.'; explicit Sign in -> readable",
+    "at": "2026-12-14T10:15:27"
+  },
+  "prov-ai-disabled": {
+    "status": "PASS",
+    "evidence": [
+      "ai-disabled-meta.json",
+      "27-ai-disabled-draft-screen.png",
+      "27-ai-disabled-draft-screen.xml",
+      "28-ai-disabled-after-tap-ai-option.png",
+      "28-ai-disabled-after-tap-ai-option.xml"
+    ],
+    "notes": "/v1/meta/ai {\"status\": \"disabled\", \"provider_id\": null, \"display_name\": null, \"message\": \"AI assistant is turned off on this server. The rule-based editor still works.\"}; draft screen line 'AI assistant is turned off on this server. The rule-based editor still works.'; AI radio nodes [{'text': '', 'content-desc': 'AI assistant', 'enabled': 'false', 'clickable': 'true', 'checked': 'false', 'selected': 'false'}, {'text': 'AI assistant', 'content-desc': '', 'enabled': 'true', 'clickable': 'false', 'checked': 'false', 'selected': 'false'}]; after tapping the disabled AI option the permission banner is absent",
+    "at": "2026-12-14T10:16:48"
+  },
+  "prov-ai-mock": {
+    "status": "PASS",
+    "evidence": [
+      "ai-mock-meta.json",
+      "29-ai-mock-draft-screen.png",
+      "29-ai-mock-draft-screen.xml"
+    ],
+    "notes": "/v1/meta/ai {\"status\": \"available\", \"provider_id\": \"mock\", \"display_name\": \"the built-in test assistant (runs on our server; no third party)\", \"message\": null}; draft screen line 'AI assistant: the built-in test assistant (runs on our server; no third party)'; AI radio nodes [{'text': '', 'content-desc': 'AI assistant', 'enabled': 'true', 'clickable': 'true', 'checked': 'false', 'selected': 'false'}, {'text': 'AI assistant', 'content-desc': '', 'enabled': 'true', 'clickable': 'false', 'checked': 'false', 'selected': 'false'}]",
+    "at": "2026-12-14T10:17:42"
+  },
+  "prov-prod": {
+    "status": "PASS",
+    "evidence": [
+      "30-prod-fresh-install-list.png",
+      "30-prod-fresh-install-list.xml",
+      "31-prod-account-panel.png",
+      "31-prod-account-panel.xml",
+      "32-prod-after-sign-in-tap.png",
+      "32-prod-after-sign-in-tap.xml",
+      "33-prod-deeplink-trip.png",
+      "33-prod-deeplink-trip.xml",
+      "db-prod.json"
+    ],
+    "notes": "clean install (flags=0x0 versionName=0.1.0 flags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ] lastUpdateTime=2026-12-14 10:17:45 firstInstallTime=2026-12-14 10:17:45 android.permission.ACCESS_LOCAL_NETWORK: granted=true, flags=[ REVOKE_WHEN_REQUESTED] android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT] android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT]); status 'Signed out. Offline copies saved on this device are locked.'; Sign in tap -> 'Sign-in is not available in this build yet.'; deep link to A's trip -> 'Navigate up\\nItinerary\\nEmergency help\\nSOS\\nYour sign-in is not confirmed. Sign in, or try again when you are online.'; proxy arrivals []; app sockets []; secure store {'offline_trip_keys': 0, 'offline_key_index': 0, 'offline_binding': 0, 'signed_out_marker': 0, 'dev_user': 0}",
+    "at": "2026-12-14T10:19:08"
+  }
+}

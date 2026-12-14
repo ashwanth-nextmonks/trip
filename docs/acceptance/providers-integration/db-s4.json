@@ -1,0 +1,45 @@
+{
+  "files": [
+    "db",
+    "-shm"
+  ],
+  "user_version": 3,
+  "integrity": "ok",
+  "offline_packages_v2": 1,
+  "offline_parts_v2": 3,
+  "offline_keep_decisions": 0,
+  "offline_retention_choices": 0,
+  "packages_by_state_owner": [
+    [
+      "active",
+      "qa-owner-a",
+      1
+    ]
+  ],
+  "sealed_bytes": 55948,
+  "plaintext_hits": {
+    "vegas-pilot-2026": 0,
+    "Synthetic Canyon Lodge": 0,
+    "Synthetic Interrupted Inn": 0,
+    "ZXCVBN": 0,
+    "Hoover Dam": 0
+  },
+  "securestore_entries": {
+    "offline_trip_keys": 1,
+    "offline_key_index": 1,
+    "offline_binding": 0,
+    "signed_out_marker": 1,
+    "dev_user": 0
+  },
+  "rows": [
+    {
+      "trip": "A1",
+      "state": "active",
+      "owner": "qa-owner-a",
+      "url_known": true,
+      "instance": "A",
+      "clear_end_date": "empty"
+    }
+  ],
+  "raw_trip_date_hits": 0
+}

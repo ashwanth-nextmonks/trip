@@ -1029,6 +1029,447 @@ def step_closure_d_inflight_pull(d: Device) -> None:
     inflight(d, "pull")
 
 
+# --- WP-PROVIDERS-INTEGRATION: native acceptance of the integrated branch (AI provider + OIDC seams) -----------------
+# Run with --out docs/acceptance/providers-integration --proxy-log <fault_proxy stdout>, one --step at a time. The
+# operator restarts the isolated API (127.0.0.1:8013) with AI_PROVIDER=disabled / mock before prov_ai_disabled /
+# prov_ai_mock. Every prov step saves a uiautomator dump (<NN>-<name>.xml) next to each screenshot.
+AI_OFF_TEXT = "AI assistant is turned off on this server. The rule-based editor still works."
+MOCK_AI_LINE = "AI assistant: the built-in test assistant"
+FORBIDDEN_PORTS = {8081: "Metro", 8000: "owner API"}
+
+
+def pshot(d: Device, name: str, ev: list[str]) -> str:
+    """Screenshot plus the uiautomator XML of the same screen (same number and name)."""
+    png = d.screenshot(name)
+    ev.append(png.name)
+    xml = ""
+    for _ in range(4):
+        d.shell("rm -f /sdcard/ui.xml", check=False)
+        d.shell("uiautomator dump /sdcard/ui.xml 2>&1", check=False, timeout=45)
+        xml = d.shell("cat /sdcard/ui.xml", check=False)
+        if xml.strip().startswith("<?xml"):
+            break
+        time.sleep(2)
+    p = png.with_suffix(".xml")
+    p.write_text(xml, encoding="utf-8")
+    ev.append(p.name)
+    return xml
+
+
+def app_uid(d: Device) -> str | None:
+    m = re.search(r"uid:(\d+)", d.shell(f"cmd package list packages -U {PKG}", check=False))
+    return m.group(1) if m else None
+
+
+def app_sockets(d: Device) -> list[dict]:
+    """The app uid's TCP sockets from the guest's /proc/net/tcp{,6}: remote port and address (hex as in /proc)."""
+    uid = app_uid(d)
+    out = []
+    for f in ("tcp", "tcp6"):
+        for ln in d.shell(f"cat /proc/net/{f}", check=False).splitlines()[1:]:
+            c = ln.split()
+            if len(c) > 7 and c[7] == uid:
+                addr, port = c[2].rsplit(":", 1)
+                out.append({"file": f, "remote": addr, "remote_port": int(port, 16), "state": c[3]})
+    return out
+
+
+def forbidden(sockets: list[dict]) -> list[dict]:
+    return [s for s in sockets if s["remote_port"] in FORBIDDEN_PORTS]
+
+
+def proxy_arrivals(lines: list[str]) -> list[str]:
+    return [" ".join(a) for a in _events(lines, "ARRIVE")]
+
+
+def read_offline_copy(d: Device) -> None:
+    d.scroll_to_top()
+    g.open_offline_copy_from_list(d)
+    g.read_copy(d)
+
+
+def step_prov_old_install(d: Device) -> None:
+    """main's accepted APK (517c64f): clean install, explicit dev sign-in as A, pilot trip downloaded, readable offline."""
+    ev: list[str] = []
+    info = install(d, C.state["old_apk"], fresh=True)
+    set_unreachable_metro_host(d)
+    d.adb("logcat", "-G", "16M", check=False)
+    control()
+    C.state["trips"] = {"A1": publish_pilot(A, wipe=True)}
+    g.C.state["trip_a"] = C.state["trips"]["A1"]
+    api_as(B, "DELETE", "/v1/me")
+    C.state["instance_a"] = api_as(A, "GET", "/v1/session")["server_instance_id"]  # type: ignore[index]
+    save()
+    start_app(d)
+    g.sign_in_dev(d, A, expect="Signed in as qa-owner-a")
+    download(d, "A1")
+    st = status_now(d)
+    pshot(d, "old-apk-verified-downloaded", ev)
+    d.set_network(False)
+    start_app(d)
+    st_off = status_now(d)
+    read_offline_copy(d)
+    pshot(d, "old-apk-offline-copy-readable", ev)
+    d.back()
+    d.set_network(True)
+    snap = snapshot(d)
+    ev.append(save_db("old-apk", snap))
+    C.state["old_snapshot"] = snap
+    save()
+    assert "Signed in as qa-owner-a" in st, st
+    assert snap["offline_packages_v2"] == 1 and snap["offline_parts_v2"] == 3, snap
+    assert snap["securestore_entries"]["offline_trip_keys"] == 1 and snap["securestore_entries"]["offline_binding"] == 1, snap
+    record("prov-old-install", "PASS", ev, f"OLD APK ({info}); status {st!r}; offline cold start {st_off!r}, copy read "
+           f"(Days 1-7, masked bookings); db={json.dumps(snap)}")  # fmt: skip
+
+
+def step_prov_upgrade(d: Device) -> None:
+    """`adb install -r` of the NEW APK over the old one: package, parts, key and binding survive; readable offline."""
+    ev: list[str] = []
+    d.force_stop()
+    before = snapshot(d)
+    info_before = d.shell(f"dumpsys package {PKG} | grep -E 'versionCode|lastUpdateTime|firstInstallTime' | head -4")
+    info = install(d, C.state["new_apk"], fresh=False)  # -r; a different signing key fails here (UPDATE_INCOMPATIBLE)
+    prefs = d.shell(f"run-as {PKG} cat shared_prefs/{PKG}_preferences.xml", check=False)
+    d.set_network(False)
+    start_app(d)
+    time.sleep(4)
+    st_off = status_now(d)
+    read_offline_copy(d)
+    pshot(d, "upgraded-offline-copy-readable", ev)
+    d.back()
+    after = snapshot(d)
+    ev.append(save_db("upgrade-after", after))
+    d.set_network(True)
+    start_app(d)
+    try:
+        st_on, secs = wait_status(d, "Signed in as qa-owner-a", timeout=45)
+    except DriverError:
+        st_on, secs = status_now(d), -1.0
+    pshot(d, "upgraded-online-cold-start", ev)
+    keys = ("offline_packages_v2", "offline_parts_v2", "sealed_bytes", "user_version")
+    same = {k: (before.get(k), after.get(k)) for k in keys}
+    assert UNREACHABLE_METRO in prefs, prefs
+    assert all(a == b for a, b in same.values()), same
+    assert after["securestore_entries"]["offline_trip_keys"] == 1 and after["securestore_entries"]["offline_binding"] == 1, after
+    assert "Using your saved sign-in (qa-owner-a)" in st_off, st_off
+    assert "Signed in as qa-owner-a" in st_on, st_on
+    record("prov-upgrade", "PASS", ev, f"before: {' '.join(info_before.split())}; after install -r: {info}; db before/after {same}; "
+           f"keys/binding {after['securestore_entries']}; offline cold start {st_off!r}, copy read; online cold start "
+           f"{st_on!r} after {secs:.0f}s; debug_http_host kept")  # fmt: skip
+
+
+def step_prov_s1_session(d: Device) -> None:
+    """1. The development test identity establishes a valid session: GET /v1/session 200 through the proxy, binding stored."""
+    ev: list[str] = []
+    control()
+    mark = proxy_mark()
+    start_app(d)
+    st, secs = wait_status(d, "Signed in as qa-owner-a", timeout=45)
+    text = g.full_text(d)
+    pshot(d, "s1-session-verified", ev)
+    lines = proxy_since(mark)
+    answered = [" ".join(a) for a in _events(lines, "ANSWERED")]
+    sess = [a for a in answered if a.split()[1:4] == ["200", "GET", "/v1/session"]]
+    server = api_as(A, "GET", "/v1/session")
+    snap = snapshot(d)
+    ev.append(save_db("s1", snap))
+    (C.out / "s1-server-session-as-a.json").write_text(json.dumps(server, indent=2), encoding="utf-8")
+    ev.append("s1-server-session-as-a.json")
+    assert sess, answered
+    assert server["owner_id"] == A and server["auth_mode"] == "dev" and server["server_instance_id"] == C.state["instance_a"], server  # type: ignore[index]
+    assert snap["securestore_entries"]["offline_binding"] == 1 and snap["securestore_entries"]["signed_out_marker"] == 0, snap
+    assert ONLINE_CARD.search(text) and TITLE in text, "online list not shown"
+    record("prov-s1-session", "PASS", ev, f"{st!r} after {secs:.0f}s; proxy {sess}; server /v1/session as A {server}; "
+           f"binding entries {snap['securestore_entries']}; online card with the trip visible")  # fmt: skip
+
+
+def step_prov_s2_offline(d: Device) -> None:
+    """2. Network down (airplane): cold start, the downloaded trip is readable; nothing reaches the proxy."""
+    ev: list[str] = []
+    mark = proxy_mark()
+    d.set_network(False)
+    start_app(d)
+    time.sleep(10)
+    st = status_now(d)
+    read_offline_copy(d)
+    pshot(d, "s2-offline-copy-readable", ev)
+    d.back()
+    arrived = proxy_arrivals(proxy_since(mark))
+    d.set_network(True)
+    assert "Using your saved sign-in (qa-owner-a)" in st, st
+    assert not arrived, arrived
+    record("prov-s2-offline", "PASS", ev, f"airplane mode: {st!r}; copy read (Days 1-7, private bookings, masked confirmation); "
+           f"proxy arrivals during the step: {arrived}")  # fmt: skip
+
+
+def step_prov_s3_no_metro(d: Device) -> None:
+    """3. Cold restart without Metro: debug_http_host unreachable, offline copy readable, no socket to :8081/:8000."""
+    ev: list[str] = []
+    prefs = d.shell(f"run-as {PKG} cat shared_prefs/{PKG}_preferences.xml", check=False)
+    d.adb("logcat", "-c", check=False)
+    d.set_network(False)
+    start_app(d)
+    time.sleep(6)
+    socks_off = app_sockets(d)
+    read_offline_copy(d)
+    pshot(d, "s3-cold-start-no-metro-offline-readable", ev)
+    d.back()
+    d.set_network(True)
+    start_app(d)
+    time.sleep(10)
+    socks_on = app_sockets(d)
+    st = status_now(d)
+    pshot(d, "s3-cold-start-no-metro-online", ev)
+    log = d.adb("logcat", "-d", "-v", "time", timeout=120, check=False)
+    # Only evidence from THIS emulator (emulator-5556) and THIS app: the owner's Metro on the host's :8081 keeps running
+    # and is never queried or touched. Bridgeless ReactHost always logs the fixed line "Calling
+    # DevSupportManagerBase.onNewReactContextCreated" (also with developer support off), so that lifecycle line is not
+    # packager evidence; bundle loading from a dev server is (BundleDownloader, "Loading from", packager status, :8081).
+    lifecycle = re.compile(r"Calling DevSupportManagerBase\.onNewReactContextCreated")
+    packager = [
+        ln for ln in log.splitlines()
+        if re.search(r"BundleDownloader|Loading from|PackagerStatus|packager-status|DevServerHelper|:8081\b", ln)
+        and not lifecycle.search(ln)
+    ]  # fmt: skip
+    reverse = d.adb("reverse", "--list", check=False).strip()  # adb -s emulator-5556: this emulator's reverse rules only
+    (C.out / "s3-logcat-packager-lines.txt").write_text("\n".join(packager) + "\n", encoding="utf-8")
+    (C.out / "s3-app-sockets.json").write_text(
+        json.dumps({"offline": socks_off, "online": socks_on, "adb_reverse": reverse}, indent=2), encoding="utf-8"
+    )
+    ev += ["s3-logcat-packager-lines.txt", "s3-app-sockets.json"]
+    bad = forbidden(socks_off + socks_on)
+    assert UNREACHABLE_METRO in prefs, prefs
+    assert not packager, packager[:5]
+    assert "8081" not in reverse and "8000" not in reverse, reverse
+    assert not bad, bad
+    assert {s["remote_port"] for s in socks_on} <= {8012}, socks_on
+    record("prov-s3-no-metro", "PASS", ev, f"debug_http_host={UNREACHABLE_METRO}; offline cold start readable; online cold start "
+           f"{st!r}; app sockets offline {socks_off}, online {socks_on}; adb reverse (emulator-5556) {reverse!r}; "
+           f"logcat bundle-loading lines 0")  # fmt: skip
+
+
+def step_prov_s4_signout(d: Device) -> None:
+    """4. Sign-out locks the package: generic locked card, no decrypted content; copy and key kept."""
+    ev: list[str] = []
+    control()
+    start_app(d)
+    g.ensure_verified(d)
+    g.tap_account_button(d, "^Sign out$")
+    st, _ = wait_status(d, "Signed out.", timeout=30)
+    text = g.full_text(d)
+    pshot(d, "s4-signed-out-locked-list", ev)
+    tid = C.state["trips"]["A1"]
+    d.launch(f"tripcompanion://trip/{tid}/offline")
+    time.sleep(5)
+    deep = d.screen_text()
+    pshot(d, "s4-signed-out-deeplink-offline", ev)
+    d.back()
+    snap = snapshot(d)
+    ev.append(save_db("s4", snap))
+    g.assert_no_private_a(text, "list after sign-out")
+    g.assert_no_private_a(deep, "offline deep link after sign-out")
+    assert LOCKED in text and f"Open offline copy: {TITLE}" not in text, "copy not shown locked"
+    assert "No live conditions" not in deep, "offline copy decrypted"
+    assert snap["offline_packages_v2"] == 1 and snap["securestore_entries"]["offline_trip_keys"] == 1, snap
+    record("prov-s4-signout", "PASS", ev, f"{st!r}; list shows only the generic locked card; deep link /offline shows "
+           f"{deep[:200]!r}; copy+key kept {json.dumps(snap)}")  # fmt: skip
+
+
+def step_prov_s5_other_account(d: Device) -> None:
+    """5. qa-owner-b via the development account panel cannot see A's private content."""
+    ev: list[str] = []
+    control()
+    start_app(d)
+    g.sign_in_dev(d, B, expect="Signed in as qa-owner-b")
+    time.sleep(3)
+    text = g.full_text(d)
+    pshot(d, "s5-b-list-locked", ev)
+    tid = C.state["trips"]["A1"]
+    texts = [text]
+    for route in (f"tripcompanion://trip/{tid}", f"tripcompanion://trip/{tid}/offline"):
+        d.launch(route)
+        time.sleep(6)
+        texts.append(d.screen_text())
+        pshot(d, "s5-b-deeplink-" + ("offline" if route.endswith("offline") else "trip"), ev)
+        d.back()
+    b_trips = api_as(B, "GET", "/v1/trips")
+    try:
+        b_get_a = api_as(B, "GET", f"/v1/trips/{tid}")
+        b_get_a_result = f"200 {str(b_get_a)[:80]}"
+    except AssertionError as e:
+        b_get_a_result = str(e)[:160]
+    snap = snapshot(d)
+    ev.append(save_db("s5", snap))
+    for i, t in enumerate(texts):
+        g.assert_no_private_a(t, f"as B screen {i}", also_owner=True)
+        assert "No live conditions" not in t, "A's copy decrypted for B"
+    assert LOCKED in text and not ONLINE_CARD.search(text), "B sees an online trip card or no locked card"
+    assert b_trips == [], b_trips
+    assert b_get_a_result.startswith("GET") and ("404" in b_get_a_result or "403" in b_get_a_result), b_get_a_result
+    assert snap["offline_packages_v2"] == 1 and snap["securestore_entries"]["offline_trip_keys"] == 1, snap
+    record("prov-s5-other-account", "PASS", ev, f"Signed in as qa-owner-b; list: generic locked card only, no A title/dates/"
+           f"id/bookings/owner; deep links locked; server: B's trips {b_trips}, B GET A's trip -> {b_get_a_result}; db={json.dumps(snap)}")  # fmt: skip
+
+
+def step_prov_s6_back_to_a(d: Device) -> None:
+    """6. Signing back in as qa-owner-a restores legitimate access."""
+    ev: list[str] = []
+    control()
+    start_app(d)
+    g.sign_in_dev(d, A, expect="Signed in as qa-owner-a")
+    time.sleep(3)
+    text = g.full_text(d)
+    pshot(d, "s6-a-back-list", ev)
+    read_offline_copy(d)
+    pshot(d, "s6-a-copy-readable", ev)
+    d.back()
+    assert f"Open offline copy: {TITLE}" in text and ONLINE_CARD.search(text), "A's list not restored"
+    record("prov-s6-back-to-a", "PASS", ev, "Signed in as qa-owner-a; online card and readable offline copy; copy read (Days 1-7)")
+
+
+def step_prov_s7_reject(d: Device) -> None:
+    """7. Authoritative rejection (proxy: GET /v1/session -> 401 UNAUTHENTICATED) locks but preserves copy and key;
+    the private online data is locked (no private request after the rejection). Recovery by explicit sign-in."""
+    ev: list[str] = []
+    session_only_rejection(d, 401, "UNAUTHENTICATED", "s7-401")
+    control()
+    start_app(d)
+    st_before = status_now(d)
+    g.ensure_verified(d)
+    ok = readable(d)
+    pshot(d, "s7-recovered-by-explicit-sign-in", ev)
+    assert "Session ended" in st_before and ok, (st_before, ok)
+    record("prov-s7-reject", "PASS", ev, f"see closure-s7-401 for the locked phase; after the rule was removed a cold start "
+           f"still said {st_before!r}; explicit Sign in -> readable")  # fmt: skip
+
+
+def draft_for_ai(tid: str) -> str:
+    trip = api_as(A, "GET", f"/v1/trips/{tid}")
+    drafts = trip.get("open_draft_ids") or []  # type: ignore[union-attr]
+    if drafts:
+        return drafts[-1]
+    return api_as(A, "POST", f"/v1/trips/{tid}/versions", {"base_version_id": trip["published_version_id"]})["id"]  # type: ignore[index]
+
+
+def ai_radio_states(xml: str) -> list[dict]:
+    import xml.etree.ElementTree as ET
+
+    out = []
+    if xml.strip().startswith("<?xml"):
+        for n in ET.fromstring(xml[xml.index("<?xml"):]).iter("node"):
+            if "AI assistant" in (n.get("content-desc") or "", n.get("text") or ""):
+                out.append({k: n.get(k) for k in ("text", "content-desc", "enabled", "clickable", "checked", "selected")})
+    return out
+
+
+def ai_step(d: Device, mode: str) -> None:
+    ev: list[str] = []
+    control()
+    meta = api_as(A, "GET", "/v1/meta/ai")
+    (C.out / f"ai-{mode}-meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+    ev.append(f"ai-{mode}-meta.json")
+    tid = C.state["trips"]["A1"]
+    vid = draft_for_ai(tid)
+    C.state["draft_vid"] = vid
+    save()
+    start_app(d)
+    g.ensure_verified(d)
+    d.launch(f"tripcompanion://trip/{tid}/draft/{vid}")
+    d.wait_for(r"Rule-based \(no AI\)", timeout=60)
+    p3.scroll_to(d, r"Rule-based \(no AI\)")
+    d.scroll()  # bring the explanatory line below the radios into view
+    if not d.find("^AI assistant$"):
+        d.scroll(down=False)
+    text = d.screen_text()
+    xml = pshot(d, f"ai-{mode}-draft-screen", ev)
+    radios = ai_radio_states(xml)
+    tapped = ""
+    if mode == "disabled":
+        n = d.find("^AI assistant$")
+        if n:
+            d.shell(f"input tap {n.center[0]} {n.center[1]}")
+            time.sleep(1.5)
+            tapped = d.screen_text()
+            pshot(d, "ai-disabled-after-tap-ai-option", ev)
+    d.back()
+    notes = {"meta": meta, "radios": radios, "draft": vid}
+    if mode == "disabled":
+        assert meta["status"] == "disabled", meta  # type: ignore[index]
+        assert AI_OFF_TEXT in text, text
+        assert "AI assistant:" not in text, text
+        assert any(r["enabled"] == "false" for r in radios if (r["content-desc"] or r["text"]) == "AI assistant"), radios
+        assert "needs your permission" not in tapped, "the disabled AI option was selectable"
+    else:
+        assert meta["status"] == "available" and "built-in test assistant" in (meta["display_name"] or ""), meta  # type: ignore[index]
+        assert MOCK_AI_LINE in text, text
+        assert AI_OFF_TEXT not in text, text
+        assert all(r["enabled"] == "true" for r in radios if (r["content-desc"] or r["text"]) == "AI assistant"), radios
+    line = next((ln for ln in text.splitlines() if ln.startswith("AI assistant") and ln != "AI assistant"), "")
+    record(f"prov-ai-{mode}", "PASS", ev, f"/v1/meta/ai {json.dumps(meta)}; draft screen line {line!r}; AI radio nodes {radios}" +
+           (f"; after tapping the disabled AI option the permission banner is absent" if mode == "disabled" else ""))  # fmt: skip
+
+
+def step_prov_ai_disabled(d: Device) -> None:
+    ai_step(d, "disabled")
+
+
+def step_prov_ai_mock(d: Device) -> None:
+    ai_step(d, "mock")
+
+
+def step_prov_prod(d: Device) -> None:
+    """9. Production build (no OIDC): clean install; no sign-in, no development controls, no private access."""
+    ev: list[str] = []
+    mark = proxy_mark()
+    info = install(d, C.state["prod_apk"], fresh=True)
+    d.force_stop()
+    d.launch()
+    d.wait_for("Your trips|Account", timeout=90)
+    time.sleep(12)
+    text = g.full_text(d)
+    pshot(d, "prod-fresh-install-list", ev)
+    p3.scroll_to(d, "^Account$")
+    st = status_now(d)
+    pshot(d, "prod-account-panel", ev)
+    signin_msg = ""
+    n = next((x for x in d.nodes() if x.text == "Sign in" or x.desc == "Sign in"), None)
+    if n:
+        d.shell(f"input tap {n.center[0]} {n.center[1]}")
+        time.sleep(4)
+        after = d.screen_text()
+        signin_msg = "\n".join(ln for ln in after.splitlines() if ln not in text.splitlines())[:400]
+        pshot(d, "prod-after-sign-in-tap", ev)
+    tid = C.state["trips"]["A1"]
+    d.launch(f"tripcompanion://trip/{tid}")
+    time.sleep(8)
+    deep = d.screen_text()
+    pshot(d, "prod-deeplink-trip", ev)
+    socks = app_sockets(d)
+    arrived = proxy_arrivals(proxy_since(mark))
+    snap = g.db_state(d)
+    ev.append(save_db("prod", snap))
+    for t in (text, deep):
+        g.assert_no_private_a(t, "production build", also_owner=True)
+        for dev_only in ("Development user id", "Sign in as this development user", "Simulate rejection", "Expire session"):
+            assert dev_only not in t, f"development control in a production build: {dev_only}"
+    assert "Signed out." in st, st
+    assert "Signed in as" not in text + deep, "a production build is signed in"
+    assert not arrived, f"the production build reached the test proxy: {arrived}"
+    assert {s["remote_port"] for s in socks} <= {8443}, socks
+    record("prov-prod", "PASS", ev, f"clean install ({info}); status {st!r}; Sign in tap -> {signin_msg!r}; deep link to A's trip "
+           f"-> {deep[:200]!r}; proxy arrivals {arrived}; app sockets {socks}; secure store {snap['securestore_entries']}")  # fmt: skip
+
+
+STEPS_PROV = {
+    "prov_old_install": step_prov_old_install, "prov_upgrade": step_prov_upgrade, "prov_s1_session": step_prov_s1_session,
+    "prov_s2_offline": step_prov_s2_offline, "prov_s3_no_metro": step_prov_s3_no_metro,
+    "prov_s4_signout": step_prov_s4_signout, "prov_s5_other_account": step_prov_s5_other_account,
+    "prov_s6_back_to_a": step_prov_s6_back_to_a, "prov_s7_reject": step_prov_s7_reject,
+    "prov_ai_disabled": step_prov_ai_disabled, "prov_ai_mock": step_prov_ai_mock, "prov_prod": step_prov_prod,
+}  # fmt: skip
+
+
 STEPS_CLOSURE = {
     "closure_install": step_closure_install, "closure_a": step_closure_a, "closure_b": step_closure_b,
     "closure_c": step_closure_c, "closure_d": step_closure_d, "closure_e": step_closure_e, "closure_f": step_closure_f,
@@ -1050,11 +1491,12 @@ def main() -> int:
     ap.add_argument("--serial", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--control", required=True)
-    ap.add_argument("--step", required=True, choices=[*STEPS, *STEPS_CLOSURE, "db"])
+    ap.add_argument("--step", required=True, choices=[*STEPS, *STEPS_CLOSURE, *STEPS_PROV, "db"])
     ap.add_argument("--proxy-log", help="fault_proxy.py stdout file (closure steps read request order from it)")
     ap.add_argument("--suffix", default="", help="closure_e/closure_f: suffix for records and files (e.g. -c403)")
     ap.add_argument("--old-apk")
     ap.add_argument("--new-apk")
+    ap.add_argument("--prod-apk", help="prov_prod: the production-variant APK (no OIDC, no development sign-in)")
     a = ap.parse_args()
     if a.serial == "emulator-5554" or not a.serial.startswith("emulator-"):
         raise SystemExit("isolated emulators only (never emulator-5554)")
@@ -1066,6 +1508,8 @@ def main() -> int:
         C.state["old_apk"] = a.old_apk
     if a.new_apk:
         C.state["new_apk"] = a.new_apk
+    if a.prod_apk:
+        C.state["prod_apk"] = a.prod_apk
     g.C.out, g.C.state, g.C.results, g.C.control = C.out, {"trip_a": C.state.get("trips", {}).get("A1", "")}, {}, C.control
     global PROXY_LOG, SUFFIX
     PROXY_LOG = Path(a.proxy_log) if a.proxy_log else None
@@ -1084,7 +1528,7 @@ def main() -> int:
             step_mark = proxy_mark()
             d.note(f"step {a.step}{SUFFIX} start; proxy log line {step_mark}")
         try:
-            {**STEPS, **STEPS_CLOSURE}[a.step](d)
+            {**STEPS, **STEPS_CLOSURE, **STEPS_PROV}[a.step](d)
         finally:
             if per_step:
                 d.note(f"logcat saved: {save_logcat(d, a.step + SUFFIX)}; proxy saved: "

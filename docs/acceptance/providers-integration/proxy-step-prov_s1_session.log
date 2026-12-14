@@ -1,0 +1,27 @@
+proxy ARRIVE 09:15:32.217 GET /v1/session
+proxy ANSWERED 09:15:32.234 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 09:15:32.835 GET /v1/trips
+proxy ANSWERED 09:15:32.862 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:15:59.612 GET /v1/trips
+proxy ANSWERED 09:15:59.644 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:16:02.736 GET /v1/trips
+proxy ANSWERED 09:16:02.761 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:16:04.635 GET /v1/trips
+proxy ANSWERED 09:16:04.670 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:16:06.755 GET /v1/trips
+proxy ANSWERED 09:16:06.786 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:16:36.138 GET /v1/trips
+proxy ANSWERED 09:16:36.159 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:16:39.139 GET /v1/trips
+proxy ANSWERED 09:16:39.164 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:16:42.655 GET /v1/trips
+proxy ANSWERED 09:16:42.673 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -

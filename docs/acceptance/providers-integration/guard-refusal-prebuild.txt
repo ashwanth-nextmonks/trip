@@ -1,0 +1,14 @@
+== GUARD CHECK (EXPO_PUBLIC_AUTH_MODE=dev) 2026-12-14T08:09:10-05:00
+Error: withReleaseAuthGuard: a production build must not set EXPO_PUBLIC_AUTH_MODE="dev" (only "oidc" or unset).
+Error: withReleaseAuthGuard: a production build must not set EXPO_PUBLIC_AUTH_MODE="dev" (only "oidc" or unset).
+    at withReleaseAuthGuard (C:\co-pilot\wt-providers-int\apps\mobile\plugins\withReleaseAuthGuard.js:45:20)
+    at withStaticPlugin (C:\co-pilot\wt-providers-int\apps\mobile\node_modules\@expo\config-plugins\build\plugins\withStaticPlugin.js:144:12)
+    at C:\co-pilot\wt-providers-int\apps\mobile\node_modules\@expo\config-plugins\build\plugins\withPlugins.js:28:84
+    at Array.reduce (<anonymous>)
+    at withPlugins (C:\co-pilot\wt-providers-int\apps\mobile\node_modules\@expo\config-plugins\build\plugins\withPlugins.js:28:18)
+    at withConfigPlugins (C:\co-pilot\wt-providers-int\apps\mobile\node_modules\@expo\config\build\plugins\withConfigPlugins.js:33:47)
+    at fillAndReturnConfig (C:\co-pilot\wt-providers-int\apps\mobile\node_modules\@expo\config\build\Config.js:229:78)
+    at getConfig (C:\co-pilot\wt-providers-int\apps\mobile\node_modules\@expo\config\build\Config.js:286:10)
+    at prebuildAsync (C:\co-pilot\wt-providers-int\apps\mobile\node_modules\expo\node_modules\@expo\cli\build\src\prebuild\prebuildAsync.js:88:51)
+    at C:\co-pilot\wt-providers-int\apps\mobile\node_modules\expo\node_modules\@expo\cli\build\src\prebuild\index.js:109:16
+guard-prebuild-exit 1
