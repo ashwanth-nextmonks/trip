@@ -30,3 +30,9 @@ Tests:       11 failed, 5 passed, 16 total
   ● review H-1: a rejection while no identity is established (`none`) locks too › first launch: /v1/session 401 while /v1/trips answers 200 -> rejected, nothing private sent or shown
   ● review H-1: a rejection while no identity is established (`none`) locks too › sign-in from signed_out answered 403 SESSION_REVOKED: rejected, and no private request in the sign-in window
 Tests:       3 failed, 20 passed, 23 total
+
+# Round 3 red proof (re-review M-1 both reviewers): same test file on e4e8ab4 source (client.ts, TripListScreen.tsx as in e4e8ab4)
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T09:02:49Z)
+  ● re-review follow-ups › "Delete all my data" while the session is rejected mid-delete: says the copies stay locked on the device
+  ● re-review follow-ups › no identity yet and the server was unreachable: "Retry loading trips" asks /v1/session again and recovers
+Tests:       2 failed, 23 passed, 25 total

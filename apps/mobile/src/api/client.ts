@@ -72,7 +72,7 @@ export function setSessionLockCheck(fn: (() => boolean) | null): void {
 /** A private request refused (or its late answer discarded) because the session is rejected or signed out. */
 export class SessionLockedError extends Error {
   constructor() {
-    super('Sign in to see your trips.');
+    super('Your sign-in is not confirmed. Sign in, or try again when you are online.');
   }
 }
 

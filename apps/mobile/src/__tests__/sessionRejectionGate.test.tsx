@@ -4,8 +4,9 @@
  * answering 200) and the cases around it (A-G). Each test was run red on the code before the fix.
  * Synthetic identities and data only. Jest simulation (in-memory store, mocked secure store): NOT device evidence.
  */
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
+import { Alert } from 'react-native';
 
 import { OfflineError, SessionLockedError, api, getAuthClient, setAuthClient } from '../api/client';
 import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
@@ -430,5 +431,72 @@ describe('races around the lock', () => {
     await settle();
     expect(screen.queryByText(SECRET)).toBeNull();
     expect(screen.getByText('Owner B trip')).toBeTruthy();
+  });
+});
+
+describe('re-review follow-ups', () => {
+  it('no identity yet and the server was unreachable: "Retry loading trips" asks /v1/session again and recovers', async () => {
+    const kv = memKv();
+    setAuthClient(new DevAuthClient(A, kv));
+    const net = { up: false, sessionCalls: 0 };
+    mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      if (!net.up) throw new TypeError('Network request failed');
+      if (pathOf(url) === '/v1/session') {
+        net.sessionCalls += 1;
+        return reply({ owner_id: init.headers['X-Dev-User'], server_instance_id: INSTANCE, auth_mode: 'dev' });
+      }
+      return reply([tripBody]);
+    });
+    session.forceForTests('none', null);
+    expect(await session.verify()).toBe('unreachable');
+    const view = render(<TripListScreen />);
+    await settle();
+    expect(screen.getByText(/Your sign-in is not confirmed/)).toBeTruthy();
+    net.up = true;
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Retry loading trips' }));
+    });
+    await settle();
+    expect(net.sessionCalls).toBe(1);
+    expect(getAccessContext().state).toBe('verified');
+    // the root layout remounts its screens on the new generation; a fresh mount loads the list
+    view.unmount();
+    render(<TripListScreen />);
+    await settle();
+    expect(screen.getByText(SECRET)).toBeTruthy();
+  });
+
+  it('"Delete all my data" while the session is rejected mid-delete: says the copies stay locked on the device', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const w = await world();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, init: { method: string; headers: Record<string, string> }) => {
+      if (init.method === 'DELETE' && pathOf(url) === '/v1/me') return (await gate, reply(null, 204));
+      return base(url, init);
+    });
+    const alerts: [string, string | undefined][] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => {
+      alerts.push([title, message]);
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    render(<TripListScreen />);
+    await settle();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete all my data' }));
+    await settle();
+    w.net.session = '401';
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    release();
+    await settle();
+    expect(alerts.map(([t]) => t)).toContain('Data deleted from the server');
+    expect(alerts.find(([t]) => t === 'Data deleted from the server')?.[1]).toMatch(/stay locked/);
+    // nothing was decrypted or removed behind the user's back: the copy and key stay, locked
+    expect((await mem.listAll()).some((r) => r.trip_id === TRIP)).toBe(true);
+    expect(await keyStored(TRIP)).toBe(true);
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    jest.restoreAllMocks();
   });
 });

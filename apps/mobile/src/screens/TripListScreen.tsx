@@ -4,6 +4,7 @@ import { Alert, Pressable, Text, View } from 'react-native';
 
 import { api } from '../api/client';
 import type { Trip } from '../api/types';
+import { getAccessContext, session } from '../auth/session';
 import { useAccessContext } from '../auth/useAccess';
 import { AccountPanel } from '../components/AccountPanel';
 import { LockedCopyCard } from '../components/LockedCopyCard';
@@ -43,8 +44,16 @@ export function TripListScreen() {
   useEffect(() => {
     if (pulling && !trips.loading) setPulling(false);
   }, [pulling, trips.loading]);
+  /**
+   * With no identity established yet (the cold-start check could not reach the server) private requests are refused,
+   * so a manual refresh asks the server again too; a verified answer remounts the screens, which then reload.
+   */
+  const recheckSession = () => {
+    if (getAccessContext().state === 'none') void session.verify();
+  };
   const pullToRefresh = useCallback(() => {
     setPulling(true);
+    recheckSession();
     return reloadTrips();
   }, [reloadTrips]);
   const [busy, setBusy] = useState(false);
@@ -137,10 +146,23 @@ export function TripListScreen() {
             }
             setBusy(true);
             setError(null);
+            const startGeneration = getAccessContext().generation;
+            const tripIds = trips.data?.map((t) => t.id) ?? [];
             try {
               await api.del('/v1/me');
+              if (getAccessContext().generation !== startGeneration) {
+                // The sign-in ended while the server was deleting: this account's copies are locked now and cannot be
+                // removed as its own. Say so (an alert: the screens are remounting), and still drop its snapshots.
+                await removeAccountOfflineData(tripIds).catch(() => undefined);
+                Alert.alert(
+                  'Data deleted from the server',
+                  'Your sign-in ended before this account’s offline copies could be removed from this device. They '
+                    + 'stay locked. Remove them with “Remove all offline copies from this device”.',
+                );
+                return;
+              }
               // Only what this sign-in may read; other sign-ins' locked copies are not this account's to erase.
-              const { kept } = await removeAccountOfflineData(trips.data?.map((t) => t.id) ?? []);
+              const { kept } = await removeAccountOfflineData(tripIds);
               if (kept.length > 0) {
                 setError(
                   'Your data was deleted from the server. Some offline copies of this account could not be removed '
@@ -177,7 +199,15 @@ export function TripListScreen() {
           <ErrorText>{trips.error}</ErrorText>
           {/* Pull-to-refresh is hard to perform with a screen reader, so a failed load also offers a button. It reloads
               directly (not as a pull) so the labelled inline Loading indicator shows instead of the RefreshControl. */}
-          <Button label="Retry loading trips" tone="secondary" onPress={() => void reloadTrips()} disabled={trips.loading} />
+          <Button
+            label="Retry loading trips"
+            tone="secondary"
+            onPress={() => {
+              recheckSession();
+              void reloadTrips();
+            }}
+            disabled={trips.loading}
+          />
         </>
       )}
       {trips.data?.map((t) => (
