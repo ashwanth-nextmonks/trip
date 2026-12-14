@@ -36,3 +36,8 @@ Tests:       3 failed, 20 passed, 23 total
   ● re-review follow-ups › "Delete all my data" while the session is rejected mid-delete: says the copies stay locked on the device
   ● re-review follow-ups › no identity yet and the server was unreachable: "Retry loading trips" asks /v1/session again and recovers
 Tests:       2 failed, 23 passed, 25 total
+
+# Round 4 red proof (delta review M-1): same test file on 8a15a37 TripListScreen.tsx
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T09:06:35Z)
+  ● re-review follow-ups › "Delete all my data" while the user switches to ANOTHER account mid-delete: the other account’s copy and key survive
+Tests:       1 failed, 25 passed, 26 total

@@ -13,7 +13,7 @@ import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
 import { BINDING_KEY, createSession, getAccessContext, session } from '../auth/session';
 import * as offline from '../offline';
 import type { memoryStore } from '../offline/memoryStore';
-import { downloadPackage, loadOfflineTrip } from '../offline/package';
+import { downloadPackage, listCopies, loadOfflineTrip } from '../offline/package';
 import { resetPrompts } from '../offline/prompts';
 import { ConsentScreen } from '../screens/ConsentScreen';
 import { DraftScreen } from '../screens/DraftScreen';
@@ -22,8 +22,8 @@ import { SourceScreen } from '../screens/SourceScreen';
 import { TravelersScreen } from '../screens/TravelersScreen';
 import { TripListScreen } from '../screens/TripListScreen';
 import { TripOverviewScreen } from '../screens/TripOverviewScreen';
-import { INSTANCE, TRIP, fakeIo } from '../test-utils/offline';
-import { testBinding } from '../test-utils/session';
+import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
+import { downloadAs, testBinding } from '../test-utils/session';
 
 const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
 const A = testBinding().owner_id;
@@ -497,6 +497,43 @@ describe('re-review follow-ups', () => {
     expect((await mem.listAll()).some((r) => r.trip_id === TRIP)).toBe(true);
     expect(await keyStored(TRIP)).toBe(true);
     expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    jest.restoreAllMocks();
+  });
+
+  it('"Delete all my data" while the user switches to ANOTHER account mid-delete: the other account’s copy and key survive', async () => {
+    const B = 'owner-b';
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP); // A's copy
+    await downloadAs(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: testBinding().api_base_url, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    const w = await world();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, init: { method: string; headers: Record<string, string> }) => {
+      if (init.method === 'DELETE' && pathOf(url) === '/v1/me') return (await gate, reply(null, 204));
+      return base(url, init);
+    });
+    const alerts: string[] = [];
+    jest.spyOn(Alert, 'alert').mockImplementation((title, _message, buttons) => {
+      alerts.push(title);
+      buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+    });
+    render(<TripListScreen />);
+    await settle();
+    fireEvent.press(screen.getByRole('button', { name: 'Delete all my data' }));
+    await settle();
+    w.dev.selectUser(B);
+    await act(async () => {
+      expect(await session.signIn()).toBe('verified');
+    });
+    expect(getAccessContext().binding?.owner_id).toBe(B);
+    release();
+    await settle();
+    expect(alerts).toContain('Data deleted from the server');
+    const copies = await listCopies(mem);
+    expect(copies.find((c) => c.tripId === OTHER)?.kind).toBe('readable'); // B's copy untouched
+    expect(await keyStored(OTHER)).toBe(true);
+    expect(copies.find((c) => c.tripId === TRIP)?.kind).toBe('locked'); // A's copy kept, locked
+    expect(await keyStored(TRIP)).toBe(true);
     jest.restoreAllMocks();
   });
 });

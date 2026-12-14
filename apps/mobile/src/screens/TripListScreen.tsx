@@ -16,6 +16,7 @@ import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
 import { offlineStore, offlineWorkRunning, reconcileOfflineCopies, removeAccountOfflineData, removeAllOfflineData } from '../offline';
 import { listCopies, type CopyView } from '../offline/package';
+import { clearSnapshot } from '../storage/cache';
 
 export function TripListScreen() {
   const router = useRouter();
@@ -151,9 +152,10 @@ export function TripListScreen() {
             try {
               await api.del('/v1/me');
               if (getAccessContext().generation !== startGeneration) {
-                // The sign-in ended while the server was deleting: this account's copies are locked now and cannot be
-                // removed as its own. Say so (an alert: the screens are remounting), and still drop its snapshots.
-                await removeAccountOfflineData(tripIds).catch(() => undefined);
+                // The sign-in ended or changed while the server was deleting: this account's copies are locked now and
+                // cannot be removed as its own. Only its listed trips' snapshots go: removeAccountOfflineData() would act
+                // for whoever is signed in NOW (another account after a switch). Say so (an alert: the screens remount).
+                for (const id of tripIds) await clearSnapshot(id).catch(() => undefined);
                 Alert.alert(
                   'Data deleted from the server',
                   'Your sign-in ended before this account’s offline copies could be removed from this device. They '
