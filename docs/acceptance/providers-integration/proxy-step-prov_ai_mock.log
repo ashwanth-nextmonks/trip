@@ -1,0 +1,45 @@
+proxy ARRIVE 10:17:01.825 GET /v1/trips
+proxy ARRIVE 10:17:01.827 GET /v1/session
+proxy ANSWERED 10:17:01.844 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ANSWERED 10:17:01.845 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 10:17:18.265 GET /v1/trips
+proxy ANSWERED 10:17:18.282 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 10:17:19.266 GET /v1/trips
+proxy ANSWERED 10:17:19.282 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 10:17:20.767 GET /v1/trips
+proxy ANSWERED 10:17:20.774 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 10:17:23.269 GET /v1/trips
+proxy ANSWERED 10:17:23.276 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 10:17:24.268 GET /v1/trips
+proxy ANSWERED 10:17:24.275 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 10:17:25.268 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855
+proxy ARRIVE 10:17:25.272 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/bookings
+proxy ARRIVE 10:17:25.273 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/diff
+proxy ARRIVE 10:17:25.273 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/validation
+proxy ARRIVE 10:17:25.274 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/consents
+proxy ANSWERED 10:17:25.283 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855 "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855 HTTP/1.1" 200 -
+proxy ANSWERED 10:17:25.294 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/bookings
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/bookings "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/bookings HTTP/1.1" 200 -
+proxy ANSWERED 10:17:25.303 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/diff
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/diff "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/diff HTTP/1.1" 200 -
+proxy ANSWERED 10:17:25.306 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/consents
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/consents "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/consents HTTP/1.1" 200 -
+proxy ANSWERED 10:17:25.330 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/validation
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/validation "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/bc3c3528-0104-4c11-8bcb-f14ba2f6f855/validation HTTP/1.1" 200 -
+proxy ARRIVE 10:17:25.338 GET /v1/session
+proxy ARRIVE 10:17:25.338 GET /v1/meta/ai
+proxy ANSWERED 10:17:25.347 200 GET /v1/meta/ai
+proxy GET /v1/meta/ai "GET /v1/meta/ai HTTP/1.1" 200 -
+proxy ANSWERED 10:17:25.348 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 10:17:41.772 GET /v1/trips
+proxy ANSWERED 10:17:41.781 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -

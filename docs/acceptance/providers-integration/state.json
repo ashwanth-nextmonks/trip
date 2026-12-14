@@ -1,0 +1,140 @@
+{
+  "old_apk": "C:/co-pilot/apk-final/closure-517c64f.apk",
+  "new_apk": "C:/co-pilot/apk-prov/prov-dev-6be2090.apk",
+  "prod_apk": "C:/co-pilot/apk-prov/prov-prod-6be2090.apk",
+  "trips": {
+    "A1": "9ae8b2c0-e066-414e-9cc4-5056cb069d1d"
+  },
+  "instance_a": "e8a186fd-52ed-4a67-ad08-e8140a9257ff",
+  "old_snapshot": {
+    "files": [
+      "db",
+      "-shm"
+    ],
+    "user_version": 3,
+    "integrity": "ok",
+    "offline_packages_v2": 1,
+    "offline_parts_v2": 3,
+    "offline_keep_decisions": 0,
+    "offline_retention_choices": 0,
+    "packages_by_state_owner": [
+      [
+        "active",
+        "qa-owner-a",
+        1
+      ]
+    ],
+    "sealed_bytes": 55948,
+    "plaintext_hits": {
+      "vegas-pilot-2026": 0,
+      "Synthetic Canyon Lodge": 0,
+      "Synthetic Interrupted Inn": 0,
+      "ZXCVBN": 0,
+      "Hoover Dam": 0
+    },
+    "securestore_entries": {
+      "offline_trip_keys": 1,
+      "offline_key_index": 1,
+      "offline_binding": 1,
+      "signed_out_marker": 0,
+      "dev_user": 1
+    },
+    "rows": [
+      {
+        "trip": "A1",
+        "state": "active",
+        "owner": "qa-owner-a",
+        "url_known": true,
+        "instance": "A",
+        "clear_end_date": "empty"
+      }
+    ],
+    "raw_trip_date_hits": 0
+  },
+  "s7-401_obs": {
+    "after_foreground_status": "Session ended. Sign in again to open your offline copies.",
+    "after_foreground_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "after_pull_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "after_cold_start_status": "Session ended. Sign in again to open your offline copies.",
+    "after_cold_start_list": {
+      "online_card": false,
+      "title": false,
+      "locked_card": true,
+      "readable_copy": false,
+      "not_confirmed_error": true
+    },
+    "deep_links": {
+      "tripcompanion://trip/<id>": "Navigate up\nItinerary\nEmergency help\nSOS\nYour sign-in is not confirmed. Sign in, or try again when you are online.",
+      "tripcompanion://trip/<id>/offline": "Offline copy\nEmergency help\nSOS\nLocked offline copy\nAbout 57 KB on this device\nYour session ended. Sign in again to open your offline copies.\nSign in to open locked offline copy\nSign in\nRemove locked offline copy from this device\nRemove from this device\nEmergency help stays available offline from the SOS button; it opens your phone\u2019s dialer and never contacts anyone by itself."
+    },
+    "proxy": {
+      "rejection_at": "10:09:33.113",
+      "arrived_after": [
+        "10:11:37.654 GET /v1/session",
+        "10:12:32.177 GET /v1/session",
+        "10:12:51.684 GET /v1/session",
+        "10:13:11.691 GET /v1/session"
+      ],
+      "private_after": [],
+      "answered_after_non_session": []
+    },
+    "db": {
+      "files": [
+        "db",
+        "-shm"
+      ],
+      "user_version": 3,
+      "integrity": "ok",
+      "offline_packages_v2": 1,
+      "offline_parts_v2": 3,
+      "offline_keep_decisions": 0,
+      "offline_retention_choices": 0,
+      "packages_by_state_owner": [
+        [
+          "active",
+          "qa-owner-a",
+          1
+        ]
+      ],
+      "sealed_bytes": 55948,
+      "plaintext_hits": {
+        "vegas-pilot-2026": 0,
+        "Synthetic Canyon Lodge": 0,
+        "Synthetic Interrupted Inn": 0,
+        "ZXCVBN": 0,
+        "Hoover Dam": 0
+      },
+      "securestore_entries": {
+        "offline_trip_keys": 1,
+        "offline_key_index": 1,
+        "offline_binding": 1,
+        "signed_out_marker": 0,
+        "dev_user": 1
+      },
+      "rows": [
+        {
+          "trip": "A1",
+          "state": "active",
+          "owner": "qa-owner-a",
+          "url_known": true,
+          "instance": "A",
+          "clear_end_date": "empty"
+        }
+      ],
+      "raw_trip_date_hits": 0
+    }
+  },
+  "draft_vid": "bc3c3528-0104-4c11-8bcb-f14ba2f6f855"
+}

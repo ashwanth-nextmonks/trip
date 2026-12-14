@@ -2,7 +2,7 @@ import { Link, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 
-import { api } from '../api/client';
+import { api, getAuthClient } from '../api/client';
 import type { Trip } from '../api/types';
 import { getAccessContext, session } from '../auth/session';
 import { useAccessContext } from '../auth/useAccess';
@@ -14,9 +14,16 @@ import { Banner, Body, Button, Card, ErrorText, Heading, Loading, Screen, Title,
 import { describeError, useLoad } from '../hooks/useLoad';
 import { usePushOnce } from '../hooks/usePushOnce';
 import { localTime } from '../lib/format';
-import { offlineStore, offlineWorkRunning, reconcileOfflineCopies, removeAccountOfflineData, removeAllOfflineData } from '../offline';
+import {
+  accountSnapshotCurrent,
+  offlineStore,
+  offlineWorkRunning,
+  reconcileOfflineCopies,
+  removeAllOfflineData,
+  removeErasedAccountData,
+  snapshotAccountCopies,
+} from '../offline';
 import { listCopies, type CopyView } from '../offline/package';
-import { clearSnapshot } from '../storage/cache';
 
 export function TripListScreen() {
   const router = useRouter();
@@ -134,7 +141,8 @@ export function TripListScreen() {
       'Permanently deletes every trip, traveler profile, AI permission and history entry for this account from '
         + 'the server, and this account’s offline copies and saved bookings on this device. Offline copies saved by '
         + 'earlier app versions or other sign-ins stay locked on this device; remove them with “Remove all offline '
-        + 'copies from this device”. This cannot be undone.',
+        + 'copies from this device”. This cannot be undone. AI usage counts (no '
+        + 'content) are kept without any link to your account.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -147,29 +155,50 @@ export function TripListScreen() {
             }
             setBusy(true);
             setError(null);
-            const startGeneration = getAccessContext().generation;
             const tripIds = trips.data?.map((t) => t.id) ?? [];
             try {
+              // Privacy review M3: which copies are this account's is decided BEFORE the request (by stored identity,
+              // nothing decrypted), so a rejection, sign-out or account switch while the server deletes cannot leave
+              // them behind. The request goes out in the same tick as the check that the sign-in is still that one.
+              const snap = await snapshotAccountCopies();
+              if (offlineWorkRunning()) {
+                setError(DOWNLOAD_RUNNING); // started while the snapshot was taken
+                return;
+              }
+              if (!accountSnapshotCurrent(snap)) {
+                setError('Your sign-in changed before your data could be deleted. Nothing was deleted. Try again.');
+                return;
+              }
               await api.del('/v1/me');
-              if (getAccessContext().generation !== startGeneration) {
-                // The sign-in ended or changed while the server was deleting: this account's copies are locked now and
-                // cannot be removed as its own. Only its listed trips' snapshots go: removeAccountOfflineData() would act
-                // for whoever is signed in NOW (another account after a switch). Say so (an alert: the screens remount).
-                for (const id of tripIds) await clearSnapshot(id).catch(() => undefined);
+              // Confirmed (2xx). A failure or unknown outcome threw above: nothing on the device was removed.
+              const { kept } = await removeErasedAccountData(snap, tripIds);
+              if (getAccessContext().generation !== snap.generation) {
+                // The sign-in ended or changed while the server was deleting; the copies were removed by stored
+                // identity (other sign-ins' copies untouched). Say so in an alert: the screens remount.
                 Alert.alert(
                   'Data deleted from the server',
-                  'Your sign-in ended before this account’s offline copies could be removed from this device. They '
-                    + 'stay locked. Remove them with “Remove all offline copies from this device”.',
+                  kept.length > 0
+                    ? 'Your sign-in ended or changed while the server was deleting your data. Some offline copies of '
+                      + 'this account could not be removed from this device and are still on it, locked. Remove them '
+                      + 'with “Remove” under “Saved on this device” or with “Remove all offline copies from this device”.'
+                    : 'Your sign-in ended or changed while the server was deleting your data. The offline copies this '
+                      + 'account could open, with their saved bookings and keys, were removed from this device. Offline '
+                      + 'copies of other sign-ins were not touched.',
                 );
                 return;
               }
-              // Only what this sign-in may read; other sign-ins' locked copies are not this account's to erase.
-              const { kept } = await removeAccountOfflineData(tripIds);
               if (kept.length > 0) {
                 setError(
                   'Your data was deleted from the server. Some offline copies of this account could not be removed '
                     + 'from this device. Remove them under “Saved on this device” or with “Remove all offline copies '
                     + 'from this device”.',
+                );
+              }
+              if (getAuthClient().kind === 'oidc' && getAccessContext().generation === snap.generation) {
+                // The account is gone: its stored sign-in token goes too, through the session's sign-out (a durable
+                // lock), never AuthClient.signOut() alone. A development user id is not a credential and stays.
+                await session.signOut().catch(() =>
+                  setError('Your data was deleted, but this device could not finish signing out. Sign out again.'),
                 );
               }
               await loadOfflineCopies();

@@ -1,0 +1,36 @@
+proxy ARRIVE 09:08:13.891 GET /v1/session
+proxy ANSWERED 09:08:13.899 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 09:08:14.914 GET /v1/trips
+proxy ANSWERED 09:08:14.933 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:08:15.390 GET /v1/trips
+proxy ANSWERED 09:08:15.407 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -
+proxy ARRIVE 09:08:33.047 GET /v1/session
+proxy ANSWERED 09:08:33.052 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 09:08:45.527 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d
+proxy ANSWERED 09:08:45.542 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d HTTP/1.1" 200 -
+proxy ARRIVE 09:08:45.639 GET /v1/session
+proxy ANSWERED 09:08:45.645 200 GET /v1/session
+proxy GET /v1/session "GET /v1/session HTTP/1.1" 200 -
+proxy ARRIVE 09:08:45.809 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/312a8277-be8a-4e92-84e3-6bc3623e31b8
+proxy ANSWERED 09:08:45.817 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/312a8277-be8a-4e92-84e3-6bc3623e31b8
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/312a8277-be8a-4e92-84e3-6bc3623e31b8 "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/versions/312a8277-be8a-4e92-84e3-6bc3623e31b8 HTTP/1.1" 200 -
+proxy ARRIVE 09:08:58.909 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package
+proxy ANSWERED 09:08:58.950 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package HTTP/1.1" 200 -
+proxy ARRIVE 09:08:59.910 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/itinerary?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f
+proxy ANSWERED 09:08:59.947 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/itinerary?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/itinerary?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/itinerary?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f HTTP/1.1" 200 -
+proxy ARRIVE 09:09:00.909 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/places?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f
+proxy ANSWERED 09:09:00.932 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/places?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/places?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/places?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f HTTP/1.1" 200 -
+proxy ARRIVE 09:09:01.910 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/bookings?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f
+proxy ANSWERED 09:09:01.934 200 GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/bookings?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f
+proxy GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/bookings?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f "GET /v1/trips/9ae8b2c0-e066-414e-9cc4-5056cb069d1d/offline-package/parts/bookings?package_id=e1a53f83578a31418a57c15ca625fd9f1e506899b6433853e37c0706cde1868f HTTP/1.1" 200 -
+proxy ARRIVE 09:09:04.944 GET /v1/trips
+proxy ANSWERED 09:09:04.953 200 GET /v1/trips
+proxy GET /v1/trips "GET /v1/trips HTTP/1.1" 200 -

@@ -1,4 +1,4 @@
-"""AI Trip Companion API. M1: persisted trips, versions, validation gate, proposals. Dev auth only."""
+"""AI Trip Companion API: persisted trips, versions, validation gate, proposals. Dev auth or OIDC (fail-closed)."""
 
 from __future__ import annotations
 
@@ -15,13 +15,24 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import DataError
 
 from . import api_v1, clock
-from .config import FIXTURE_PATH, Settings, load_settings
+from .ai.provider import LLMProvider
+from .ai.registry import DISABLED, build_provider, check_provider
+from .auth import OIDCTokenVerifier, TokenVerifier, unwired_jwks_fetcher
+from .config import (
+    DEV_ENVS,
+    FIXTURE_PATH,
+    MOCK_AI_PROVIDER,
+    MOCK_AI_REFUSED,
+    Settings,
+    load_settings,
+    validate_settings,
+)
 from .db import Database
 from .live_intel.contracts import NullRoutingProvider, RoutingProvider
 from .middleware import RejectNulMiddleware
 from .places import api as places_api
 from .places import curation_api
-from .proposers.ai import MockModelClient, ModelClient
+from .proposers.ai import ModelClient, as_provider
 
 SOURCE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
 
@@ -30,13 +41,34 @@ def create_app(
     settings: Settings | None = None,
     *,
     routing: RoutingProvider | None = None,
-    model_client: ModelClient | None = None,
+    model_client: LLMProvider | ModelClient | None = None,
     database: Database | None = None,
+    token_verifier: TokenVerifier | None = None,
 ) -> FastAPI:
+    """`model_client` injects the AI provider; otherwise `AI_PROVIDER` picks one from the registry.
+
+    An injected `LLMProvider` is checked like a registered one. A legacy text-in/text-out `ModelClient` (wrapped under
+    the mock identity) is a test double only: it is refused unless APP_ENV is development/test, and refused when
+    AI_PROVIDER=disabled (injecting it would silently turn AI back on). Real vendor adapters must implement
+    `LLMProvider` directly and be registered in app/ai/registry.py.
+
+    `token_verifier` injects the OIDC verifier; otherwise AUTH_MODE=oidc gets one whose JWKS fetcher is not wired
+    yet, so every request fails closed (503)."""
     settings = settings or load_settings()
     clock.check_fake_now_allowed(settings.app_env)
-    if settings.auth_mode == "dev" and not settings.dev_auth_allowed:
-        raise RuntimeError("AUTH_MODE=dev is only allowed when APP_ENV is development or test")
+    validate_settings(settings)
+    if model_client is not None and not isinstance(model_client, LLMProvider):
+        if settings.app_env not in DEV_ENVS:
+            raise RuntimeError("a text-only model client can only be injected in development/test")
+    if model_client is not None and settings.ai_provider == DISABLED:
+        raise RuntimeError("AI_PROVIDER=disabled: refusing an injected model client")
+    if (
+        model_client is not None
+        and as_provider(model_client).provider_id == MOCK_AI_PROVIDER
+        and settings.app_env not in DEV_ENVS
+    ):
+        # Same rule as AI_PROVIDER=mock (config.validate_settings): the test double never runs outside dev/test.
+        raise RuntimeError(MOCK_AI_REFUSED)
     app = FastAPI(
         title="AI Trip Companion API",
         version="0.2.0",
@@ -46,10 +78,21 @@ def create_app(
     app.state.settings = settings
     app.state.db = database or Database(settings.database_url)
     app.state.routing = routing or NullRoutingProvider()
-    if model_client is not None:
-        app.state.model_client = model_client
-    else:
-        app.state.model_client = MockModelClient() if settings.edit_proposer_ai == "mock" else None
+    # Single source of truth for the AI provider (None = disabled); read per request via api_v1.ai_provider().
+    app.state.model_client = model_client if model_client is not None else build_provider(settings)
+    if app.state.model_client is not None:
+        check_provider(as_provider(app.state.model_client))  # refuse an op origin the engine does not know
+    if token_verifier is None and settings.auth_mode == "oidc":
+        assert settings.oidc_issuer and settings.oidc_audience  # noqa: S101 - validate_settings guarantees them
+        token_verifier = OIDCTokenVerifier(
+            issuer=settings.oidc_issuer,
+            audience=settings.oidc_audience,
+            algorithms=settings.oidc_algorithms,
+            leeway_s=settings.oidc_leeway_s,
+            # Deliberate: no network fetcher until a sign-in provider is chosen (fails closed with 503).
+            fetch_jwks=unwired_jwks_fetcher,
+        )
+    app.state.token_verifier = token_verifier
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -69,13 +112,16 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, Any]:
+        client = app.state.model_client
+        provider = as_provider(client) if client is not None else None
         return {
             "status": "ok",
             "mode": "fixture_only",
             "live_services": False,
-            "auth": "dev_stub" if settings.auth_mode == "dev" else settings.auth_mode,
+            "auth": "dev_stub" if settings.auth_mode == "dev" else "oidc",
             "routing_provider": app.state.routing.name,
-            "ai_proposer": getattr(app.state.model_client, "model_id", "disabled"),
+            "ai_provider": provider.provider_id if provider else "disabled",
+            "ai_proposer": provider.model_id if provider else "disabled",
         }
 
     return app

@@ -1,0 +1,28 @@
+Built in worktree C:\co-pilot\wt-providers-int, branch wp-arch/providers-integration, commit 6be2090f1249c87a72a4d2041b0a78b7d2d3f4ce
+Host: Windows 11 Home 10.0.26300, OpenJDK 17.0.20.1, Gradle 8.14.3 (wrapper)
+
+DEV-TEST APK  C:\co-pilot\apk-prov\prov-dev-6be2090.apk
+  sha256 862c78337e668623a9c23bbf594a0126f808f0670dd848ecbaecc7edff42380b
+  env: EXPO_NO_DOTENV=1 TRIP_LOCAL_TEST_BUILD=1 EXPO_PUBLIC_LOCAL_TEST_BUILD=1 EXPO_PUBLIC_APP_VARIANT=development
+       EXPO_PUBLIC_API_URL=http://10.0.2.2:8012 EXPO_PUBLIC_DEV_USER=qa-owner-a NODE_ENV=production
+  npx expo prebuild --platform android --no-install; cd android; ./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=x86_64
+  BUILD SUCCESSFUL in 6m 8s  (started 2026-12-14T08:02:33-05:00, prebuild+gradle ended 2026-12-14T08:08:49-05:00)
+  embedded bundle assets/index.android.bundle sha256 1ef14addddab598cd18e99af05e174dc0616189a341c7ac522c85cdd62990529
+    10.0.2.2:8012=1  10.0.2.2:8000=0  localhost:8000=0  10.0.2.2:8081=0  "AI assistant is turned off"=1  "AI assistant: "=1
+  generated MainApplication.getUseDeveloperSupport() = false (local-test-build); release buildType debuggable true (run-as only)
+  signer cert SHA-256 fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c (CN=Android Debug)
+
+PRODUCTION APK  C:\co-pilot\apk-prov\prov-prod-6be2090.apk
+  sha256 4d556a35d76b0b88a67b47a2c5e4a22e8979f3c1fd69f4e885068b075136f50c
+  env: EXPO_NO_DOTENV=1 APP_VARIANT=production EXPO_PUBLIC_APP_VARIANT=production EXPO_PUBLIC_API_URL=https://10.0.2.2:8443 NODE_ENV=production
+       (unset: TRIP_LOCAL_TEST_BUILD EXPO_PUBLIC_LOCAL_TEST_BUILD EXPO_PUBLIC_DEV_USER EXPO_PUBLIC_AUTH_MODE EAS_BUILD_PROFILE)
+  same commands; BUILD SUCCESSFUL in 3m 38s (gradle after a prior build in the same tree)
+  embedded bundle sha256 f375dbe4a4755aaa77611d7bde8785278635d3fedfc7816df307fb3f86eff6d1
+    https://10.0.2.2:8443=1  10.0.2.2:8012=0  qa-owner-a=0  10.0.2.2:8081=0
+    ("Development user id"=1: compiled AccountPanel code; rendering is checked on device, step prov_prod)
+  generated MainApplication.getUseDeveloperSupport() = BuildConfig.DEBUG (template); no 'debuggable true'; aapt: not application-debuggable
+  Guard check first: same env + EXPO_PUBLIC_AUTH_MODE=dev -> prebuild refused, exit 1 (guard-refusal-prebuild.txt)
+
+PREVIOUS (main) APK  C:\co-pilot\apk-final\closure-517c64f.apk
+  sha256 6e4250a9b001e30ba5f233b766bffe38b2955f9bfbbb321bee26097149371959 (matches offline-gaps README 5.1)
+  signer cert SHA-256 fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c (same as the dev-test APK)

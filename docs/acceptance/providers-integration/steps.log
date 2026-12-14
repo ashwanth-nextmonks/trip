@@ -1,0 +1,87 @@
+[09:07:21] step prov_old_install start; proxy log line 3
+[09:08:03] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[09:08:32] tap '^Sign in as this development user$'
+[09:08:58] tap '^(Download trip for offline use|Refresh offline copy)$'
+[09:09:26] screenshot 01-old-apk-verified-downloaded.png
+[09:09:41] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[09:10:31] tap 'Open offline copy: vegas-pilot-2026'
+[09:12:04] screenshot 02-old-apk-offline-copy-readable.png
+[09:12:12] logcat saved: logcat-prov_old_install.txt; proxy saved: proxy-step-prov_old_install.log
+[09:12:19] step prov_upgrade start; proxy log line 39
+[09:13:01] tap 'Open offline copy: vegas-pilot-2026'
+[09:14:36] screenshot 03-upgraded-offline-copy-readable.png
+[09:15:01] screenshot 04-upgraded-online-cold-start.png
+[09:15:04] logcat saved: logcat-prov_upgrade.txt; proxy saved: proxy-step-prov_upgrade.log
+[09:15:11] step prov_s1_session start; proxy log line 45
+[09:15:15] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[09:16:46] screenshot 05-s1-session-verified.png
+[09:16:56] logcat saved: logcat-prov_s1_session.txt; proxy saved: proxy-step-prov_s1_session.log
+[09:17:00] step prov_s2_offline start; proxy log line 72
+[09:17:09] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[09:17:51] tap 'Open offline copy: vegas-pilot-2026'
+[09:19:25] screenshot 06-s2-offline-copy-readable.png
+[09:19:32] logcat saved: logcat-prov_s2_offline.txt; proxy saved: proxy-step-prov_s2_offline.log
+[09:19:33] step prov_s3_no_metro start; proxy log line 72
+[09:20:05] tap 'Open offline copy: vegas-pilot-2026'
+[09:21:39] screenshot 07-s3-cold-start-no-metro-offline-readable.png
+[09:22:12] screenshot 08-s3-cold-start-no-metro-online.png
+[09:22:15] logcat saved: logcat-prov_s3_no_metro.txt; proxy saved: proxy-step-prov_s3_no_metro.log
+[09:22:16] screenshot 09-FAIL-prov_s3_no_metro.png
+[09:22:16] Traceback (most recent call last):
+  File "C:\co-pilot\wt-providers-int\apps\mobile\e2e\final_acceptance.py", line 1517, in main
+    {**STEPS, **STEPS_CLOSURE, **STEPS_PROV}[a.step](d)
+  File "C:\co-pilot\wt-providers-int\apps\mobile\e2e\final_acceptance.py", line 1231, in step_prov_s3_no_metro
+    assert not packager, packager[:5]
+           ^^^^^^^^^^^^
+AssertionError: ['12-14 09:19:38.549 W/unknown:BridgelessReact(10502): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)', '12-14 09:21:47.618 W/unknown:BridgelessReact(11588): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)']
+
+[09:59:14] step prov_s3_no_metro start; proxy log line 78
+[09:59:44] tap 'Open offline copy: vegas-pilot-2026'
+[10:01:20] screenshot 10-s3-cold-start-no-metro-offline-readable.png
+[10:01:30] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[10:01:56] screenshot 11-s3-cold-start-no-metro-online.png
+[10:01:59] logcat saved: logcat-prov_s3_no_metro.txt; proxy saved: proxy-step-prov_s3_no_metro.log
+[10:02:02] step prov_s4_signout start; proxy log line 84
+[10:02:39] tap '^Sign out$'
+[10:03:22] screenshot 12-s4-signed-out-locked-list.png
+[10:03:32] screenshot 13-s4-signed-out-deeplink-offline.png
+[10:03:37] logcat saved: logcat-prov_s4_signout.txt; proxy saved: proxy-step-prov_s4_signout.log
+[10:03:39] step prov_s5_other_account start; proxy log line 105
+[10:04:01] tap '^Sign in as this development user$'
+[10:04:49] screenshot 14-s5-b-list-locked.png
+[10:05:00] screenshot 15-s5-b-deeplink-trip.png
+[10:05:12] screenshot 16-s5-b-deeplink-offline.png
+[10:05:16] logcat saved: logcat-prov_s5_other_account.txt; proxy saved: proxy-step-prov_s5_other_account.log
+[10:05:18] step prov_s6_back_to_a start; proxy log line 156
+[10:05:40] tap '^Sign in as this development user$'
+[10:06:31] screenshot 17-s6-a-back-list.png
+[10:06:49] tap 'Open offline copy: vegas-pilot-2026'
+[10:08:23] screenshot 18-s6-a-copy-readable.png
+[10:08:27] logcat saved: logcat-prov_s6_back_to_a.txt; proxy saved: proxy-step-prov_s6_back_to_a.log
+[10:08:28] step prov_s7_reject start; proxy log line 216
+[10:09:28] screenshot 19-s7-401-before-verified-list.png
+[10:09:29] rule: ONLY GET /v1/session -> 401 UNAUTHENTICATED; every other route forwarded to server A
+[10:10:21] screenshot 20-s7-401-after-foreground.png
+[10:10:31] pull to refresh
+[10:10:50] pull to refresh
+[10:10:59] screenshot 21-s7-401-after-pull-to-refresh.png
+[10:12:31] screenshot 22-s7-401-after-cold-start.png
+[10:12:40] screenshot 23-s7-401-deeplink-trip.png
+[10:13:00] screenshot 24-s7-401-deeplink-offline.png
+[10:13:48] screenshot 25-s7-401-after-back-navigation.png
+[10:14:17] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[10:15:25] screenshot 26-s7-recovered-by-explicit-sign-in.png
+[10:15:27] logcat saved: logcat-prov_s7_reject.txt; proxy saved: proxy-step-prov_s7_reject.log
+[10:15:55] step prov_ai_disabled start; proxy log line 365
+[10:16:35] screenshot 27-ai-disabled-draft-screen.png
+[10:16:45] screenshot 28-ai-disabled-after-tap-ai-option.png
+[10:16:48] logcat saved: logcat-prov_ai_disabled.txt; proxy saved: proxy-step-prov_ai_disabled.log
+[10:16:57] step prov_ai_mock start; proxy log line 410
+[10:17:38] screenshot 29-ai-mock-draft-screen.png
+[10:17:42] logcat saved: logcat-prov_ai_mock.txt; proxy saved: proxy-step-prov_ai_mock.log
+[10:17:45] step prov_prod start; proxy log line 455
+[10:18:30] screenshot 30-prod-fresh-install-list.png
+[10:18:41] screenshot 31-prod-account-panel.png
+[10:18:52] screenshot 32-prod-after-sign-in-tap.png
+[10:19:05] screenshot 33-prod-deeplink-trip.png
+[10:19:08] logcat saved: logcat-prov_prod.txt; proxy saved: proxy-step-prov_prod.log

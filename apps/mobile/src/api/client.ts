@@ -1,6 +1,6 @@
 import { randomUUID } from 'expo-crypto';
 
-import { createAuthClient, type AuthClient } from '../auth';
+import { AUTH_MODE, type AuthClient, authConfigError, createAuthClient } from '../auth';
 
 // Development: set EXPO_PUBLIC_API_URL to your computer's LAN IP (never localhost on a phone).
 // Any non-development build must use an explicit https:// URL; otherwise every request fails closed.
@@ -25,6 +25,11 @@ export function apiConfigError(url: string = API_URL, variant: string = APP_VARI
 // Default development user (first launch of a development build only); the server refuses this auth mode outside
 // development/test. Requests take their identity from the current AuthClient, never from this constant directly.
 export const DEV_USER = process.env.EXPO_PUBLIC_DEV_USER || 'dev-traveler';
+
+/** Why this build must not send requests at all, or null. Release builds never send the development identity. */
+export function clientConfigError(variant: string = APP_VARIANT, mode: string = AUTH_MODE): string | null {
+  return apiConfigError(API_URL, variant) ?? authConfigError(mode, variant);
+}
 
 let authClient: AuthClient | null = null;
 
@@ -124,7 +129,7 @@ export class OfflineError extends Error {}
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 async function send(method: Method, path: string, body?: unknown, idempotencyKey?: string, signal?: AbortSignal): Promise<Response> {
-  const configError = apiConfigError();
+  const configError = clientConfigError();
   if (configError) throw new ApiError(0, 'CLIENT_MISCONFIGURED', configError);
   assertSessionOpen(method, path);
   const client = getAuthClient();
@@ -153,6 +158,8 @@ async function send(method: Method, path: string, body?: unknown, idempotencyKey
     const detail = data && typeof data.detail === 'object' && data.detail !== null ? data.detail : {};
     const message = typeof detail.message === 'string' ? detail.message : `Request failed (${res.status})`;
     const code = typeof detail.code === 'string' ? detail.code : 'HTTP_ERROR';
+    // Forget the rejected credential (compare-and-delete: only the one this request carried, and only if it is still
+    // current) and lock the session; a failure to clear it must not hide the server's answer.
     if (isAuthRejection(res.status, code)) await handleUnauthorized(client, authHeaders);
     throw new ApiError(res.status, code, message, detail);
   }

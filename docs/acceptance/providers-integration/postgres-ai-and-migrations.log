@@ -1,0 +1,7 @@
+# 2026-12-14T11:36:57-05:00 commit 36dc30a; PostgreSQL 18.3 scratch cluster 127.0.0.1:55433 (no PostGIS), PGTZ=UTC, APP_ENV=test
+# python -m pytest -q -p no:cacheprovider tests/test_migration_acceptance.py tests/test_migrations.py tests/test_ai_providers.py tests/qa/test_qa_providers_integration.py tests/qa/test_qa_integration_review.py tests/test_providers_integration.py tests/test_session.py tests/test_trip_tombstones.py
+........................................................................ [ 44%]
+........................................................................ [ 89%]
+.................                                                        [100%]
+161 passed in 128.05s (0:02:08)
+exit 0

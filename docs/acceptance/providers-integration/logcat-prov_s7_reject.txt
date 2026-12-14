@@ -1,0 +1,771 @@
+# filter: uid 10237
+--------- beginning of main
+12-14 10:08:28.357 I/Zygote  (19140): Process 19140 created for com.example.aitripcompanion
+12-14 10:08:28.357 I/aitripcompanion(19140): Late-enabling -Xcheck:jni
+12-14 10:08:28.380 I/aitripcompanion(19140): Using generational CollectorTypeCMC GC.
+12-14 10:08:28.381 W/aitripcompanion(19140): Unexpected CPU variant for x86: x86_64.
+12-14 10:08:28.381 W/aitripcompanion(19140): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-14 10:08:28.386 D/nativeloader(19140): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-14 10:08:29.067 D/nativeloader(19140): Configuring clns-9 for other apk /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/lib/x86_64:/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.example.aitripcompanion
+--------- beginning of system
+12-14 10:08:29.086 D/ActivityThread(19140): Set OS env TMPDIR to /data/user/0/com.example.aitripcompanion/cache
+12-14 10:08:29.088 V/GraphicsEnvironment(19140): Currently set values for:
+12-14 10:08:29.089 V/GraphicsEnvironment(19140):   angle_gl_driver_selection_pkgs=[]
+12-14 10:08:29.089 V/GraphicsEnvironment(19140):   angle_gl_driver_selection_values=[]
+12-14 10:08:29.089 V/GraphicsEnvironment(19140): com.example.aitripcompanion is not listed in per-application setting
+12-14 10:08:29.089 V/GraphicsEnvironment(19140): No special selections for ANGLE, returning default driver choice
+12-14 10:08:29.090 V/GraphicsEnvironment(19140): Neither updatable production driver nor prerelease driver is supported.
+12-14 10:08:29.192 W/SoLoader(19140): Initializing SoLoader: 0
+12-14 10:08:29.193 W/SoLoader(19140): Recording new base apk path: /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk
+12-14 10:08:29.193 W/SoLoader(19140): Previously recorded 0 base apk paths.
+12-14 10:08:29.195 I/SoLoader(19140): Preparing SO source: DirectorySoSource[root = /vendor/lib64 flags = 2]
+12-14 10:08:29.195 I/SoLoader(19140): Preparing SO source: DirectorySoSource[root = /system/lib64 flags = 2]
+12-14 10:08:29.195 I/SoLoader(19140): Preparing SO source: DirectApkSoSource[root = [/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64]]
+12-14 10:08:29.226 I/SoLoader(19140): Preparing SO source: ApplicationSoSource[DirectorySoSource[root = /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/lib/x86_64 flags = 0]]
+12-14 10:08:29.226 I/SoLoader(19140): init finish: 4 SO sources prepared
+12-14 10:08:29.226 W/SoLoader(19140): SoLoader initialized: 8
+12-14 10:08:29.265 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libc++_shared.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.288 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libjsi.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.307 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libfbjni.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.318 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreactnative.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.318 D/jni_lib_merge(19140): Entering merged library JNI_OnLoad.
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing 12 pre-merged libs (including stub)
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libfabricjni_so.  onload_func: 0x705cb00afba0
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libreact_devsupportjni_so.  onload_func: 0x705cb018b530
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x705cb019e0a0
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x705cb01c4fa0
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libreactnativeblob_so.  onload_func: 0x705cb026ca50
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libreactnativejni_so.  onload_func: 0x705cb02878c0
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libreactnativejni_common_so.  onload_func: 0x705cb028e150
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register librninstance_so.  onload_func: 0x705cb02ac450
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libturbomodulejsijni_so.  onload_func: 0x705cb0357b80
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libuimanagerjni_so.  onload_func: 0x705cb035fab0
+12-14 10:08:29.318 D/jni_lib_merge(19140): Preparing to register libyoga_so.  onload_func: 0x705cb0367130
+12-14 10:08:29.318 D/jni_lib_merge(19140): About to register 11 actual methods.
+12-14 10:08:29.341 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreact_codegen_rnscreens.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.341 D/jni_lib_merge(19140): Entering merged library JNI_OnLoad.
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing 12 pre-merged libs (including stub)
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libfabricjni_so.  onload_func: 0x705cb00afba0
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libreact_devsupportjni_so.  onload_func: 0x705cb018b530
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x705cb019e0a0
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x705cb01c4fa0
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libreactnativeblob_so.  onload_func: 0x705cb026ca50
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libreactnativejni_so.  onload_func: 0x705cb02878c0
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libreactnativejni_common_so.  onload_func: 0x705cb028e150
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register librninstance_so.  onload_func: 0x705cb02ac450
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libturbomodulejsijni_so.  onload_func: 0x705cb0357b80
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libuimanagerjni_so.  onload_func: 0x705cb035fab0
+12-14 10:08:29.341 D/jni_lib_merge(19140): Preparing to register libyoga_so.  onload_func: 0x705cb0367130
+12-14 10:08:29.341 D/jni_lib_merge(19140): About to register 11 actual methods.
+12-14 10:08:29.351 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreact_codegen_safeareacontext.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.355 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libappmodules.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.368 I/DisplayManager(19140): Choreographer implicitly registered for the refresh rate.
+12-14 10:08:29.412 D/AppCompatDelegate(19140): Checking for metadata for AppLocalesMetadataHolderService : Service not found
+12-14 10:08:29.442 I/GFXSTREAM(19140): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-14 10:08:29.443 I/GFXSTREAM(19140): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-14 10:08:29.494 W/libc    (19140): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:08:29.501 W/HWUI    (19140): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-14 10:08:29.501 W/HWUI    (19140): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 10:08:29.520 W/unknown:BridgelessReact(19140): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 10:08:29.520 W/unknown:BridgelessReact(19140): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 10:08:29.522 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 10:08:29.522 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactInstanceTask(): Start
+12-14 10:08:29.522 W/unknown:BridgelessReact(19140): ReactHost{0}.getJSBundleLoader()
+12-14 10:08:29.523 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactContext(): Creating BridgelessReactContext
+12-14 10:08:29.525 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactInstanceTask(): Creating ReactInstance
+12-14 10:08:29.525 D/CompatChangeReporter(19140): Compat change id reported: 377864165; UID 10237; state: ENABLED
+12-14 10:08:29.541 I/aitripcompanion(19140): hiddenapi: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (runtime_flags=0, domain=platform, api=unsupported) from Landroidx/appcompat/widget/ViewUtils; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 10:08:29.548 W/WindowOnBackDispatcher(19140): OnBackInvokedCallback is not enabled for the application.
+12-14 10:08:29.548 W/WindowOnBackDispatcher(19140): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 10:08:29.556 W/unknown:BridgelessReact(19140): ReactHost{0}.onHostResume(activity)
+12-14 10:08:29.557 W/unknown:BridgelessReact(19140): ReactContext.onHostResume()
+12-14 10:08:29.562 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libhermes.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.565 W/HWUI    (19140): Unknown dataspace 0
+12-14 10:08:29.568 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libhermestooling.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.568 D/jni_lib_merge(19140): Entering merged library JNI_OnLoad.
+12-14 10:08:29.568 D/jni_lib_merge(19140): Preparing 4 pre-merged libs (including stub)
+12-14 10:08:29.568 D/jni_lib_merge(19140): Preparing to register libhermes_executor_so.  onload_func: 0x705d7a466730
+12-14 10:08:29.568 D/jni_lib_merge(19140): Preparing to register libhermesinstancejni_so.  onload_func: 0x705d7a46ddb0
+12-14 10:08:29.568 D/jni_lib_merge(19140): Preparing to register libjsijniprofiler_so.  onload_func: 0x705d7a46e540
+12-14 10:08:29.568 D/jni_lib_merge(19140): About to register 3 actual methods.
+12-14 10:08:29.584 W/libc    (19140): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:08:29.598 D/VRI[MainActivity](19140): WindowInsets changed: 1080x2424 statusBars:[0,142,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,174,0,84] 
+12-14 10:08:29.601 D/WindowOnBackDispatcher(19140): setTopOnBackInvokedCallback (unwrapped): android.view.ViewRootImpl$$ExternalSyntheticLambda14@e080099
+12-14 10:08:29.603 D/WindowOnBackDispatcher(19140): setOnBackInvokedCallbackInfo: android.view.ViewRootImpl$$ExternalSyntheticLambda14@e080099
+12-14 10:08:29.619 I/Surface (19140): Creating surface for consumer unnamed-19140-0 with slotExpansion=1 for 64 slots
+12-14 10:08:29.620 I/Surface (19140): Creating surface for consumer VRI[MainActivity]#0(BLAST Consumer)0 with slotExpansion=1 for 64 slots
+12-14 10:08:29.742 I/ExpoModulesCore(19140): ✅ AppContext was initialized
+12-14 10:08:29.752 D/InsetsController(19140): hide(ime())
+12-14 10:08:29.752 I/ImeTracker(19140): com.example.aitripcompanion:d31f088b: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 10:08:29.783 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactInstanceTask(): Loading JS Bundle
+12-14 10:08:29.784 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)
+12-14 10:08:29.784 W/unknown:BridgelessReact(19140): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 10:08:29.785 W/unknown:BridgelessReact(19140): ReactContext.onHostResume()
+12-14 10:08:29.786 W/unknown:BridgelessReact(19140): ReactHost{0}.getOrCreateReactInstanceTask(): Executing ReactInstanceEventListeners
+12-14 10:08:29.815 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libexpo-modules-core.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:29.886 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaProviderManager
+12-14 10:08:29.898 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.uimanager.LayoutShadowNode
+12-14 10:08:29.903 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.SearchBarManager
+12-14 10:08:29.905 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenFooterManager
+12-14 10:08:29.907 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabScreenViewManager
+12-14 10:08:29.908 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenContainerViewManager
+12-14 10:08:29.909 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabsHostViewManager
+12-14 10:08:29.912 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ModalScreenViewManager
+12-14 10:08:29.916 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderConfigViewManager
+12-14 10:08:29.918 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenContentWrapperManager
+12-14 10:08:29.919 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewManager
+12-14 10:08:29.924 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewShadowNode
+12-14 10:08:29.925 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenViewManager
+12-14 10:08:29.926 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderSubviewManager
+12-14 10:08:29.927 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackViewManager
+12-14 10:08:29.966 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewManager
+12-14 10:08:29.967 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewShadowNode
+12-14 10:08:29.972 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.modal.ReactModalHostManager
+12-14 10:08:29.978 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageViewManager
+12-14 10:08:29.979 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageShadowNode
+12-14 10:08:29.985 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.progressbar.ReactProgressBarViewManager
+12-14 10:08:29.986 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.progressbar.ProgressBarShadowNode
+12-14 10:08:29.991 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollViewManager
+12-14 10:08:29.998 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.image.ReactImageManager
+12-14 10:08:30.012 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.ReactTextViewManager
+12-14 10:08:30.014 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.ReactTextShadowNode
+12-14 10:08:30.025 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollContainerViewManager
+12-14 10:08:30.030 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.unimplementedview.ReactUnimplementedViewManager
+12-14 10:08:30.034 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.scroll.ReactScrollViewManager
+12-14 10:08:30.044 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.view.ReactViewManager
+12-14 10:08:30.050 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.drawer.ReactDrawerLayoutManager
+12-14 10:08:30.057 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchManager
+12-14 10:08:30.059 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchShadowNode
+12-14 10:08:30.064 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextViewManager
+12-14 10:08:30.065 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextShadowNode
+12-14 10:08:30.069 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.swiperefresh.SwipeRefreshLayoutManager
+12-14 10:08:30.073 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextManager
+12-14 10:08:30.073 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextShadowNode
+12-14 10:08:30.080 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputManager
+12-14 10:08:30.084 W/unknown:ViewManagerPropertyUpdater(19140): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputShadowNode
+12-14 10:08:30.098 W/BridgelessReactContext(19140): [WARNING] Bridgeless doesn't support CatalystInstance. Accessing an API that's not part of the new architecture is not encouraged usage.
+12-14 10:08:30.108 I/ExpoModulesCore(19140): ✅ JSI interop was installed
+12-14 10:08:30.114 I/ExpoModulesCore(19140): ✅ Constants were exported
+12-14 10:08:30.133 I/HWUI    (19140): Using FreeType backend (prop=Auto)
+12-14 10:08:30.181 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/librnscreens.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes17.dex): ok
+12-14 10:08:30.196 I/ReactNativeJS(19140): Running "main"
+12-14 10:08:30.206 I/aitripcompanion(19140): Compiler allocated 5559KB to compile void android.view.ViewRootImpl.performTraversals(long)
+12-14 10:08:30.819 I/WebViewFactory(19140): Loading com.google.android.webview version 149.0.7827.5 (code 782700509)
+12-14 10:08:30.822 D/nativeloader(19140): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libexpo-sqlite.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:08:30.834 V/ResourcesManager(19140): The following library key has been added: ResourcesKey{ mHash=d726a8b7 mResDir=null mSplitDirs=[] mOverlayDirs=[] mLibDirs=[/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk,/system/framework/android.test.base.jar,/system_ext/framework/androidx.window.extensions.jar] mDisplayId=0 mOverrideConfig=v37 mCompatInfo={420dpi always-compat} mLoaders=[]}
+12-14 10:08:30.836 D/ApplicationLoaders(19140): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-14 10:08:30.836 D/ApplicationLoaders(19140): Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-14 10:08:30.845 D/nativeloader(19140): Configuring clns-10 for other apk /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/lib/x86_64:/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64, permitted_path=/data:/mnt/expand
+12-14 10:08:30.886 I/cr_WVCFactoryProvider(19140): version=149.0.7827.5 (782700509) minSdkVersion=29 multiprocess=true packageId=2 splits=<none>
+12-14 10:08:30.901 D/nativeloader(19140): Load /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64/libwebviewchromium.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 10:08:30.905 D/nativeloader(19140): Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 10:08:30.912 I/chromium(19140): [1214/100830.911860:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 10:08:30.912 I/chromium(19140): [1214/100830.912135:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 10:08:30.916 I/cr_LibraryLoader(19140): Successfully loaded native library
+12-14 10:08:30.917 I/cr_CachingUmaRecorder(19140): Flushed 41 samples from 19 histograms, 0 samples were dropped.
+12-14 10:08:30.976 I/aitripcompanion(19140): hiddenapi: Accessing hidden field Landroid/widget/ScrollView;->mScroller:Landroid/widget/OverScroller; (runtime_flags=0, domain=platform, api=unsupported) from Lcom/facebook/react/views/scroll/ReactScrollView; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 10:08:30.987 W/[RNScreens](19140): backTitleVisible prop is not available on Android
+12-14 10:08:30.987 W/[RNScreens](19140): backTitleFontFamily prop is not available on Android
+12-14 10:08:30.987 W/[RNScreens](19140): disableBackButtonMenu prop is not available on Android
+12-14 10:08:30.987 W/[RNScreens](19140): largeTitleFontFamily prop is not available on Android
+12-14 10:08:30.987 W/[RNScreens](19140): largeTitleFontWeight prop is not available on Android
+12-14 10:08:30.987 W/[RNScreens](19140): largeTitleHideShadow prop is not available on Android
+12-14 10:08:35.205 D/ProfileInstaller(19140): Installing profile for com.example.aitripcompanion
+12-14 10:08:38.916 I/aitripcompanion(19140): Background concurrent mark compact GC freed 12MB AllocSpace bytes, 42(2400KB) LOS objects, 49% free, 8853KB/17MB, paused 178us,12.951ms total 38.285ms
+12-14 10:08:48.372 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:48.405 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:48.438 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:48.472 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:53.372 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:53.405 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:53.438 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:53.471 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:58.355 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:58.388 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:58.421 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:08:58.455 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:09:03.359 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:09:03.395 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:09:03.427 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:09:24.395 E/SwipeRefreshLayout(19140): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:09:28.661 W/unknown:BridgelessReact(19140): ReactHost{0}.onUserLeaveHint(activity)
+12-14 10:09:28.664 W/unknown:BridgelessReact(19140): ReactHost{0}.onHostPause(activity)
+12-14 10:09:28.664 W/unknown:BridgelessReact(19140): ReactContext.onHostPause()
+12-14 10:09:29.160 D/VRI[MainActivity](19140): visibilityChanged oldVisibility=true newVisibility=false
+12-14 10:09:31.944 D/ViewRootImpl(19140): Skipping stats log for color mode
+12-14 10:09:31.946 W/WindowOnBackDispatcher(19140): OnBackInvokedCallback is not enabled for the application.
+12-14 10:09:31.946 W/WindowOnBackDispatcher(19140): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 10:09:31.946 W/unknown:BridgelessReact(19140): ReactHost{0}.onHostResume(activity)
+12-14 10:09:31.946 W/unknown:BridgelessReact(19140): ReactContext.onHostResume()
+12-14 10:09:31.957 I/Surface (19140): Creating surface for consumer unnamed-19140-1 with slotExpansion=1 for 64 slots
+12-14 10:09:31.957 I/Surface (19140): Creating surface for consumer VRI[MainActivity]#1(BLAST Consumer)1 with slotExpansion=1 for 64 slots
+12-14 10:09:32.166 D/InsetsController(19140): hide(ime())
+12-14 10:09:32.166 I/ImeTracker(19140): com.example.aitripcompanion:6f1e6454: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 10:09:32.365 E/ViewRootImpl(19140): Attempt to call method from wrong thread. This will throw an exception in a future version.
+12-14 10:09:32.365 E/ViewRootImpl(19140): android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views. Expected: main Calling: mqt_v_js
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewRootImpl.newCalledFromWrongThreadException(ViewRootImpl.java:12232)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewRootImpl.checkThreadCompat(ViewRootImpl.java:12270)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewRootImpl.scheduleTraversals(ViewRootImpl.java:3343)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewRootImpl.invalidate(ViewRootImpl.java:2899)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewRootImpl.onDescendantInvalidated(ViewRootImpl.java:2887)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.invalidateChild(ViewGroup.java:6254)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.View.invalidateInternal(View.java:21396)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.View.invalidate(View.java:21356)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.addView(ViewGroup.java:5258)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.view.ViewGroup.addView(ViewGroup.java:5199)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:501)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.swmansion.rnscreens.Screen.startRemovalTransition(Screen.kt:463)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.swmansion.rnscreens.NativeProxy.notifyScreenRemoved(NativeProxy.kt:64)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.facebook.jni.NativeRunnable.run(Native Method)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.os.Handler.handleCallback(Handler.java:1082)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.os.Handler.dispatchMessage(Handler.java:126)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.facebook.react.bridge.queue.MessageQueueThreadHandler.dispatchMessage(MessageQueueThreadHandler.kt:21)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.os.Looper.loopOnce(Looper.java:295)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at android.os.Looper.loop(Looper.java:398)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.startNewBackgroundThread$lambda$1(MessageQueueThreadImpl.kt:175)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.$r8$lambda$ldnZnqelhYFctGaUKkOKYj5rxo4(MessageQueueThreadImpl.kt:0)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-14 10:09:32.365 E/ViewRootImpl(19140): 	at java.lang.Thread.run(Thread.java:1571)
+12-14 10:09:32.430 W/[RNScreens](19140): backTitleVisible prop is not available on Android
+12-14 10:09:32.430 W/[RNScreens](19140): backTitleFontFamily prop is not available on Android
+12-14 10:09:32.430 W/[RNScreens](19140): disableBackButtonMenu prop is not available on Android
+12-14 10:09:32.430 W/[RNScreens](19140): largeTitleFontFamily prop is not available on Android
+12-14 10:09:32.430 W/[RNScreens](19140): largeTitleFontWeight prop is not available on Android
+12-14 10:09:32.430 W/[RNScreens](19140): largeTitleHideShadow prop is not available on Android
+12-14 10:09:32.462 W/[RNScreens](19140): backTitleVisible prop is not available on Android
+12-14 10:09:32.463 W/[RNScreens](19140): backTitleFontFamily prop is not available on Android
+12-14 10:09:32.463 W/[RNScreens](19140): disableBackButtonMenu prop is not available on Android
+12-14 10:09:32.463 W/[RNScreens](19140): largeTitleFontFamily prop is not available on Android
+12-14 10:09:32.463 W/[RNScreens](19140): largeTitleFontWeight prop is not available on Android
+12-14 10:09:32.463 W/[RNScreens](19140): largeTitleHideShadow prop is not available on Android
+12-14 10:11:33.892 I/Zygote  (20351): Process 20351 created for com.example.aitripcompanion
+12-14 10:11:33.893 I/aitripcompanion(20351): Late-enabling -Xcheck:jni
+12-14 10:11:33.908 I/aitripcompanion(20351): Using generational CollectorTypeCMC GC.
+12-14 10:11:33.910 W/aitripcompanion(20351): Unexpected CPU variant for x86: x86_64.
+12-14 10:11:33.910 W/aitripcompanion(20351): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-14 10:11:33.920 D/nativeloader(20351): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-14 10:11:34.668 D/nativeloader(20351): Configuring clns-9 for other apk /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/lib/x86_64:/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.example.aitripcompanion
+12-14 10:11:34.684 D/ActivityThread(20351): Set OS env TMPDIR to /data/user/0/com.example.aitripcompanion/cache
+12-14 10:11:34.687 V/GraphicsEnvironment(20351): Currently set values for:
+12-14 10:11:34.687 V/GraphicsEnvironment(20351):   angle_gl_driver_selection_pkgs=[]
+12-14 10:11:34.687 V/GraphicsEnvironment(20351):   angle_gl_driver_selection_values=[]
+12-14 10:11:34.687 V/GraphicsEnvironment(20351): com.example.aitripcompanion is not listed in per-application setting
+12-14 10:11:34.687 V/GraphicsEnvironment(20351): No special selections for ANGLE, returning default driver choice
+12-14 10:11:34.689 V/GraphicsEnvironment(20351): Neither updatable production driver nor prerelease driver is supported.
+12-14 10:11:34.794 W/SoLoader(20351): Initializing SoLoader: 0
+12-14 10:11:34.795 W/SoLoader(20351): Recording new base apk path: /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk
+12-14 10:11:34.795 W/SoLoader(20351): Previously recorded 0 base apk paths.
+12-14 10:11:34.796 I/SoLoader(20351): Preparing SO source: DirectorySoSource[root = /vendor/lib64 flags = 2]
+12-14 10:11:34.796 I/SoLoader(20351): Preparing SO source: DirectorySoSource[root = /system/lib64 flags = 2]
+12-14 10:11:34.797 I/SoLoader(20351): Preparing SO source: DirectApkSoSource[root = [/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64]]
+12-14 10:11:34.828 I/SoLoader(20351): Preparing SO source: ApplicationSoSource[DirectorySoSource[root = /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/lib/x86_64 flags = 0]]
+12-14 10:11:34.828 I/SoLoader(20351): init finish: 4 SO sources prepared
+12-14 10:11:34.828 W/SoLoader(20351): SoLoader initialized: 8
+12-14 10:11:34.868 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libc++_shared.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.889 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libjsi.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.908 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libfbjni.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.918 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreactnative.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.918 D/jni_lib_merge(20351): Entering merged library JNI_OnLoad.
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing 12 pre-merged libs (including stub)
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libfabricjni_so.  onload_func: 0x705cb20afba0
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libreact_devsupportjni_so.  onload_func: 0x705cb218b530
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x705cb219e0a0
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x705cb21c4fa0
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libreactnativeblob_so.  onload_func: 0x705cb226ca50
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libreactnativejni_so.  onload_func: 0x705cb22878c0
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libreactnativejni_common_so.  onload_func: 0x705cb228e150
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register librninstance_so.  onload_func: 0x705cb22ac450
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libturbomodulejsijni_so.  onload_func: 0x705cb2357b80
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libuimanagerjni_so.  onload_func: 0x705cb235fab0
+12-14 10:11:34.919 D/jni_lib_merge(20351): Preparing to register libyoga_so.  onload_func: 0x705cb2367130
+12-14 10:11:34.919 D/jni_lib_merge(20351): About to register 11 actual methods.
+12-14 10:11:34.938 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreact_codegen_rnscreens.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.938 D/jni_lib_merge(20351): Entering merged library JNI_OnLoad.
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing 12 pre-merged libs (including stub)
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libfabricjni_so.  onload_func: 0x705cb20afba0
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libreact_devsupportjni_so.  onload_func: 0x705cb218b530
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x705cb219e0a0
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x705cb21c4fa0
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libreactnativeblob_so.  onload_func: 0x705cb226ca50
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libreactnativejni_so.  onload_func: 0x705cb22878c0
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libreactnativejni_common_so.  onload_func: 0x705cb228e150
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register librninstance_so.  onload_func: 0x705cb22ac450
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libturbomodulejsijni_so.  onload_func: 0x705cb2357b80
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libuimanagerjni_so.  onload_func: 0x705cb235fab0
+12-14 10:11:34.938 D/jni_lib_merge(20351): Preparing to register libyoga_so.  onload_func: 0x705cb2367130
+12-14 10:11:34.938 D/jni_lib_merge(20351): About to register 11 actual methods.
+12-14 10:11:34.948 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreact_codegen_safeareacontext.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.949 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libappmodules.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:34.961 I/DisplayManager(20351): Choreographer implicitly registered for the refresh rate.
+12-14 10:11:35.003 D/AppCompatDelegate(20351): Checking for metadata for AppLocalesMetadataHolderService : Service not found
+12-14 10:11:35.027 I/GFXSTREAM(20351): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-14 10:11:35.029 I/GFXSTREAM(20351): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-14 10:11:35.085 W/libc    (20351): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:11:35.091 W/HWUI    (20351): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-14 10:11:35.092 W/HWUI    (20351): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 10:11:35.103 W/unknown:BridgelessReact(20351): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 10:11:35.103 W/unknown:BridgelessReact(20351): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 10:11:35.104 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 10:11:35.104 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask(): Start
+12-14 10:11:35.105 W/unknown:BridgelessReact(20351): ReactHost{0}.getJSBundleLoader()
+12-14 10:11:35.106 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactContext(): Creating BridgelessReactContext
+12-14 10:11:35.108 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask(): Creating ReactInstance
+12-14 10:11:35.108 D/CompatChangeReporter(20351): Compat change id reported: 377864165; UID 10237; state: ENABLED
+12-14 10:11:35.124 I/aitripcompanion(20351): hiddenapi: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (runtime_flags=0, domain=platform, api=unsupported) from Landroidx/appcompat/widget/ViewUtils; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 10:11:35.137 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libhermes.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:35.137 W/WindowOnBackDispatcher(20351): OnBackInvokedCallback is not enabled for the application.
+12-14 10:11:35.137 W/WindowOnBackDispatcher(20351): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 10:11:35.144 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libhermestooling.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:35.144 D/jni_lib_merge(20351): Entering merged library JNI_OnLoad.
+12-14 10:11:35.144 D/jni_lib_merge(20351): Preparing 4 pre-merged libs (including stub)
+12-14 10:11:35.144 D/jni_lib_merge(20351): Preparing to register libhermes_executor_so.  onload_func: 0x705cb3a6a730
+12-14 10:11:35.144 D/jni_lib_merge(20351): Preparing to register libhermesinstancejni_so.  onload_func: 0x705cb3a71db0
+12-14 10:11:35.144 D/jni_lib_merge(20351): Preparing to register libjsijniprofiler_so.  onload_func: 0x705cb3a72540
+12-14 10:11:35.144 D/jni_lib_merge(20351): About to register 3 actual methods.
+12-14 10:11:35.150 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostResume(activity)
+12-14 10:11:35.150 W/unknown:BridgelessReact(20351): ReactContext.onHostResume()
+12-14 10:11:35.158 W/HWUI    (20351): Unknown dataspace 0
+12-14 10:11:35.176 W/libc    (20351): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:11:35.185 D/VRI[MainActivity](20351): WindowInsets changed: 1080x2424 statusBars:[0,142,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,174,0,84] 
+12-14 10:11:35.187 D/WindowOnBackDispatcher(20351): setTopOnBackInvokedCallback (unwrapped): android.view.ViewRootImpl$$ExternalSyntheticLambda14@b16f737
+12-14 10:11:35.189 D/WindowOnBackDispatcher(20351): setOnBackInvokedCallbackInfo: android.view.ViewRootImpl$$ExternalSyntheticLambda14@b16f737
+12-14 10:11:35.197 I/Surface (20351): Creating surface for consumer unnamed-20351-0 with slotExpansion=1 for 64 slots
+12-14 10:11:35.203 I/Surface (20351): Creating surface for consumer VRI[MainActivity]#0(BLAST Consumer)0 with slotExpansion=1 for 64 slots
+12-14 10:11:35.256 I/ExpoModulesCore(20351): ✅ AppContext was initialized
+12-14 10:11:35.282 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask(): Loading JS Bundle
+12-14 10:11:35.282 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)
+12-14 10:11:35.283 W/unknown:BridgelessReact(20351): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 10:11:35.319 W/unknown:BridgelessReact(20351): ReactContext.onHostResume()
+12-14 10:11:35.319 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask(): Executing ReactInstanceEventListeners
+12-14 10:11:35.331 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libexpo-modules-core.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:35.353 D/InsetsController(20351): hide(ime())
+12-14 10:11:35.353 I/ImeTracker(20351): com.example.aitripcompanion:f8dba72e: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 10:11:35.398 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaProviderManager
+12-14 10:11:35.403 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.uimanager.LayoutShadowNode
+12-14 10:11:35.408 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.SearchBarManager
+12-14 10:11:35.410 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenFooterManager
+12-14 10:11:35.411 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabScreenViewManager
+12-14 10:11:35.412 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenContainerViewManager
+12-14 10:11:35.413 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabsHostViewManager
+12-14 10:11:35.415 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ModalScreenViewManager
+12-14 10:11:35.417 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderConfigViewManager
+12-14 10:11:35.420 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenContentWrapperManager
+12-14 10:11:35.421 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewManager
+12-14 10:11:35.424 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewShadowNode
+12-14 10:11:35.426 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenViewManager
+12-14 10:11:35.426 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderSubviewManager
+12-14 10:11:35.427 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackViewManager
+12-14 10:11:35.464 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewManager
+12-14 10:11:35.464 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewShadowNode
+12-14 10:11:35.468 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.modal.ReactModalHostManager
+12-14 10:11:35.473 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageViewManager
+12-14 10:11:35.473 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageShadowNode
+12-14 10:11:35.479 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.progressbar.ReactProgressBarViewManager
+12-14 10:11:35.481 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.progressbar.ProgressBarShadowNode
+12-14 10:11:35.486 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollViewManager
+12-14 10:11:35.494 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.image.ReactImageManager
+12-14 10:11:35.501 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.ReactTextViewManager
+12-14 10:11:35.504 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.ReactTextShadowNode
+12-14 10:11:35.510 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollContainerViewManager
+12-14 10:11:35.514 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.unimplementedview.ReactUnimplementedViewManager
+12-14 10:11:35.518 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.scroll.ReactScrollViewManager
+12-14 10:11:35.525 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.view.ReactViewManager
+12-14 10:11:35.531 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.drawer.ReactDrawerLayoutManager
+12-14 10:11:35.537 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchManager
+12-14 10:11:35.539 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchShadowNode
+12-14 10:11:35.542 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextViewManager
+12-14 10:11:35.543 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextShadowNode
+12-14 10:11:35.548 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.swiperefresh.SwipeRefreshLayoutManager
+12-14 10:11:35.552 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextManager
+12-14 10:11:35.552 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextShadowNode
+12-14 10:11:35.557 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputManager
+12-14 10:11:35.563 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputShadowNode
+12-14 10:11:35.574 W/BridgelessReactContext(20351): [WARNING] Bridgeless doesn't support CatalystInstance. Accessing an API that's not part of the new architecture is not encouraged usage.
+12-14 10:11:35.584 I/ExpoModulesCore(20351): ✅ JSI interop was installed
+12-14 10:11:35.591 I/ExpoModulesCore(20351): ✅ Constants were exported
+12-14 10:11:35.637 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/librnscreens.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes17.dex): ok
+12-14 10:11:35.650 I/ReactNativeJS(20351): Running "main"
+12-14 10:11:35.674 I/HWUI    (20351): Using FreeType backend (prop=Auto)
+12-14 10:11:35.846 I/aitripcompanion(20351): Compiler allocated 5559KB to compile void android.view.ViewRootImpl.performTraversals(long)
+12-14 10:11:36.425 D/nativeloader(20351): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libexpo-sqlite.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:11:36.449 I/WebViewFactory(20351): Loading com.google.android.webview version 149.0.7827.5 (code 782700509)
+12-14 10:11:36.454 V/ResourcesManager(20351): The following library key has been added: ResourcesKey{ mHash=d726a8b7 mResDir=null mSplitDirs=[] mOverlayDirs=[] mLibDirs=[/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk,/system/framework/android.test.base.jar,/system_ext/framework/androidx.window.extensions.jar] mDisplayId=0 mOverrideConfig=v37 mCompatInfo={420dpi always-compat} mLoaders=[]}
+12-14 10:11:36.456 D/ApplicationLoaders(20351): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-14 10:11:36.456 D/ApplicationLoaders(20351): Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-14 10:11:36.460 D/nativeloader(20351): Configuring clns-10 for other apk /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/lib/x86_64:/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64, permitted_path=/data:/mnt/expand
+12-14 10:11:36.477 I/aitripcompanion(20351): hiddenapi: Accessing hidden field Landroid/widget/ScrollView;->mScroller:Landroid/widget/OverScroller; (runtime_flags=0, domain=platform, api=unsupported) from Lcom/facebook/react/views/scroll/ReactScrollView; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 10:11:36.491 W/[RNScreens](20351): backTitleVisible prop is not available on Android
+12-14 10:11:36.491 W/[RNScreens](20351): backTitleFontFamily prop is not available on Android
+12-14 10:11:36.491 W/[RNScreens](20351): disableBackButtonMenu prop is not available on Android
+12-14 10:11:36.491 W/[RNScreens](20351): largeTitleFontFamily prop is not available on Android
+12-14 10:11:36.491 W/[RNScreens](20351): largeTitleFontWeight prop is not available on Android
+12-14 10:11:36.491 W/[RNScreens](20351): largeTitleHideShadow prop is not available on Android
+12-14 10:11:36.494 I/cr_WVCFactoryProvider(20351): version=149.0.7827.5 (782700509) minSdkVersion=29 multiprocess=true packageId=2 splits=<none>
+12-14 10:11:36.500 D/nativeloader(20351): Load /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64/libwebviewchromium.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 10:11:36.518 D/nativeloader(20351): Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 10:11:36.526 I/chromium(20351): [1214/101136.526352:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 10:11:36.527 I/chromium(20351): [1214/101136.526651:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 10:11:36.533 I/cr_LibraryLoader(20351): Successfully loaded native library
+12-14 10:11:36.533 I/cr_CachingUmaRecorder(20351): Flushed 41 samples from 19 histograms, 0 samples were dropped.
+12-14 10:11:40.256 D/ProfileInstaller(20351): Installing profile for com.example.aitripcompanion
+12-14 10:11:48.140 I/aitripcompanion(20351): Background concurrent mark compact GC freed 11MB AllocSpace bytes, 36(2080KB) LOS objects, 49% free, 8661KB/16MB, paused 801us,13.369ms total 46.576ms
+12-14 10:12:30.888 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostPause(activity)
+12-14 10:12:30.888 W/unknown:BridgelessReact(20351): ReactContext.onHostPause()
+12-14 10:12:30.891 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostResume(activity)
+12-14 10:12:30.892 W/unknown:BridgelessReact(20351): ReactContext.onHostResume()
+12-14 10:12:30.927 W/[RNScreens](20351): backTitleVisible prop is not available on Android
+12-14 10:12:30.927 W/[RNScreens](20351): backTitleFontFamily prop is not available on Android
+12-14 10:12:30.927 W/[RNScreens](20351): disableBackButtonMenu prop is not available on Android
+12-14 10:12:30.927 W/[RNScreens](20351): largeTitleFontFamily prop is not available on Android
+12-14 10:12:30.927 W/[RNScreens](20351): largeTitleFontWeight prop is not available on Android
+12-14 10:12:30.927 W/[RNScreens](20351): largeTitleHideShadow prop is not available on Android
+12-14 10:12:44.923 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostPause(activity)
+12-14 10:12:44.923 W/unknown:BridgelessReact(20351): ReactContext.onHostPause()
+12-14 10:12:45.160 W/aitripcompanion(20351): Cleared Reference was only reachable from finalizer (only reported once)
+12-14 10:12:45.443 D/VRI[MainActivity](20351): visibilityChanged oldVisibility=true newVisibility=false
+12-14 10:12:45.497 D/WindowOnBackDispatcher(20351): setTopOnBackInvokedCallback (unwrapped): null
+12-14 10:12:45.498 D/ViewRootImpl(20351): Skipping stats log for color mode
+12-14 10:12:45.502 W/unknown:BridgelessReact(20351): ReactHost{0}.stopSurface(surfaceId = 1): Schedule
+12-14 10:12:45.502 W/unknown:BridgelessReact(20351): ReactHost{0}.detachSurface(surfaceId = 1)
+12-14 10:12:45.502 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostDestroy(activity)
+12-14 10:12:45.502 W/unknown:BridgelessReact(20351): ReactContext.onHostDestroy()
+12-14 10:12:45.502 W/unknown:BridgelessReact(20351): ReactHost{0}.stopSurface(surfaceId = 1): Execute
+12-14 10:12:45.502 E/unknown:SurfaceMountingManager(20351): Stopping surface [1]
+12-14 10:12:45.510 E/unknown:ReactNative(20351): Tried to remove non-existent frame callback
+12-14 10:12:45.511 E/unknown:SurfaceMountingManager(20351): Surface [1] was stopped on SurfaceMountingManager.
+12-14 10:12:50.226 I/GFXSTREAM(20351): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-14 10:12:50.227 I/GFXSTREAM(20351): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-14 10:12:50.258 W/libc    (20351): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:12:50.262 W/unknown:BridgelessReact(20351): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 10:12:50.262 W/unknown:BridgelessReact(20351): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 10:12:50.262 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 10:12:50.262 W/unknown:BridgelessReact(20351): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 10:12:50.263 I/ReactNativeJS(20351): Running "main"
+12-14 10:12:50.266 W/HWUI    (20351): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-14 10:12:50.266 W/HWUI    (20351): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 10:12:50.280 W/WindowOnBackDispatcher(20351): OnBackInvokedCallback is not enabled for the application.
+12-14 10:12:50.280 W/WindowOnBackDispatcher(20351): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 10:12:50.281 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostResume(activity)
+12-14 10:12:50.281 W/unknown:BridgelessReact(20351): ReactContext.onHostResume()
+12-14 10:12:50.400 E/unknown:IntBufferBatchMountItem(20351): Skipping batch of MountItems; was stopped [1].
+12-14 10:12:50.405 D/VRI[MainActivity](20351): WindowInsets changed: 1080x2424 statusBars:[0,142,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,174,0,84] 
+12-14 10:12:50.406 D/WindowOnBackDispatcher(20351): setTopOnBackInvokedCallback (unwrapped): android.view.ViewRootImpl$$ExternalSyntheticLambda14@e80dc56
+12-14 10:12:50.406 D/WindowOnBackDispatcher(20351): setOnBackInvokedCallbackInfo: android.view.ViewRootImpl$$ExternalSyntheticLambda14@e80dc56
+12-14 10:12:50.412 W/unknown:ViewManagerPropertyUpdater(20351): Could not find generated setter for class com.facebook.react.uimanager.RootViewManager
+12-14 10:12:50.417 I/Surface (20351): Creating surface for consumer unnamed-20351-1 with slotExpansion=1 for 64 slots
+12-14 10:12:50.418 I/Surface (20351): Creating surface for consumer VRI[MainActivity]#1(BLAST Consumer)1 with slotExpansion=1 for 64 slots
+12-14 10:12:50.626 W/[RNScreens](20351): backTitleVisible prop is not available on Android
+12-14 10:12:50.627 W/[RNScreens](20351): backTitleFontFamily prop is not available on Android
+12-14 10:12:50.628 W/[RNScreens](20351): disableBackButtonMenu prop is not available on Android
+12-14 10:12:50.628 W/[RNScreens](20351): largeTitleFontFamily prop is not available on Android
+12-14 10:12:50.629 W/[RNScreens](20351): largeTitleFontWeight prop is not available on Android
+12-14 10:12:50.629 W/[RNScreens](20351): largeTitleHideShadow prop is not available on Android
+12-14 10:12:50.742 D/InsetsController(20351): hide(ime())
+12-14 10:12:50.742 I/ImeTracker(20351): com.example.aitripcompanion:6a995c47: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 10:12:59.309 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostPause(activity)
+12-14 10:12:59.309 W/unknown:BridgelessReact(20351): ReactContext.onHostPause()
+12-14 10:12:59.886 D/VRI[MainActivity](20351): visibilityChanged oldVisibility=true newVisibility=false
+12-14 10:12:59.991 D/WindowOnBackDispatcher(20351): setTopOnBackInvokedCallback (unwrapped): null
+12-14 10:12:59.991 D/ViewRootImpl(20351): Skipping stats log for color mode
+12-14 10:12:59.996 W/unknown:BridgelessReact(20351): ReactHost{0}.stopSurface(surfaceId = 11): Schedule
+12-14 10:12:59.996 W/unknown:BridgelessReact(20351): ReactHost{0}.detachSurface(surfaceId = 11)
+12-14 10:12:59.996 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostDestroy(activity)
+12-14 10:12:59.996 W/unknown:BridgelessReact(20351): ReactContext.onHostDestroy()
+12-14 10:12:59.997 W/unknown:BridgelessReact(20351): ReactHost{0}.stopSurface(surfaceId = 11): Execute
+12-14 10:12:59.997 E/unknown:SurfaceMountingManager(20351): Stopping surface [11]
+12-14 10:13:00.002 E/unknown:ReactNative(20351): Tried to remove non-existent frame callback
+12-14 10:13:00.003 E/unknown:SurfaceMountingManager(20351): Surface [11] was stopped on SurfaceMountingManager.
+12-14 10:13:10.248 I/GFXSTREAM(20351): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-14 10:13:10.254 I/GFXSTREAM(20351): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-14 10:13:10.293 W/libc    (20351): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:13:10.318 W/HWUI    (20351): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-14 10:13:10.319 W/HWUI    (20351): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 10:13:10.324 W/unknown:BridgelessReact(20351): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 10:13:10.325 W/unknown:BridgelessReact(20351): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 10:13:10.333 W/unknown:BridgelessReact(20351): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 10:13:10.334 W/unknown:BridgelessReact(20351): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 10:13:10.342 W/WindowOnBackDispatcher(20351): OnBackInvokedCallback is not enabled for the application.
+12-14 10:13:10.342 W/WindowOnBackDispatcher(20351): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 10:13:10.344 W/unknown:BridgelessReact(20351): ReactHost{0}.onHostResume(activity)
+12-14 10:13:10.344 W/unknown:BridgelessReact(20351): ReactContext.onHostResume()
+12-14 10:13:10.368 I/ReactNativeJS(20351): Running "main"
+12-14 10:13:10.482 E/unknown:IntBufferBatchMountItem(20351): Skipping batch of MountItems; was stopped [11].
+12-14 10:13:10.485 D/VRI[MainActivity](20351): WindowInsets changed: 1080x2424 statusBars:[0,142,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,174,0,84] 
+12-14 10:13:10.487 D/WindowOnBackDispatcher(20351): setTopOnBackInvokedCallback (unwrapped): android.view.ViewRootImpl$$ExternalSyntheticLambda14@2d8da53
+12-14 10:13:10.498 D/WindowOnBackDispatcher(20351): setOnBackInvokedCallbackInfo: android.view.ViewRootImpl$$ExternalSyntheticLambda14@2d8da53
+12-14 10:13:10.499 I/Surface (20351): Creating surface for consumer unnamed-20351-2 with slotExpansion=1 for 64 slots
+12-14 10:13:10.500 I/Surface (20351): Creating surface for consumer VRI[MainActivity]#2(BLAST Consumer)2 with slotExpansion=1 for 64 slots
+12-14 10:13:10.783 D/InsetsController(20351): hide(ime())
+12-14 10:13:10.784 I/ImeTracker(20351): com.example.aitripcompanion:3a1c2dee: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 10:13:10.869 W/[RNScreens](20351): backTitleVisible prop is not available on Android
+12-14 10:13:10.869 W/[RNScreens](20351): backTitleFontFamily prop is not available on Android
+12-14 10:13:10.869 W/[RNScreens](20351): disableBackButtonMenu prop is not available on Android
+12-14 10:13:10.869 W/[RNScreens](20351): largeTitleFontFamily prop is not available on Android
+12-14 10:13:10.869 W/[RNScreens](20351): largeTitleFontWeight prop is not available on Android
+12-14 10:13:10.869 W/[RNScreens](20351): largeTitleHideShadow prop is not available on Android
+12-14 10:13:49.623 I/Zygote  (21257): Process 21257 created for com.example.aitripcompanion
+12-14 10:13:49.623 I/aitripcompanion(21257): Late-enabling -Xcheck:jni
+12-14 10:13:49.648 I/aitripcompanion(21257): Using generational CollectorTypeCMC GC.
+12-14 10:13:49.649 W/aitripcompanion(21257): Unexpected CPU variant for x86: x86_64.
+12-14 10:13:49.649 W/aitripcompanion(21257): Known variants: atom, sandybridge, silvermont, goldmont, goldmont-plus, goldmont-without-sha-xsaves, tremont, kabylake, alderlake, pantherlake, default
+12-14 10:13:49.659 D/nativeloader(21257): Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+12-14 10:13:50.464 D/nativeloader(21257): Configuring clns-9 for other apk /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/lib/x86_64:/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.example.aitripcompanion
+12-14 10:13:50.482 D/ActivityThread(21257): Set OS env TMPDIR to /data/user/0/com.example.aitripcompanion/cache
+12-14 10:13:50.485 V/GraphicsEnvironment(21257): Currently set values for:
+12-14 10:13:50.485 V/GraphicsEnvironment(21257):   angle_gl_driver_selection_pkgs=[]
+12-14 10:13:50.485 V/GraphicsEnvironment(21257):   angle_gl_driver_selection_values=[]
+12-14 10:13:50.485 V/GraphicsEnvironment(21257): com.example.aitripcompanion is not listed in per-application setting
+12-14 10:13:50.485 V/GraphicsEnvironment(21257): No special selections for ANGLE, returning default driver choice
+12-14 10:13:50.487 V/GraphicsEnvironment(21257): Neither updatable production driver nor prerelease driver is supported.
+12-14 10:13:50.599 W/SoLoader(21257): Initializing SoLoader: 0
+12-14 10:13:50.600 W/SoLoader(21257): Recording new base apk path: /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk
+12-14 10:13:50.600 W/SoLoader(21257): Previously recorded 0 base apk paths.
+12-14 10:13:50.601 I/SoLoader(21257): Preparing SO source: DirectorySoSource[root = /vendor/lib64 flags = 2]
+12-14 10:13:50.602 I/SoLoader(21257): Preparing SO source: DirectorySoSource[root = /system/lib64 flags = 2]
+12-14 10:13:50.602 I/SoLoader(21257): Preparing SO source: DirectApkSoSource[root = [/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64]]
+12-14 10:13:50.635 I/SoLoader(21257): Preparing SO source: ApplicationSoSource[DirectorySoSource[root = /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/lib/x86_64 flags = 0]]
+12-14 10:13:50.635 I/SoLoader(21257): init finish: 4 SO sources prepared
+12-14 10:13:50.636 W/SoLoader(21257): SoLoader initialized: 8
+12-14 10:13:50.678 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libc++_shared.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.701 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libjsi.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.721 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libfbjni.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.731 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreactnative.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.732 D/jni_lib_merge(21257): Entering merged library JNI_OnLoad.
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing 12 pre-merged libs (including stub)
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libfabricjni_so.  onload_func: 0x705cb52afba0
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libreact_devsupportjni_so.  onload_func: 0x705cb538b530
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x705cb539e0a0
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x705cb53c4fa0
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libreactnativeblob_so.  onload_func: 0x705cb546ca50
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libreactnativejni_so.  onload_func: 0x705cb54878c0
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libreactnativejni_common_so.  onload_func: 0x705cb548e150
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register librninstance_so.  onload_func: 0x705cb54ac450
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libturbomodulejsijni_so.  onload_func: 0x705cb5557b80
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libuimanagerjni_so.  onload_func: 0x705cb555fab0
+12-14 10:13:50.732 D/jni_lib_merge(21257): Preparing to register libyoga_so.  onload_func: 0x705cb5567130
+12-14 10:13:50.732 D/jni_lib_merge(21257): About to register 11 actual methods.
+12-14 10:13:50.754 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreact_codegen_rnscreens.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.754 D/jni_lib_merge(21257): Entering merged library JNI_OnLoad.
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing 12 pre-merged libs (including stub)
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libfabricjni_so.  onload_func: 0x705cb52afba0
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libreact_devsupportjni_so.  onload_func: 0x705cb538b530
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libreact_featureflagsjni_so.  onload_func: 0x705cb539e0a0
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libreact_newarchdefaults_so.  onload_func: 0x705cb53c4fa0
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libreactnativeblob_so.  onload_func: 0x705cb546ca50
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libreactnativejni_so.  onload_func: 0x705cb54878c0
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libreactnativejni_common_so.  onload_func: 0x705cb548e150
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register librninstance_so.  onload_func: 0x705cb54ac450
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libturbomodulejsijni_so.  onload_func: 0x705cb5557b80
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libuimanagerjni_so.  onload_func: 0x705cb555fab0
+12-14 10:13:50.754 D/jni_lib_merge(21257): Preparing to register libyoga_so.  onload_func: 0x705cb5567130
+12-14 10:13:50.754 D/jni_lib_merge(21257): About to register 11 actual methods.
+12-14 10:13:50.763 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libreact_codegen_safeareacontext.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.766 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libappmodules.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.777 I/DisplayManager(21257): Choreographer implicitly registered for the refresh rate.
+12-14 10:13:50.829 D/AppCompatDelegate(21257): Checking for metadata for AppLocalesMetadataHolderService : Service not found
+12-14 10:13:50.853 I/GFXSTREAM(21257): [eglDisplay.cpp(297)] Opening libGLESv1_CM_emulation.so
+12-14 10:13:50.855 I/GFXSTREAM(21257): [eglDisplay.cpp(297)] Opening libGLESv2_emulation.so
+12-14 10:13:50.891 W/libc    (21257): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:13:50.897 W/HWUI    (21257): Failed to choose config with EGL_SWAP_BEHAVIOR_PRESERVED, retrying without...
+12-14 10:13:50.898 W/HWUI    (21257): Failed to initialize 101010-2 format, error = EGL_SUCCESS
+12-14 10:13:50.936 W/unknown:BridgelessReact(21257): ReactHost{0}.startSurface(surfaceId = 0): Schedule
+12-14 10:13:50.936 W/unknown:BridgelessReact(21257): ReactHost{0}.attachSurface(surfaceId = 0)
+12-14 10:13:50.938 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactInstanceTask()
+12-14 10:13:50.938 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactInstanceTask(): Start
+12-14 10:13:50.938 W/unknown:BridgelessReact(21257): ReactHost{0}.getJSBundleLoader()
+12-14 10:13:50.940 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactContext(): Creating BridgelessReactContext
+12-14 10:13:50.941 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactInstanceTask(): Creating ReactInstance
+12-14 10:13:50.941 D/CompatChangeReporter(21257): Compat change id reported: 377864165; UID 10237; state: ENABLED
+12-14 10:13:50.961 I/aitripcompanion(21257): hiddenapi: Accessing hidden method Landroid/view/ViewGroup;->makeOptionalFitsSystemWindows()V (runtime_flags=0, domain=platform, api=unsupported) from Landroidx/appcompat/widget/ViewUtils; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 10:13:50.969 W/WindowOnBackDispatcher(21257): OnBackInvokedCallback is not enabled for the application.
+12-14 10:13:50.969 W/WindowOnBackDispatcher(21257): Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+12-14 10:13:50.973 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libhermes.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.974 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libhermestooling.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:50.975 D/jni_lib_merge(21257): Entering merged library JNI_OnLoad.
+12-14 10:13:50.975 D/jni_lib_merge(21257): Preparing 4 pre-merged libs (including stub)
+12-14 10:13:50.975 D/jni_lib_merge(21257): Preparing to register libhermes_executor_so.  onload_func: 0x705d3a05a730
+12-14 10:13:50.975 D/jni_lib_merge(21257): Preparing to register libhermesinstancejni_so.  onload_func: 0x705d3a061db0
+12-14 10:13:50.975 D/jni_lib_merge(21257): Preparing to register libjsijniprofiler_so.  onload_func: 0x705d3a062540
+12-14 10:13:50.975 D/jni_lib_merge(21257): About to register 3 actual methods.
+12-14 10:13:50.980 W/unknown:BridgelessReact(21257): ReactHost{0}.onHostResume(activity)
+12-14 10:13:50.980 W/unknown:BridgelessReact(21257): ReactContext.onHostResume()
+12-14 10:13:50.990 W/HWUI    (21257): Unknown dataspace 0
+12-14 10:13:51.007 W/libc    (21257): Access denied finding property "vendor.mesa.virtgpu.kumquat"
+12-14 10:13:51.053 D/VRI[MainActivity](21257): WindowInsets changed: 1080x2424 statusBars:[0,142,0,0] navigationBars:[0,0,0,63] mandatorySystemGestures:[0,174,0,84] 
+12-14 10:13:51.056 D/WindowOnBackDispatcher(21257): setTopOnBackInvokedCallback (unwrapped): android.view.ViewRootImpl$$ExternalSyntheticLambda14@5d2e4b1
+12-14 10:13:51.059 D/WindowOnBackDispatcher(21257): setOnBackInvokedCallbackInfo: android.view.ViewRootImpl$$ExternalSyntheticLambda14@5d2e4b1
+12-14 10:13:51.064 I/Surface (21257): Creating surface for consumer unnamed-21257-0 with slotExpansion=1 for 64 slots
+12-14 10:13:51.065 I/Surface (21257): Creating surface for consumer VRI[MainActivity]#0(BLAST Consumer)0 with slotExpansion=1 for 64 slots
+12-14 10:13:51.171 I/ExpoModulesCore(21257): ✅ AppContext was initialized
+12-14 10:13:51.207 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactInstanceTask(): Loading JS Bundle
+12-14 10:13:51.208 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactInstanceTask(): Calling DevSupportManagerBase.onNewReactContextCreated(reactContext)
+12-14 10:13:51.208 W/unknown:BridgelessReact(21257): ReactHost{0}.startSurface(surfaceId = 0): Execute
+12-14 10:13:51.208 W/unknown:BridgelessReact(21257): ReactContext.onHostResume()
+12-14 10:13:51.209 W/unknown:BridgelessReact(21257): ReactHost{0}.getOrCreateReactInstanceTask(): Executing ReactInstanceEventListeners
+12-14 10:13:51.231 D/InsetsController(21257): hide(ime())
+12-14 10:13:51.232 I/ImeTracker(21257): com.example.aitripcompanion:8f238df0: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+12-14 10:13:51.256 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libexpo-modules-core.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:51.319 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaProviderManager
+12-14 10:13:51.326 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.uimanager.LayoutShadowNode
+12-14 10:13:51.332 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.SearchBarManager
+12-14 10:13:51.334 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenFooterManager
+12-14 10:13:51.336 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabScreenViewManager
+12-14 10:13:51.338 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenContainerViewManager
+12-14 10:13:51.339 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.gamma.tabs.TabsHostViewManager
+12-14 10:13:51.342 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ModalScreenViewManager
+12-14 10:13:51.345 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderConfigViewManager
+12-14 10:13:51.347 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenContentWrapperManager
+12-14 10:13:51.348 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewManager
+12-14 10:13:51.352 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.th3rdwave.safeareacontext.SafeAreaViewShadowNode
+12-14 10:13:51.353 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenViewManager
+12-14 10:13:51.354 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackHeaderSubviewManager
+12-14 10:13:51.354 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.swmansion.rnscreens.ScreenStackViewManager
+12-14 10:13:51.396 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewManager
+12-14 10:13:51.397 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.safeareaview.ReactSafeAreaViewShadowNode
+12-14 10:13:51.402 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.modal.ReactModalHostManager
+12-14 10:13:51.407 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageViewManager
+12-14 10:13:51.407 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.frescosupport.FrescoBasedReactTextInlineImageShadowNode
+12-14 10:13:51.413 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.progressbar.ReactProgressBarViewManager
+12-14 10:13:51.414 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.progressbar.ProgressBarShadowNode
+12-14 10:13:51.420 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollViewManager
+12-14 10:13:51.428 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.image.ReactImageManager
+12-14 10:13:51.436 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.ReactTextViewManager
+12-14 10:13:51.439 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.ReactTextShadowNode
+12-14 10:13:51.447 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.scroll.ReactHorizontalScrollContainerViewManager
+12-14 10:13:51.452 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.unimplementedview.ReactUnimplementedViewManager
+12-14 10:13:51.459 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.scroll.ReactScrollViewManager
+12-14 10:13:51.467 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.view.ReactViewManager
+12-14 10:13:51.473 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.drawer.ReactDrawerLayoutManager
+12-14 10:13:51.479 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchManager
+12-14 10:13:51.481 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.switchview.ReactSwitchShadowNode
+12-14 10:13:51.486 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextViewManager
+12-14 10:13:51.487 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.ReactVirtualTextShadowNode
+12-14 10:13:51.492 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.swiperefresh.SwipeRefreshLayoutManager
+12-14 10:13:51.496 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextManager
+12-14 10:13:51.497 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.text.ReactRawTextShadowNode
+12-14 10:13:51.501 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputManager
+12-14 10:13:51.509 W/unknown:ViewManagerPropertyUpdater(21257): Could not find generated setter for class com.facebook.react.views.textinput.ReactTextInputShadowNode
+12-14 10:13:51.520 I/HWUI    (21257): Using FreeType backend (prop=Auto)
+12-14 10:13:51.521 W/BridgelessReactContext(21257): [WARNING] Bridgeless doesn't support CatalystInstance. Accessing an API that's not part of the new architecture is not encouraged usage.
+12-14 10:13:51.535 I/ExpoModulesCore(21257): ✅ JSI interop was installed
+12-14 10:13:51.543 I/ExpoModulesCore(21257): ✅ Constants were exported
+12-14 10:13:51.588 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/librnscreens.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes17.dex): ok
+12-14 10:13:51.597 I/ReactNativeJS(21257): Running "main"
+12-14 10:13:51.832 I/aitripcompanion(21257): Compiler allocated 5559KB to compile void android.view.ViewRootImpl.performTraversals(long)
+12-14 10:13:52.342 I/aitripcompanion(21257): hiddenapi: Accessing hidden field Landroid/widget/ScrollView;->mScroller:Landroid/widget/OverScroller; (runtime_flags=0, domain=platform, api=unsupported) from Lcom/facebook/react/views/scroll/ReactScrollView; (domain=app, TargetSdkVersion=36) using reflection: allowed
+12-14 10:13:52.354 W/[RNScreens](21257): backTitleVisible prop is not available on Android
+12-14 10:13:52.354 W/[RNScreens](21257): backTitleFontFamily prop is not available on Android
+12-14 10:13:52.354 W/[RNScreens](21257): disableBackButtonMenu prop is not available on Android
+12-14 10:13:52.354 W/[RNScreens](21257): largeTitleFontFamily prop is not available on Android
+12-14 10:13:52.355 W/[RNScreens](21257): largeTitleFontWeight prop is not available on Android
+12-14 10:13:52.355 W/[RNScreens](21257): largeTitleHideShadow prop is not available on Android
+12-14 10:13:52.465 D/nativeloader(21257): Load /data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!/lib/x86_64/libexpo-sqlite.so using class loader ns clns-9 (caller=/data/app/~~Yz3WY7xc-oGsfDvgeGimfA==/com.example.aitripcompanion-9FuU9kDTyR1ShNYD7616nA==/base.apk!classes22.dex): ok
+12-14 10:13:52.557 I/WebViewFactory(21257): Loading com.google.android.webview version 149.0.7827.5 (code 782700509)
+12-14 10:13:52.565 V/ResourcesManager(21257): The following library key has been added: ResourcesKey{ mHash=d726a8b7 mResDir=null mSplitDirs=[] mOverlayDirs=[] mLibDirs=[/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk,/system/framework/android.test.base.jar,/system_ext/framework/androidx.window.extensions.jar] mDisplayId=0 mOverrideConfig=v37 mCompatInfo={420dpi always-compat} mLoaders=[]}
+12-14 10:13:52.569 D/ApplicationLoaders(21257): Returning zygote-cached class loader: /system/framework/android.test.base.jar
+12-14 10:13:52.569 D/ApplicationLoaders(21257): Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-14 10:13:52.579 D/nativeloader(21257): Configuring clns-10 for other apk /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk. target_sdk_version=36, uses_libraries=, library_path=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/lib/x86_64:/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64, permitted_path=/data:/mnt/expand
+12-14 10:13:52.637 I/cr_WVCFactoryProvider(21257): version=149.0.7827.5 (782700509) minSdkVersion=29 multiprocess=true packageId=2 splits=<none>
+12-14 10:13:52.652 D/nativeloader(21257): Load /data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk!/lib/x86_64/libwebviewchromium.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 10:13:52.656 D/nativeloader(21257): Load /system/lib64/libwebviewchromium_plat_support.so using class loader ns clns-10 (caller=/data/app/~~jtpU-PQBJlNJp3ClX6il0Q==/com.google.android.webview-UmLv3SXd7Dzj8lzMGVfZwA==/WebViewGoogle.apk): ok
+12-14 10:13:52.658 I/chromium(21257): [1214/101352.658400:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 10:13:52.658 I/chromium(21257): [1214/101352.658628:INFO:android_webview/browser/variations/variations_seed_loader.cc:67] Failed to open file for reading.: No such file or directory (2)
+12-14 10:13:52.669 I/cr_LibraryLoader(21257): Successfully loaded native library
+12-14 10:13:52.670 I/cr_CachingUmaRecorder(21257): Flushed 41 samples from 19 histograms, 0 samples were dropped.
+12-14 10:13:56.165 D/ProfileInstaller(21257): Installing profile for com.example.aitripcompanion
+12-14 10:13:59.776 I/aitripcompanion(21257): Background concurrent mark compact GC freed 11MB AllocSpace bytes, 38(2208KB) LOS objects, 49% free, 8741KB/17MB, paused 192us,14.178ms total 48.732ms
+12-14 10:14:17.447 E/ViewRootImpl(21257): Attempt to call method from wrong thread. This will throw an exception in a future version.
+12-14 10:14:17.447 E/ViewRootImpl(21257): android.view.ViewRootImpl$CalledFromWrongThreadException: Only the original thread that created a view hierarchy can touch its views. Expected: main Calling: mqt_v_js
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewRootImpl.newCalledFromWrongThreadException(ViewRootImpl.java:12232)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewRootImpl.checkThreadCompat(ViewRootImpl.java:12270)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewRootImpl.scheduleTraversals(ViewRootImpl.java:3343)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewRootImpl.invalidate(ViewRootImpl.java:2899)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewRootImpl.onDescendantInvalidated(ViewRootImpl.java:2887)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.onDescendantInvalidated(ViewGroup.java:6236)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.invalidateChild(ViewGroup.java:6254)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.View.invalidateInternal(View.java:21396)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.View.invalidate(View.java:21356)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.addView(ViewGroup.java:5258)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.view.ViewGroup.addView(ViewGroup.java:5199)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:501)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.swmansion.rnscreens.Screen.startTransitionRecursive(Screen.kt:513)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.swmansion.rnscreens.Screen.startRemovalTransition(Screen.kt:463)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.swmansion.rnscreens.NativeProxy.notifyScreenRemoved(NativeProxy.kt:64)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.facebook.jni.NativeRunnable.run(Native Method)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.os.Handler.handleCallback(Handler.java:1082)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.os.Handler.dispatchMessageImpl(Handler.java:135)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.os.Handler.dispatchMessage(Handler.java:126)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.facebook.react.bridge.queue.MessageQueueThreadHandler.dispatchMessage(MessageQueueThreadHandler.kt:21)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.os.Looper.loopOnce(Looper.java:295)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at android.os.Looper.loop(Looper.java:398)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.startNewBackgroundThread$lambda$1(MessageQueueThreadImpl.kt:175)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion.$r8$lambda$ldnZnqelhYFctGaUKkOKYj5rxo4(MessageQueueThreadImpl.kt:0)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at com.facebook.react.bridge.queue.MessageQueueThreadImpl$Companion$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+12-14 10:14:17.447 E/ViewRootImpl(21257): 	at java.lang.Thread.run(Thread.java:1571)
+12-14 10:14:17.538 W/[RNScreens](21257): backTitleVisible prop is not available on Android
+12-14 10:14:17.538 W/[RNScreens](21257): backTitleFontFamily prop is not available on Android
+12-14 10:14:17.538 W/[RNScreens](21257): disableBackButtonMenu prop is not available on Android
+12-14 10:14:17.538 W/[RNScreens](21257): largeTitleFontFamily prop is not available on Android
+12-14 10:14:17.538 W/[RNScreens](21257): largeTitleFontWeight prop is not available on Android
+12-14 10:14:17.538 W/[RNScreens](21257): largeTitleHideShadow prop is not available on Android
+12-14 10:14:17.562 W/[RNScreens](21257): backTitleVisible prop is not available on Android
+12-14 10:14:17.562 W/[RNScreens](21257): backTitleFontFamily prop is not available on Android
+12-14 10:14:17.562 W/[RNScreens](21257): disableBackButtonMenu prop is not available on Android
+12-14 10:14:17.562 W/[RNScreens](21257): largeTitleFontFamily prop is not available on Android
+12-14 10:14:17.562 W/[RNScreens](21257): largeTitleFontWeight prop is not available on Android
+12-14 10:14:17.562 W/[RNScreens](21257): largeTitleHideShadow prop is not available on Android
+12-14 10:14:32.954 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:32.988 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.022 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.056 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.088 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.123 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.156 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.189 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:33.222 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.476 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.506 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.539 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.572 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.605 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.638 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.671 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.704 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:35.738 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:44.473 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:44.505 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:48.545 W/aitripcompanion(21257): Cleared Reference was only reachable from finalizer (only reported once)
+12-14 10:14:48.565 I/aitripcompanion(21257): Background young concurrent mark compact GC freed 7504KB AllocSpace bytes, 12(608KB) LOS objects, 46% free, 9366KB/17MB, paused 368us,15.017ms total 52.027ms
+12-14 10:14:49.473 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:49.504 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:54.493 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:54.526 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:59.494 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:59.527 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+12-14 10:14:59.561 E/SwipeRefreshLayout(21257): Got ACTION_MOVE event but don't have an active pointer id.
+

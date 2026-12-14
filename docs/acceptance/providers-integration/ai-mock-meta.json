@@ -1,0 +1,6 @@
+{
+  "status": "available",
+  "provider_id": "mock",
+  "display_name": "the built-in test assistant (runs on our server; no third party)",
+  "message": null
+}

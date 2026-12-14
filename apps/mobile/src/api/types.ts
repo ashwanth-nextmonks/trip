@@ -131,9 +131,35 @@ export type Traveler = {
   revision: number;
 };
 
+// GET /v1/meta/consent-texts. Consent is to a named AI provider. When the server runs no AI provider, `provider` is
+// null and every scope has text/sha256 null and available false: there is nothing to consent to.
+export type ConsentScope = { text: string | null; sha256: string | null; available: boolean };
+
 export type ConsentTexts = {
   policy_version: string;
-  scopes: Record<string, { text: string; sha256: string }>;
+  provider: { id: string; display_name: string } | null;
+  available: boolean;
+  message: string | null;
+  scopes: Record<string, ConsentScope>;
+};
+
+// GET /v1/trips/{id}/consents/grants. Every active (unrevoked) AI permission this user gave for the trip, under any
+// provider. `current` is false for grants that no longer count (another provider, older text, AI off); they are
+// never used but stay until withdrawn.
+export type ConsentGrant = {
+  scope: string;
+  provider_id: string | null;
+  policy_version: string;
+  granted_at: string;
+  current: boolean;
+};
+
+// GET /v1/meta/ai. Public server-wide AI availability; per-user rate limits are reported only as 429 responses.
+export type AiStatus = {
+  status: 'available' | 'disabled' | 'budget_exhausted';
+  provider_id: string | null;
+  display_name: string | null;
+  message?: string | null;
 };
 
 export type RawImport = {

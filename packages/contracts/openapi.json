@@ -553,8 +553,11 @@
         "description": "The caller's server-verified identity. A namespace discriminator for offline copies, not a credential.",
         "properties": {
           "auth_mode": {
-            "const": "dev",
-            "description": "How the caller was authenticated",
+            "description": "How the caller was authenticated: dev (development X-Dev-User) or oidc (verified bearer token). Clients must treat an unknown value as unverified; more modes may be added",
+            "enum": [
+              "dev",
+              "oidc"
+            ],
             "title": "Auth Mode",
             "type": "string"
           },
@@ -1698,7 +1701,7 @@
     },
     "/v1/me": {
       "delete": {
-        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows, and trip\ntombstones). No tombstones are written for the erased trips: the user's other devices then get 404 for them\nand must ask before removing an offline copy.",
+        "description": "Erase the user and everything they own (trips, profiles, consents, audit and idempotency rows, and trip\ntombstones). No tombstones are written for the erased trips: the user's other devices then get 404 for them\nand must ask before removing an offline copy. AI usage rows (provider, model, status, token counts, timestamp;\nno content) are unlinked from your account (user and trip removed), not deleted, so the global monthly budget\nstill counts their tokens; retention deletes them after 400 days.",
         "operationId": "delete_me_v1_me_delete",
         "parameters": [
           {
@@ -1787,8 +1790,30 @@
         "summary": "Dashboard"
       }
     },
+    "/v1/meta/ai": {
+      "get": {
+        "description": "Public AI availability: available | disabled | budget_exhausted, and which provider (never keys or URLs).\nPer-user rate limits are not reported here.",
+        "operationId": "ai_meta_v1_meta_ai_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Ai Meta V1 Meta Ai Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ai Meta"
+      }
+    },
     "/v1/meta/consent-texts": {
       "get": {
+        "description": "Exact consent texts for the AI provider this server runs; their sha256 is what a grant must reference.",
         "operationId": "consent_texts_v1_meta_consent_texts_get",
         "responses": {
           "200": {
@@ -2145,7 +2170,7 @@
     },
     "/v1/session": {
       "get": {
-        "description": "The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.\n\nIt is a namespace discriminator so copies saved under one account or one server database are never shown under\nanother; it is not a credential and grants nothing. When OIDC replaces dev auth this must still return the\ninternal users.id mapped from the token subject, never the raw subject, email or display name. Read-only: does\nnot create the user.",
+        "description": "The identity the mobile app binds offline copies to: owner (the internal users.id) plus server instance.\n\nIt is a namespace discriminator so copies saved under one account or one server database are never shown under\nanother; it is not a credential and grants nothing. Under OIDC the owner is the internal users.id derived from\nthe verified token's issuer + subject (app/auth.py oidc_user_id), never the raw subject, email or display name.\nRead-only: does not create the user.",
         "operationId": "get_session_v1_session_get",
         "parameters": [
           {
@@ -2894,6 +2919,7 @@
     },
     "/v1/trips/{trip_id}/consents": {
       "get": {
+        "description": "Consent to the provider running now. After a provider switch every scope reads false until re-granted.",
         "operationId": "list_consents_v1_trips__trip_id__consents_get",
         "parameters": [
           {
@@ -3021,6 +3047,68 @@
           }
         },
         "summary": "Grant Consent"
+      }
+    },
+    "/v1/trips/{trip_id}/consents/grants": {
+      "get": {
+        "description": "Every active (unrevoked) grant this user gave for the trip, under any provider. `current` is true when the grant\ncounts now (running provider, current policy, exact current text). Grants that are not current are never used but\nstay listed until revoked (DELETE /consents/ai_edit_proposals revokes them all), also while AI is off.",
+        "operationId": "list_consent_grants_v1_trips__trip_id__consents_grants_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "trip_id",
+            "required": true,
+            "schema": {
+              "title": "Trip Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-dev-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Dev-User"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Consent Grants V1 Trips  Trip Id  Consents Grants Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Consent Grants"
       }
     },
     "/v1/trips/{trip_id}/consents/{scope}": {
@@ -3225,7 +3313,7 @@
     },
     "/v1/trips/{trip_id}/proposals/{proposal_id}/apply": {
       "post": {
-        "description": "User accepts a proposal into the draft. The draft still needs explicit publish approval.",
+        "description": "User accepts a proposal into the draft. The draft still needs explicit publish approval. An AI proposal needs\nthe running provider's consent and must come from the model running now (403 CONSENT_REQUIRED / 409\nAI_PROPOSAL_STALE otherwise).",
         "operationId": "apply_proposal_v1_trips__trip_id__proposals__proposal_id__apply_post",
         "parameters": [
           {

@@ -1,6 +1,6 @@
 /**
- * How the app identifies the user to the trip server. Shape-compatible with the AuthClient on wp-arch/providers
- * (same method names and signatures); `kind` additionally allows 'none' for builds without any sign-in.
+ * How the app identifies the user to the trip server: the one AuthClient interface (ADR 0004; ADR 0005 addendum A1).
+ * Implementations: DevAuthClient, OidcAuthClient and NoAuthClient (src/auth/index.ts, createAuthClient).
  *
  * OIDC integration contract (for the OidcAuthClient that replaces development sign-in):
  * - headers() returns `{ Authorization: 'Bearer <access token>' }` from the secure store, or `{}` when nobody is

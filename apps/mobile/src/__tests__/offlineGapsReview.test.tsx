@@ -632,12 +632,14 @@ describe('LOW sign-out ordering: a failing secure store never leaves a cold star
       authClient: () => c,
       fetchIdentity: async () => {
         calls += 1;
-        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'dev' };
+        // The server authenticates this bearer client as OIDC (WP-PROVIDERS-INTEGRATION: a mismatched mode binds nothing).
+        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'oidc' };
       },
       now: () => new Date(),
       timeoutMs: 1_000,
     };
-    kv.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: BASE, owner_id: A, credential_subject: 'synthetic-subject-a' })));
+    // Verified for this OIDC client, so the stored binding records auth_mode "oidc" (a mismatched mode restores nothing).
+    kv.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: BASE, owner_id: A, auth_mode: 'oidc', credential_subject: 'synthetic-subject-a' })));
     const s = createSession(deps);
     expect(await s.boot()).toBe('offline_trusted');
     await expect(s.signOut()).rejects.toThrow('keystore unavailable');
