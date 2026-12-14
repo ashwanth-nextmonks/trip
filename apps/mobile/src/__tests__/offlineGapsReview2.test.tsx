@@ -341,3 +341,49 @@ describe('H-R1: a background verify during the sign-in switch window never re-un
     expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
   });
 });
+
+describe('L-a: a cancelled or failed OIDC-shaped sign-in is fail-closed but recoverable', () => {
+  it('cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    w.net.online = false;
+    const p = w.s.signIn();
+    await flush();
+    // Fail closed while the browser is open: locked, and a cold start in this window trusts nothing.
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    expect(w.store.map.has(BINDING_KEY)).toBe(false);
+    w.finish(0, null);
+    await expect(p).rejects.toThrow('sign-in cancelled');
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+    expect(parseBinding(w.store.map.get(BINDING_KEY) ?? null)).toMatchObject({ owner_id: A, status: 'active' });
+    w.expectInvariant();
+    expect(await createSession(w.deps).boot()).toBe('offline_trusted'); // also after a restart
+    w.net.online = true;
+    expect(await w.s.verify()).toBe('verified');
+  });
+
+  it('failed sign-in that DID change the credential (token cleared): stays locked, nothing restored', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    const p = w.s.signIn();
+    await flush();
+    w.tok.current = null; // the provider flow cleared the old token before failing
+    w.finish(0, null);
+    await expect(p).rejects.toThrow('sign-in cancelled');
+    expect(readableOwner(w.s.getAccessContext())).toBeNull();
+    expect(w.store.map.has(BINDING_KEY)).toBe(false);
+  });
+
+  it('a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant', async () => {
+    const w = oidcWorld({ peek: true });
+    expect(await w.s.verify()).toBe('verified');
+    const p = w.s.signIn();
+    await flush();
+    expect(await w.s.verify()).toBe('stale');
+    w.finish(0, null);
+    await expect(p).rejects.toThrow('sign-in cancelled');
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+    w.tok.current = 'tok-b'; // any later direct switch still fails closed (H-R1 c)
+    expect(readableOwner(w.s.getAccessContext())).toBeNull();
+  });
+});

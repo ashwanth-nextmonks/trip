@@ -333,6 +333,40 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  type Restorable = { binding: Binding; fp: string; generation: number };
+
+  /**
+   * Review L-a. signIn() locks and makes the stored binding unusable BEFORE the AuthClient's sign-in (an OIDC
+   * browser flow can end with the app killed and a new subject's tokens stored: a cold start must not trust the old
+   * binding then). If that sign-in fails or is cancelled and the credential is provably unchanged (same fingerprint
+   * as the one the binding was verified with), nothing changed hands: the binding is written back and the owner's
+   * copies are readable again as `offline_trusted` (a later verify confirms it online). Anything else, or anything
+   * that happened meanwhile (another sign-in, sign-out, a newer state), leaves it locked: fail closed but recoverable.
+   */
+  async function restoreAfterFailedSignIn(client: AuthClient, r: Restorable, epoch: number): Promise<void> {
+    const untouched = () => ctx.generation === r.generation && ctx.state === 'none' && signInEpoch === epoch && signInsPending === 1;
+    const sameCredential = async () => {
+      try {
+        return credentialFingerprint(await headersOf(client)) === r.fp && client === deps.authClient();
+      } catch {
+        return false;
+      }
+    };
+    if (!untouched() || !(await sameCredential()) || !untouched()) return;
+    const restored: Binding = { ...r.binding, status: 'active' };
+    try {
+      await persist(restored);
+    } catch {
+      return; // persist() removed it again: stays locked
+    }
+    if (!untouched() || !(await sameCredential()) || !untouched()) {
+      await syncStoredBinding().catch(() => undefined);
+      return;
+    }
+    verifiedFp = r.fp;
+    set('offline_trusted', restored);
+  }
+
   function verify(explicit = false): Promise<VerifyResult> {
     if (explicit) {
       // Never joins a background check: that one may not lift a rejection.
@@ -422,6 +456,8 @@ export function createSession(deps: SessionDeps) {
         if (pending) signInsPending -= 1;
         pending = false;
       };
+      /** What was readable before this sign-in locked it: restored if the AuthClient fails without a new credential. */
+      let restorable: Restorable | null = null;
       try {
         /** Fingerprint the readable state speaks for, to compare after the AuthClient signed in (null: unknown). */
         let expectFp: string | null = null;
@@ -445,18 +481,23 @@ export function createSession(deps: SessionDeps) {
               : fpMatches(verifiedFp, next));
           if (!same) {
             const prev = ctx.binding;
+            const prevFp = verifiedFp === ANY_FOR_TESTS ? (now ? credentialFingerprint(now) : null) : verifiedFp;
             set('none', null);
             verifiedFp = null;
             await makeBindingUnusable(prev); // throws: the credential is not switched
+            if (prev && prevFp !== null) restorable = { binding: prev, fp: prevFp, generation: ctx.generation };
           } else {
             expectFp = verifiedFp === ANY_FOR_TESTS ? credentialFingerprint(next!) : verifiedFp;
           }
         }
         try {
           await client.signIn();
-        } finally {
-          signInEpoch += 1; // the credential may have changed: no answer sent before this point applies
+        } catch (e) {
+          signInEpoch += 1;
+          if (restorable) await restoreAfterFailedSignIn(client, restorable, signInEpoch);
+          throw e;
         }
+        signInEpoch += 1; // the credential may have changed: no answer sent before this point applies
         // Review H-R1 b: still readable (a known same-credential sign-in) only if the credential really is that one.
         if (accessAllowedState(ctx.state)) {
           let nowH: Record<string, string> | null = null;

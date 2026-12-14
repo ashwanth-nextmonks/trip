@@ -315,3 +315,25 @@ Tests:       7 failed, 4 passed, 11 total
     √ (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once (1 ms)
     √ E/F stay green: a same-owner re-sign-in while offline keeps A readable with no remount (7 ms)
 Tests:       11 passed, 11 total
+
+## L-a: a cancelled OIDC-shaped sign-in lost offline access until online
+# RED on 2c750e3 (before the fix): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-a" (exit 1)
+# (positive control: 'failed sign-in that DID change the credential' stays locked before and after.)
+    × cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored (44 ms)
+    √ failed sign-in that DID change the credential (token cleared): stays locked, nothing restored (2 ms)
+    × a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant (2 ms)
+  ● L-a: a cancelled or failed OIDC-shaped sign-in is fail-closed but recoverable › cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored
+    - Expected  - 4
+    + Received  + 2
+    > 357 |     expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+  ● L-a: a cancelled or failed OIDC-shaped sign-in is fail-closed but recoverable › a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant
+    - Expected  - 4
+    + Received  + 2
+    > 385 |     expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+Tests:       2 failed, 11 skipped, 1 passed, 14 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-a" (exit 0)
+    √ cancelled browser sign-in with the credential unchanged: A is readable again (offline), the binding restored (33 ms)
+    √ failed sign-in that DID change the credential (token cleared): stays locked, nothing restored (2 ms)
+    √ a background verify during the cancelled sign-in changes nothing, and the restore still holds the invariant (2 ms)
+Tests:       11 skipped, 3 passed, 14 total
