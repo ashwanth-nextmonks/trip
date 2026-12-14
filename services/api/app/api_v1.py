@@ -966,7 +966,7 @@ def _ai_ops(
     db.commit()  # release the request session's write lock/transaction before reserving and calling out
     database = request.app.state.db
     try:
-        usage_id = budget.reserve(database, user, trip.id, provider, settings, utcnow())
+        usage_id = budget.reserve(database, user, trip.id, provider, settings, utcnow(), budget.call_maximum(req))
     except budget.AIUnavailable as refusal:
         if refusal.reason == "rate_limited":
             raise _rate_limited(refusal.retry_after_s or 60) from refusal

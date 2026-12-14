@@ -3,21 +3,25 @@
 - Rate: a user may start at most `ai_user_requests_per_minute` provider calls in any rolling 60 s (rows of any status
   count, including failed calls, so retrying an outage cannot hammer the provider).
 - Budget: the sum of input+output tokens of all users' calls in the current UTC calendar month, where a call still in
-  flight ("reserved") counts as 1 token, is compared with `ai_monthly_token_cap` *before* each call. A cap of 0 turns
-  AI off. A single call may overshoot the cap by its own size; the next call is refused. None = no cap.
+  flight ("reserved") counts at its maximum (estimated prompt tokens + max_output_tokens, recorded at reservation), is
+  compared with `ai_monthly_token_cap` *before* each call. A cap of 0 turns AI off. A single call may overshoot the
+  cap by its own size; the next call is refused, also while the first is still in flight. None = no cap. Units are
+  tokens as reported by the provider (or estimated when it reports none), never billed cost.
 
 What is guaranteed (see `reserve` / `settle`):
 - The check and the "reserved" row are one short transaction on their own session, committed *before* the provider is
-  called. A crash or timeout mid-call therefore leaves a committed "reserved" row that keeps counting (1 token, and one
-  call for the rate limit); retention marks reservations older than an hour as "error" (app/retention.py).
+  called. A crash mid-call therefore leaves a committed "reserved" row that keeps counting (at its maximum, and one
+  call for the rate limit); retention marks reservations older than an hour as "error" and they keep that count, since
+  the outcome is unknown (app/retention.py). A call that failed settles as "error" with 0 tokens.
 - Concurrent reservations are serialized, so two requests cannot both pass the same check: on PostgreSQL with
   `pg_advisory_xact_lock` on a key derived from the user id (plus one global key while a monthly cap is set, taken
   first), on SQLite with `BEGIN IMMEDIATE` (the database write lock). If the SQLite connection is already inside a
   transaction (only possible with a shared in-memory connection) the reservation falls back to SQLite's ordinary write
   lock, which is taken at the insert, i.e. after the check.
 - The outcome is settled in its own committed transaction right after the call, before anything else can fail.
-- The budget is still a cost-control soft cap, not a billing ledger: one call may overshoot by its own size, and the
-  token counts are whatever the provider reported (clamped) or our estimate.
+- The budget is still a cost-control soft cap, not a billing ledger: one call may overshoot by its own size (concurrent
+  calls cannot multiply that: each in-flight call already counts at its maximum), and the token counts are whatever
+  the provider reported (clamped) or our estimate.
 `now` always comes from the caller (app clock), so tests can freeze and advance time.
 """
 
@@ -28,11 +32,11 @@ import math
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal
 
-from sqlalchemy import case, func, select, text
+from sqlalchemy import and_, case, func, select, text
 from sqlalchemy.orm import Session
 
 from ..models import AIUsage
-from .provider import LLMProvider, LLMResponse
+from .provider import LLMProvider, LLMRequest, LLMResponse, estimate_tokens
 
 if TYPE_CHECKING:
     from ..config import Settings
@@ -68,20 +72,22 @@ def month_start(now: datetime) -> datetime:
 
 
 def tokens_used_this_month(db: Session, now: datetime) -> int:
+    # A reservation holds the call's maximum in its token columns; it counts at least 1, so it always counts.
+    tokens = AIUsage.input_tokens + AIUsage.output_tokens
     used = db.scalar(
         select(
             func.coalesce(
-                func.sum(
-                    case(
-                        (AIUsage.status == "reserved", 1),
-                        else_=AIUsage.input_tokens + AIUsage.output_tokens,
-                    )
-                ),
+                func.sum(case((and_(AIUsage.status == "reserved", tokens < 1), 1), else_=tokens)),
                 0,
             )
         ).where(AIUsage.created_at >= month_start(now))
     )
     return int(used or 0)
+
+
+def call_maximum(req: LLMRequest) -> tuple[int, int]:
+    """(input, output) tokens a call may use at most: our prompt estimate and the request's output limit."""
+    return estimate_tokens(req.prompt), max(1, int(req.max_output_tokens))
 
 
 def budget_exhausted(db: Session, settings: Settings, now: datetime) -> bool:
@@ -92,7 +98,13 @@ def budget_exhausted(db: Session, settings: Settings, now: datetime) -> bool:
 
 
 def check_and_reserve(
-    db: Session, user_id: str, trip_id: str | None, provider: LLMProvider | None, settings: Settings, now: datetime
+    db: Session,
+    user_id: str,
+    trip_id: str | None,
+    provider: LLMProvider | None,
+    settings: Settings,
+    now: datetime,
+    maximum: tuple[int, int] = (0, 1),
 ) -> AIUsage:
     """Refuse (AIUnavailable) or add a "reserved" usage row to `db` (flushed, not committed). `reserve` wraps this in
     its own locked, committed transaction; use that from request handlers."""
@@ -116,9 +128,9 @@ def check_and_reserve(
         provider_id=provider.provider_id,
         model_id=provider.model_id[:80],
         status="reserved",
-        input_tokens=0,
-        output_tokens=0,
-        usage_source=None,
+        input_tokens=max(0, maximum[0]),
+        output_tokens=max(1, maximum[1]),
+        usage_source="estimated",
         created_at=now,
     )
     db.add(row)
@@ -152,14 +164,16 @@ def reserve(
     provider: LLMProvider | None,
     settings: Settings,
     now: datetime,
+    maximum: tuple[int, int] = (0, 1),
 ) -> str:
-    """Check the caps and commit a "reserved" usage row in one short transaction on a session of its own; returns the
-    row id. Raises AIUnavailable (nothing reserved). Call with no write transaction open on the request's session."""
+    """Check the caps and commit a "reserved" usage row holding the call's `maximum` (call_maximum) in one short
+    transaction on a session of its own; returns the row id. Raises AIUnavailable (nothing reserved). Call with no
+    write transaction open on the request's session."""
     if provider is None:
         raise AIUnavailable("disabled")
     with database.sessionmaker() as db:
         _serialize_reservations(db, user_id, settings)
-        row = check_and_reserve(db, user_id, trip_id, provider, settings, now)
+        row = check_and_reserve(db, user_id, trip_id, provider, settings, now, maximum)
         row_id = row.id
         db.commit()
     return row_id
@@ -167,9 +181,12 @@ def reserve(
 
 def record_outcome(row: AIUsage, result: LLMResponse | BaseException, *, output_valid: bool = True) -> None:
     """A response is "ok" (or "invalid" if its text was not usable edit-op JSON) with its token counts; an exception
-    is "error" with whatever was reserved."""
+    is "error" with 0 tokens (the reserved maximum is released; it still counts for the rate limit)."""
     if isinstance(result, BaseException):
         row.status = "error"
+        row.input_tokens = 0
+        row.output_tokens = 0
+        row.usage_source = None
         return
     row.status = "ok" if output_valid else "invalid"
     row.model_id = result.model_id[:80]

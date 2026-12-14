@@ -12,7 +12,8 @@
   trip (user_id and trip_id NULL) after 24 hours, deleted after 400 days (same window as audit). The rate limit only
   looks back 60 s and the monthly budget needs no user, so nothing needs the link longer. Trip deletion detaches rows
   at once (trip_id NULL) and account deletion unlinks them at once (user_id NULL). A "reserved" row older than an hour
-  is a call that never settled (crash mid-call) and is marked "error"
+  is a call that never settled (crash mid-call) and is marked "error"; it keeps counting at the maximum it reserved,
+  since its real usage is unknown
 - source snapshots: deleted once the provider's current licence no longer allows keeping them (storage revoked or
   cache period over)
 Trips, versions, profiles and raw imports are kept until the user deletes them.

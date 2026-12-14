@@ -778,7 +778,9 @@ def test_reservation_is_committed_before_the_call_and_the_request_holds_no_write
     assert fake_grant(api, trip).status_code == 201
     r = ask(api, trip, d)
     assert r.status_code == 201, r.text
-    assert seen == [("reserved", 0)]
+    # The in-flight reservation holds the call's maximum (prompt estimate + output limit), so concurrent calls cannot
+    # all pass a nearly exhausted monthly cap (WP-PROVIDERS-INTEGRATION QA finding).
+    assert len(seen) == 1 and seen[0][0] == "reserved" and seen[0][1] > 0
     [row] = usage_rows(database)
     assert (row.status, row.input_tokens, row.output_tokens) == ("ok", 123, 45)
 
