@@ -17,7 +17,8 @@
       "expo-router",
       "expo-sqlite",
       "expo-secure-store",
-      "./plugins/withLocalTestCleartext"
+      "./plugins/withLocalTestCleartext",
+      "./plugins/withReleaseAuthGuard"
     ],
     "userInterfaceStyle": "automatic",
     "experiments": {

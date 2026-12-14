@@ -16,3 +16,12 @@ Note: 9 test_curation / 1 test_review_regressions tests fail when the PostgreSQL
     Received string:      "[{\"trip_id\":\"3f2b8c1e-9a4d-4e2f-8b6a-1c2d3e4f5a6b\",\"package_id\":\"p-v2\",\"state\":\"active\",\"trip_end_date\":\"2025-01-02\",\"activated_at\":\"2026-10-22T08:00:00.000Z\",\"last_checked_at\":null,\"api_base_url\":\"https://api.synthetic.invalid\",\"owner_id\":\"owner-1\",\"server_instance_id\":\"instance-1\"},{\"trip_id\":\"9b8a7c6d-1e2f-4a3b-8c9d-0e1f2a3b4c5d\",
 Tests:       2 failed, 15 skipped, 17 total
 GREEN: npx jest --ci src/__tests__/offlineSqlite.test.ts -> 17 passed, 17 total.
+== 3. Release auth guard (apps/mobile/plugins/withReleaseAuthGuard.js) RED: plugin absent
+    Cannot find module '../../plugins/withReleaseAuthGuard' from 'src/__tests__/releaseAuthGuard.test.ts'
+Test Suites: 1 failed, 1 total
+Tests:       0 total
+Tests:       11 passed, 11 total
+expo config with production+development exit=1
+Error: withReleaseAuthGuard: a production build must not enable development authentication (EXPO_PUBLIC_APP_VARIANT=development).
+expo config production+production exit=1
+expo config production (EXPO_NO_DOTENV=1, as an EAS cloud build without the git-ignored .env) exit=0
