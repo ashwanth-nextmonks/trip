@@ -484,3 +484,17 @@ Tests:       22 skipped, 3 passed, 25 total
     √ a binding verified with subject A is not restored when the stored credential is for subject B (1 ms)
     √ positive control (F): the development client still restores its owner offline after a restart (1 ms)
 Tests:       67 skipped, 6 passed, 73 total
+
+## L-R3-1: reject() during the sign-in window was dropped; the cancelled sign-in then restored the rejected owner
+# RED on 6d62472 (M-R3-1 fixed, L-R3-1 not): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-1" (exit 1)
+    × reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart (51 ms)
+    √ positive control: without a rejection the cancelled sign-in still restores A (L-a) (1 ms)
+    Received: "dev-traveler"
+    > expect(readableOwner(w.s.getAccessContext())).toBeNull();
+Tests:       1 failed, 30 skipped, 1 passed, 32 total
+# (Also red on 2e80cdf, same assertion.)
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-R3-1" (exit 0)
+    √ reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart (44 ms)
+    √ positive control: without a rejection the cancelled sign-in still restores A (L-a) (2 ms)
+Tests:       30 skipped, 2 passed, 32 total

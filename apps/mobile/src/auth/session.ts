@@ -262,7 +262,14 @@ export function createSession(deps: SessionDeps) {
     await enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined);
   }
 
+  /**
+   * Counts every reject() call, also those that find nothing readable to lock (review L-R3-1: during a sign-in the
+   * session is locked, yet the rejection must not be lost): a cancelled sign-in never restores across one.
+   */
+  let rejections = 0;
+
   async function reject(): Promise<void> {
+    rejections += 1;
     enforceCredential();
     if (!accessAllowedState(ctx.state)) return; // nothing readable to lock (or locked already)
     const b = ctx.binding;
@@ -407,7 +414,8 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
-  type Restorable = { binding: Binding; fp: string; generation: number };
+  /** `rejections`: the reject() count when the sign-in started. */
+  type Restorable = { binding: Binding; fp: string; generation: number; rejections: number };
 
   /**
    * Review L-a. signIn() locks and makes the stored binding unusable BEFORE the AuthClient's sign-in (an OIDC
@@ -416,6 +424,8 @@ export function createSession(deps: SessionDeps) {
    * as the one the binding was verified with), nothing changed hands: the binding is written back and the owner's
    * copies are readable again as `offline_trusted` (a later verify confirms it online). Anything else, or anything
    * that happened meanwhile (another sign-in, sign-out, a newer state), leaves it locked: fail closed but recoverable.
+   * A rejection reported while the sign-in was pending (review L-R3-1) is applied instead of the restore: the session
+   * becomes `rejected` for that binding and the rejection is persisted as usual (only an explicit sign-in lifts it).
    */
   async function restoreAfterFailedSignIn(client: AuthClient, r: Restorable, epoch: number): Promise<void> {
     const untouched = () => ctx.generation === r.generation && ctx.state === 'none' && signInEpoch === epoch && signInsPending === 1;
@@ -426,15 +436,25 @@ export function createSession(deps: SessionDeps) {
         return false;
       }
     };
-    if (!untouched() || !(await sameCredential()) || !untouched()) return;
+    if (!untouched()) return;
+    if (rejections !== r.rejections) {
+      set('rejected', { ...r.binding, status: 'rejected' });
+      await persistRejected(r.binding);
+      return;
+    }
+    if (!(await sameCredential()) || !untouched()) return;
     const restored: Binding = { ...r.binding, status: 'active' };
     try {
       await persist(restored);
     } catch {
       return; // persist() removed it again: stays locked
     }
-    if (!untouched() || !(await sameCredential()) || !untouched()) {
+    if (!untouched() || !(await sameCredential()) || !untouched() || rejections !== r.rejections) {
       await syncStoredBinding().catch(() => undefined);
+      if (untouched() && rejections !== r.rejections) {
+        set('rejected', { ...r.binding, status: 'rejected' });
+        await persistRejected(r.binding);
+      }
       return;
     }
     verifiedFp = r.fp;
@@ -527,6 +547,7 @@ export function createSession(deps: SessionDeps) {
     async signIn(): Promise<VerifyResult> {
       enforceCredential();
       const client = deps.authClient();
+      const rejectionsAtStart = rejections;
       // Synchronously, before any await: from here until AuthClient.signIn() settles no background check applies.
       signInEpoch += 1;
       signInsPending += 1;
@@ -564,7 +585,7 @@ export function createSession(deps: SessionDeps) {
             set('none', null);
             verifiedFp = null;
             await makeBindingUnusable(prev); // throws: the credential is not switched
-            if (prev && prevFp !== null) restorable = { binding: prev, fp: prevFp, generation: ctx.generation };
+            if (prev && prevFp !== null) restorable = { binding: prev, fp: prevFp, generation: ctx.generation, rejections: rejectionsAtStart };
           } else {
             expectFp = verifiedFp === ANY_FOR_TESTS ? credentialFingerprint(next!) : verifiedFp;
           }

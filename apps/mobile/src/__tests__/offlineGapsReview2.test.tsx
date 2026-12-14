@@ -796,3 +796,34 @@ describe('M-R3-1: boot() never restores a binding across a sign-in, nor one the 
     expect(readableOwner(cold.getAccessContext())).toBe(A);
   });
 });
+
+describe('L-R3-1: a rejection during the sign-in window is not lost', () => {
+  it('reject() while a sign-in is pending, then the sign-in is cancelled: A is not restored; rejected, also after a restart', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    w.net.online = false;
+    const p = w.s.signIn();
+    await flush();
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    await w.s.reject(); // a request sent with tok-a was answered 401 meanwhile
+    w.finish(0, null);
+    await expect(p).rejects.toThrow('sign-in cancelled');
+    expect(readableOwner(w.s.getAccessContext())).toBeNull();
+    expect(w.s.getAccessContext().state).toBe('rejected');
+    expect(parseBinding(w.store.map.get(BINDING_KEY) ?? null)?.status).toBe('rejected');
+    expect(await createSession(w.deps).boot()).toBe('rejected');
+    w.net.online = true;
+    expect(await w.s.verify()).toBe('rejected'); // only an explicit sign-in lifts it
+  });
+
+  it('positive control: without a rejection the cancelled sign-in still restores A (L-a)', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    w.net.online = false;
+    const p = w.s.signIn();
+    await flush();
+    w.finish(0, null);
+    await expect(p).rejects.toThrow('sign-in cancelled');
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A } });
+  });
+});
