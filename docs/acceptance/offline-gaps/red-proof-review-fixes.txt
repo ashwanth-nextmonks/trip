@@ -256,3 +256,62 @@ Tests:       2 failed, 39 skipped, 1 passed, 42 total
     √ loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
     √ a caller-supplied context may still be MORE restrictive than the live session
 Tests:       39 skipped, 3 passed, 42 total
+
+# ===================== Review round 2 (repair attempt 2) =====================
+# New reproducers: apps/mobile/src/__tests__/offlineGapsReview2.test.tsx. Same sanitizing rules as above.
+
+## H-R1: background verify during the sign-in switch window re-unlocked owner A
+# RED on HEAD 7d1e0cd (unmodified src/auth): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx (exit 1)
+# (positive controls, green before and after: the three 'positive control' tests and 'E/F stay green'. The
+# control 'answered as A after client.signIn()' then asserted p === 'unreachable'; after the fix the background
+# check sends no request at all, so p may verify B: it now accepts 'verified' or 'unreachable', never A.)
+    × switch window: background verify must not unlock A for credential B (reviewer reproducer) (73 ms)
+    √ positive control: background verify started in the window, answered as A after client.signIn() switched to B: stale (7 ms)
+    √ positive control: a background verify sent as A BEFORE sign-in started, answered before client.signIn(), is stale (6 ms)
+    √ positive control: a background verify sent as A before sign-in, answered after client.signIn(): stale (5 ms)
+    × OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing (3 ms)
+    × concurrent double sign-in (the first switch finishes first): never readable for another owner than the current credential (1 ms)
+    × concurrent double sign-in (the second switch finishes first): never readable for another owner than the current credential (1 ms)
+    × (b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn() (1 ms)
+    × (c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable (4 ms)
+    × (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once
+    √ E/F stay green: a same-owner re-sign-in while offline keeps A readable with no remount (6 ms)
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › switch window: background verify must not unlock A for credential B (reviewer reproducer)
+    Expected: not "dev-traveler"
+    > 90 |   expect(readableOwner(getAccessContext())).not.toBe(A);
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing
+    Expected: "stale"
+    Received: "verified"
+    > 251 |     expect(await w.s.verify()).toBe('stale'); // the browser sign-in backgrounded the app; it returns to 'active'
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › concurrent double sign-in (the first switch finishes first): never readable for another owner than the current credential
+    Expected: "dev-traveler"
+    Received: "owner-b"
+    > 149 |     if (r !== null) expect(r).toBe(ownerNow());
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › concurrent double sign-in (the second switch finishes first): never readable for another owner than the current credential
+    Expected: "dev-traveler"
+    Received: "owner-b"
+    > 149 |     if (r !== null) expect(r).toBe(ownerNow());
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › (b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn()
+    Received: "dev-traveler"
+    > 296 |     expect(readableOwner(s.getAccessContext())).toBeNull();
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › (c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable
+    Received: "dev-traveler"
+    > 310 |     expect(readableOwner(ctx)).toBeNull();
+  ● H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner › (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once
+    Received: "dev-traveler"
+    > 324 |     expect(readableOwner(w.s.getAccessContext())).toBeNull();
+Tests:       7 failed, 4 passed, 11 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx (exit 0)
+    √ switch window: background verify must not unlock A for credential B (reviewer reproducer) (69 ms)
+    √ positive control: background verify started in the window, answered as A after client.signIn() switched to B: stale (7 ms)
+    √ positive control: a background verify sent as A BEFORE sign-in started, answered before client.signIn(), is stale (12 ms)
+    √ positive control: a background verify sent as A before sign-in, answered after client.signIn(): stale (5 ms)
+    √ OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing (2 ms)
+    √ concurrent double sign-in (the first switch finishes first): never readable for another owner than the current credential (1 ms)
+    √ concurrent double sign-in (the second switch finishes first): never readable for another owner than the current credential (1 ms)
+    √ (b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn() (1 ms)
+    √ (c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable (5 ms)
+    √ (c) same with an OIDC-shaped client that can peek: switched token -> not readable at once (1 ms)
+    √ E/F stay green: a same-owner re-sign-in while offline keeps A readable with no remount (7 ms)
+Tests:       11 passed, 11 total

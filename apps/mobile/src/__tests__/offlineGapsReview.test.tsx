@@ -204,8 +204,10 @@ describe('H1: switching the development user locks the previous owner before the
   it('defence in depth: the credential changed under a verified session (AuthClient switched directly) -> download refused, nothing written', async () => {
     const w = await liveDevWorld();
     w.dev.selectUser(B);
-    await w.dev.signIn(); // bypasses session.signIn(): the session still says verified as A
-    expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
+    await w.dev.signIn(); // bypasses session.signIn()
+    // Review round 2 (H-R1 c): the session itself is no longer readable once the credential differs (was: still
+    // `verified` as A, with only downloads refused).
+    expect(getAccessContext()).toMatchObject({ state: 'none', binding: null });
     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
     expect(await mem.listAll()).toEqual([]);
   });
@@ -218,7 +220,9 @@ describe('H1: switching the development user locks the previous owner before the
     await w.dev.signIn();
     const manifest = jest.fn(async () => fakeIo('a', TRIP).current.manifest);
     const res = await recoverLegacyPackage(mem, TRIP, manifest);
-    expect(res).toEqual({ status: 'not_recovered', reason: 'identity_changed' });
+    // Review round 2 (H-R1 c): the session locks as soon as the credential differs, so recovery stops at its first
+    // check (was: 'identity_changed', reached only at the credential check).
+    expect(res).toEqual({ status: 'not_recovered', reason: 'not_verified' });
     expect(manifest).not.toHaveBeenCalled();
     expect([...mem.rows.values()].every((r) => r.owner_id === null)).toBe(true);
   });

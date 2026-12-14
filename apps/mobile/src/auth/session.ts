@@ -124,6 +124,14 @@ export function createSession(deps: SessionDeps) {
   const headersOf = async (client: AuthClient) => client.peekHeaders?.() ?? (await client.headers());
   const fpMatches = (fp: string | null, h: Record<string, string>) =>
     fp !== null && (fp === ANY_FOR_TESTS || credentialFingerprint(h) === fp);
+  /**
+   * Sign-in epoch (review H-R1): incremented when a sign-in starts and again when its AuthClient.signIn() settles
+   * (the credential may have changed). A /v1/session answer is applied only if no sign-in started or finished since
+   * its request was sent, and none is pending; while one is pending, a background verify does nothing ('stale').
+   */
+  let signInEpoch = 0;
+  let signInsPending = 0;
+  const signInQuiet = (epoch: number) => signInsPending === 0 && signInEpoch === epoch;
   // Binding writes and deletes run in call order, so a sign-out's delete can never be overtaken by an earlier write.
   let chain: Promise<unknown> = Promise.resolve();
   const enqueue = <T,>(op: () => Promise<T>): Promise<T> => {
@@ -146,6 +154,54 @@ export function createSession(deps: SessionDeps) {
     for (const l of [...listeners]) l();
   }
 
+  function notify() {
+    for (const l of [...listeners]) l();
+  }
+
+  /**
+   * The one place the H-R1 invariant is enforced (review H-R1 c): the session is never readable while the credential
+   * the AuthClient sends right now (peekHeaders, when it can tell synchronously) differs from the one the binding was
+   * verified with. Runs on every getAccessContext() and at the start of every session operation, so any future
+   * interleaving that lets the credential change under a readable session fails closed at the next read.
+   *
+   * A credential that is now EMPTY was cleared outside the session (onUnauthorized after a rejection): the session
+   * becomes `rejected` (only an explicit sign-in unlocks). Any other mismatch locks to `none` and makes the stored
+   * binding unusable, so a cold start cannot trust it either. The state change is synchronous (the context returned
+   * is already locked, with a new generation); listeners are told in a microtask because this may run inside a
+   * React render (useSyncExternalStore's getSnapshot).
+   */
+  function enforceCredential(): void {
+    if (!accessAllowedState(ctx.state) || verifiedFp === null || verifiedFp === ANY_FOR_TESTS) return;
+    let h: Record<string, string> | null;
+    try {
+      h = deps.authClient().peekHeaders?.() ?? null;
+    } catch {
+      h = null;
+      // cannot tell synchronously: credentialIsVerified() and the verify paths check asynchronously
+    }
+    if (h === null || credentialFingerprint(h) === verifiedFp) return;
+    const prev = ctx.binding;
+    const cleared = Object.keys(h).length === 0;
+    verifiedFp = null;
+    ctx = {
+      state: cleared && prev ? 'rejected' : 'none',
+      binding: cleared && prev ? prev : null,
+      apiBaseUrl: ctx.apiBaseUrl,
+      generation: ctx.generation + 1,
+    };
+    queueMicrotask(notify);
+    if (cleared && prev) void persist({ ...prev, status: 'rejected' }).catch(() => undefined);
+    else void makeBindingUnusable(prev).catch(() => enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined));
+  }
+
+  /** Brings the stored binding in line with the live state (after a write that turned out to be stale). */
+  async function syncStoredBinding(): Promise<void> {
+    const c = ctx;
+    if (accessAllowedState(c.state) && c.binding) await persist(c.binding);
+    else if (c.state === 'rejected' && c.binding) await persist({ ...c.binding, status: 'rejected' });
+    else await makeBindingUnusable(null);
+  }
+
   async function persist(binding: Binding): Promise<void> {
     try {
       await enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify(binding)));
@@ -157,6 +213,7 @@ export function createSession(deps: SessionDeps) {
   }
 
   async function reject(): Promise<void> {
+    enforceCredential();
     if (!accessAllowedState(ctx.state)) return; // nothing readable to lock (or locked already)
     const b = ctx.binding;
     set('rejected', b);
@@ -168,8 +225,12 @@ export function createSession(deps: SessionDeps) {
    * background check (boot, AppState, the account screen) may confirm the server answers, but never unlocks it.
    */
   async function runVerify(explicit: boolean): Promise<VerifyResult> {
+    enforceCredential();
     if (ctx.state === 'signed_out') return 'signed_out';
+    // While a sign-in is switching the credential, a background check speaks for nothing (review H-R1 a).
+    if (!explicit && signInsPending > 0) return 'stale';
     const gen = ctx.generation;
+    const epoch = signInEpoch;
     const client = deps.authClient();
     let sentFp: string;
     try {
@@ -177,6 +238,17 @@ export function createSession(deps: SessionDeps) {
     } catch {
       return 'error';
     }
+    /** The answer may be applied only for the credential that is current now, with no sign-in since it was sent. */
+    const stillCurrent = async () => {
+      if (!signInQuiet(epoch)) return false;
+      let now: string;
+      try {
+        now = credentialFingerprint(await headersOf(deps.authClient()));
+      } catch {
+        return false;
+      }
+      return now === sentFp && signInQuiet(epoch);
+    };
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, rej) => {
@@ -190,6 +262,17 @@ export function createSession(deps: SessionDeps) {
       body = await Promise.race([deps.fetchIdentity(ctl.signal), timeout]);
     } catch (e) {
       if (e instanceof ApiError && isAuthRejection(e.status, e.code)) {
+        // A rejection from before a sign-in, or of a credential replaced by ANOTHER one meanwhile, locks nothing. (An
+        // empty credential now is the rejected one cleared by onUnauthorized: the rejection still stands.)
+        if (!signInQuiet(epoch)) return 'stale';
+        let nowH: Record<string, string> | null;
+        try {
+          nowH = await headersOf(deps.authClient());
+        } catch {
+          nowH = null;
+        }
+        if (nowH !== null && Object.keys(nowH).length > 0 && credentialFingerprint(nowH) !== sentFp) return 'stale';
+        if (!signInQuiet(epoch)) return 'stale';
         if (ctx.generation === gen) await reject();
         return 'rejected';
       }
@@ -198,14 +281,9 @@ export function createSession(deps: SessionDeps) {
     } finally {
       clearTimeout(timer);
     }
-    let stillSent = false;
-    try {
-      stillSent = credentialFingerprint(await headersOf(deps.authClient())) === sentFp;
-    } catch {
-      stillSent = false;
-    }
-    // The answer speaks for the credential that was sent; if another one is current now, it binds nothing.
-    if (!stillSent) return 'stale';
+    // The answer speaks for the credential that was sent; if another one is current now, or a sign-in started or
+    // finished since it was sent, it binds nothing and writes nothing.
+    if (!(await stillCurrent())) return 'stale';
     if (ctx.generation !== gen || stateNow() === 'signed_out') return 'stale';
     const id = parseSessionIdentity(body);
     if (!id) return 'error';
@@ -229,9 +307,14 @@ export function createSession(deps: SessionDeps) {
     } catch {
       return 'error';
     }
-    if (ctx.generation !== genWrite) return 'stale';
+    /** Something changed while writing: the stored binding must say what the live state says, not what we wrote. */
+    const staleAfterWrite = async (): Promise<VerifyResult> => {
+      await syncStoredBinding().catch(() => undefined);
+      return 'stale';
+    };
+    if (ctx.generation !== genWrite || !(await stillCurrent())) return staleAfterWrite();
     if (explicit) await enqueue(() => deps.store.del(SIGNED_OUT_MARKER_KEY)).catch(() => undefined); // left: next start locked
-    if (ctx.generation !== genWrite) return 'stale';
+    if (ctx.generation !== genWrite || !(await stillCurrent())) return staleAfterWrite();
     verifiedFp = sentFp;
     set('verified', binding);
     return 'verified';
@@ -269,7 +352,10 @@ export function createSession(deps: SessionDeps) {
   }
 
   return {
-    getAccessContext: (): AccessContext => ctx,
+    getAccessContext: (): AccessContext => {
+      enforceCredential();
+      return ctx;
+    },
 
     subscribe(fn: () => void): () => void {
       listeners.add(fn);
@@ -326,33 +412,73 @@ export function createSession(deps: SessionDeps) {
 
     /** Signs in with the AuthClient (dev: the selected user), then verifies with the server. */
     async signIn(): Promise<VerifyResult> {
+      enforceCredential();
       const client = deps.authClient();
-      if (accessAllowedState(ctx.state)) {
-        // Synchronously, before the AuthClient switches: unless the next credential is KNOWN to be the one the
-        // binding was verified with, the current owner's copies lock now (generation bump) and the stored binding is
-        // made unusable before the new credential is persisted. Unlocked again only by a verified /v1/session answer.
-        let next: Record<string, string> | null = null;
-        let now: Record<string, string> | null = null;
+      // Synchronously, before any await: from here until AuthClient.signIn() settles no background check applies.
+      signInEpoch += 1;
+      signInsPending += 1;
+      let pending = true;
+      const done = () => {
+        if (pending) signInsPending -= 1;
+        pending = false;
+      };
+      try {
+        /** Fingerprint the readable state speaks for, to compare after the AuthClient signed in (null: unknown). */
+        let expectFp: string | null = null;
+        if (accessAllowedState(ctx.state)) {
+          // Synchronously, before the AuthClient switches: unless the next credential is KNOWN to be the one the
+          // binding was verified with, the current owner's copies lock now (generation bump) and the stored binding
+          // is made unusable before the new credential is persisted. Unlocked again only by a verified /v1/session
+          // answer.
+          let next: Record<string, string> | null = null;
+          let now: Record<string, string> | null = null;
+          try {
+            next = client.peekNextHeaders?.() ?? null;
+            now = client.peekHeaders?.() ?? null;
+          } catch {
+            next = null;
+          }
+          const same =
+            next !== null &&
+            (verifiedFp === ANY_FOR_TESTS
+              ? now !== null && credentialFingerprint(next) === credentialFingerprint(now)
+              : fpMatches(verifiedFp, next));
+          if (!same) {
+            const prev = ctx.binding;
+            set('none', null);
+            verifiedFp = null;
+            await makeBindingUnusable(prev); // throws: the credential is not switched
+          } else {
+            expectFp = verifiedFp === ANY_FOR_TESTS ? credentialFingerprint(next!) : verifiedFp;
+          }
+        }
         try {
-          next = client.peekNextHeaders?.() ?? null;
-          now = client.peekHeaders?.() ?? null;
-        } catch {
-          next = null;
+          await client.signIn();
+        } finally {
+          signInEpoch += 1; // the credential may have changed: no answer sent before this point applies
         }
-        const same =
-          next !== null &&
-          (verifiedFp === ANY_FOR_TESTS
-            ? now !== null && credentialFingerprint(next) === credentialFingerprint(now)
-            : fpMatches(verifiedFp, next));
-        if (!same) {
-          const prev = ctx.binding;
-          set('none', null);
-          verifiedFp = null;
-          await makeBindingUnusable(prev); // throws: the credential is not switched
+        // Review H-R1 b: still readable (a known same-credential sign-in) only if the credential really is that one.
+        if (accessAllowedState(ctx.state)) {
+          let nowH: Record<string, string> | null = null;
+          try {
+            nowH = await headersOf(client);
+          } catch {
+            nowH = null;
+          }
+          const ok = nowH !== null && (expectFp !== null ? credentialFingerprint(nowH) === expectFp : fpMatches(verifiedFp, nowH));
+          if (!ok && accessAllowedState(ctx.state)) {
+            const prev = ctx.binding;
+            set('none', null);
+            verifiedFp = null;
+            await makeBindingUnusable(prev).catch(() =>
+              enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined),
+            );
+          }
         }
+        await inflight?.catch(() => undefined); // a check started before signing in speaks for the old state
+      } finally {
+        done();
       }
-      await client.signIn();
-      await inflight?.catch(() => undefined); // a check started before signing in speaks for the old state
       if (ctx.state === 'signed_out') set('none', null);
       return verify(true);
     },

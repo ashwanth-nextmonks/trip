@@ -1,0 +1,343 @@
+/**
+ * Reproducers for the second independent review round of WP-OFFLINE-GAPS (H-R1 and LOW L-a … L-e). Each test was run
+ * red on the code before its fix unless marked as a positive control.
+ * Synthetic identities, tokens and data only. Jest simulation (in-memory store, mocked secure store): NOT device
+ * evidence.
+ */
+import * as SecureStore from 'expo-secure-store';
+
+import { ApiError, OfflineError, getAuthClient, setAuthClient } from '../api/client';
+import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
+import {
+  BINDING_KEY,
+  accessAllowedState,
+  createSession,
+  getAccessContext,
+  parseBinding,
+  session,
+  type AccessContext,
+  type Session,
+  type SessionDeps,
+} from '../auth/session';
+import * as offline from '../offline';
+import * as crypto from '../offline/crypto';
+import type { memoryStore } from '../offline/memoryStore';
+import { downloadPackage, loadOfflineTrip } from '../offline/package';
+import { resetPrompts } from '../offline/prompts';
+import { INSTANCE, TRIP, fakeIo } from '../test-utils/offline';
+import { setTestAccess, testBinding } from '../test-utils/session';
+
+const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
+const BASE = testBinding().api_base_url;
+const A = testBinding().owner_id; // 'dev-traveler'
+const B = 'owner-b';
+
+const mockFetch = jest.fn();
+global.fetch = mockFetch as unknown as typeof fetch;
+const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => body, text: async () => JSON.stringify(body) });
+const flush = async (n = 4) => {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+};
+
+function memKv(): KeyValueStore & { map: Map<string, string> } {
+  const map = new Map<string, string>();
+  return { map, get: async (k) => map.get(k) ?? null, set: async (k, v) => void map.set(k, v), del: async (k) => void map.delete(k) };
+}
+
+/** Holds the secure-store delete of the binding until released (the sign-in switch window stays open). */
+function gateBindingDelete(): () => void {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const realDel = SecureStore.deleteItemAsync;
+  jest.spyOn(SecureStore, 'deleteItemAsync').mockImplementation(async (k: string, o?: SecureStore.SecureStoreOptions) => {
+    if (k === BINDING_KEY) await gate;
+    return realDel(k, o);
+  });
+  return release;
+}
+
+/**
+ * The app-wide session with a real DevAuthClient and a fake development server that echoes the X-Dev-User it was
+ * SENT on GET /v1/session. `net.hold` delays answers (the request is already sent). Starts verified as A.
+ */
+async function liveDev() {
+  const dev = new DevAuthClient(A, memKv());
+  setAuthClient(dev);
+  const net = { online: true, hold: null as Promise<void> | null, calls: 0 };
+  mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+    if (new URL(url).pathname !== '/v1/session') return new Promise(() => {});
+    net.calls += 1;
+    const user = init.headers['X-Dev-User'];
+    const reachable = net.online; // decided when the request is sent
+    if (net.hold) await net.hold;
+    if (!reachable) throw new TypeError('Network request failed');
+    if (!user) return reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401);
+    return reply({ owner_id: user, server_instance_id: INSTANCE, auth_mode: 'dev' });
+  });
+  session.forceForTests('none', null);
+  expect(await session.verify()).toBe('verified');
+  expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
+  return { dev, net };
+}
+
+/** The invariant of H-R1: readable only for the owner the CURRENT credential was verified as. */
+function readableOwner(ctx: AccessContext): string | null {
+  return accessAllowedState(ctx.state) ? (ctx.binding?.owner_id ?? null) : null;
+}
+
+async function expectAFailsClosedForB(dev: DevAuthClient) {
+  expect(await dev.headers()).toEqual({ 'X-Dev-User': B });
+  expect(readableOwner(getAccessContext())).not.toBe(A);
+  expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+  const stored = parseBinding(await SecureStore.getItemAsync(BINDING_KEY));
+  expect(stored?.status === 'active' ? stored.owner_id : null).not.toBe(A); // a cold start cannot trust A either
+}
+
+/**
+ * An OIDC-shaped AuthClient: no peekHeaders/peekNextHeaders (the identity provider decides the subject), and
+ * signIn() is a browser flow that stays open until the test finishes (`finish(i, token)`) or cancels it
+ * (`finish(i, null)`). Each synthetic token maps to one owner on the fake server.
+ */
+function oidcWorld(opts: { peek?: boolean } = {}) {
+  const store = memKv();
+  const tok = { current: 'tok-a' as string | null };
+  const owners: Record<string, string> = { 'tok-a': A, 'tok-b': B };
+  const browsers: { finish: (t: string | null) => void }[] = [];
+  const header = (): Record<string, string> => (tok.current ? { Authorization: `Bearer ${tok.current}` } : {});
+  const client: AuthClient = {
+    kind: 'oidc',
+    headers: async () => header(),
+    ...(opts.peek ? { peekHeaders: () => header() } : {}),
+    signIn: () =>
+      new Promise<void>((resolve, reject) => {
+        browsers.push({
+          finish: (t) => {
+            if (t === null) reject(new Error('sign-in cancelled'));
+            else {
+              tok.current = t;
+              resolve();
+            }
+          },
+        });
+      }),
+    signOut: async () => {
+      tok.current = null;
+    },
+    onUnauthorized: async () => undefined,
+  };
+  const net = { online: true, calls: 0 };
+  const deps: SessionDeps = {
+    apiBaseUrl: BASE,
+    store,
+    authClient: () => client,
+    fetchIdentity: async () => {
+      net.calls += 1;
+      const sent = header().Authorization?.slice('Bearer '.length);
+      await Promise.resolve();
+      if (!net.online) throw new OfflineError('Network request failed');
+      if (!sent) throw new ApiError(401, 'UNAUTHENTICATED', 'x');
+      return { owner_id: owners[sent], server_instance_id: INSTANCE, auth_mode: 'oidc' };
+    },
+    now: () => new Date(),
+    timeoutMs: 1_000,
+  };
+  const s = createSession(deps);
+  const ownerNow = () => (tok.current ? owners[tok.current] : null);
+  /** Readable (and a persisted active binding) only ever for the owner of the token that is current now. */
+  const expectInvariant = (sess: Session = s) => {
+    const r = readableOwner(sess.getAccessContext());
+    if (r !== null) expect(r).toBe(ownerNow());
+    const stored = parseBinding(store.map.get(BINDING_KEY) ?? null);
+    if (stored?.status === 'active') expect(stored.owner_id).toBe(ownerNow());
+  };
+  return { s, store, tok, net, deps, client, browsers, finish: (i: number, t: string | null) => browsers[i].finish(t), expectInvariant };
+}
+
+let originalClient: AuthClient;
+beforeEach(async () => {
+  originalClient = getAuthClient();
+  mockFetch.mockReset();
+  mockFetch.mockImplementation(() => new Promise(() => {}));
+  resetPrompts();
+  await offline.removeAllOfflineData();
+  await SecureStore.deleteItemAsync(BINDING_KEY);
+});
+afterEach(async () => {
+  jest.restoreAllMocks();
+  setAuthClient(originalClient);
+  setTestAccess('verified');
+  await offline.removeAllOfflineData();
+  await SecureStore.deleteItemAsync(BINDING_KEY);
+});
+
+describe('H-R1: a background verify during the sign-in switch window never re-unlocks the previous owner', () => {
+  it('switch window: background verify must not unlock A for credential B (reviewer reproducer)', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const { dev, net } = await liveDev();
+    const release = gateBindingDelete();
+    dev.selectUser(B);
+    const p = session.signIn();
+    const bg = session.verify(); // AppState 'active' while the sign-in is pending
+    await flush(2);
+    net.online = false;
+    release();
+    await p;
+    await bg;
+    await expectAFailsClosedForB(dev);
+  });
+
+  it('positive control: background verify started in the window, answered as A after client.signIn() switched to B: stale', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const { dev, net } = await liveDev();
+    let answer!: () => void;
+    net.hold = new Promise<void>((r) => (answer = r));
+    dev.selectUser(B);
+    const p = session.signIn();
+    const bg = session.verify();
+    for (let i = 0; i < 20 && dev.peekHeaders()?.['X-Dev-User'] !== B; i++) await flush(1);
+    expect(dev.peekHeaders()).toEqual({ 'X-Dev-User': B }); // the AuthClient switched; the A answer is still out
+    answer();
+    net.hold = null;
+    net.online = false;
+    expect(await bg).toBe('stale');
+    // The sign-in's own check of B was sent while online: B verified (or unreachable); never A.
+    expect(['verified', 'unreachable']).toContain(await p);
+    await expectAFailsClosedForB(dev);
+  });
+
+  it('positive control: a background verify sent as A BEFORE sign-in started, answered before client.signIn(), is stale', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const { dev, net } = await liveDev();
+    let answer!: () => void;
+    net.hold = new Promise<void>((r) => (answer = r));
+    const bg = session.verify();
+    await flush(2);
+    const release = gateBindingDelete();
+    dev.selectUser(B);
+    const p = session.signIn();
+    answer();
+    net.hold = null;
+    expect(await bg).toBe('stale');
+    net.online = false;
+    release();
+    expect(await p).toBe('unreachable');
+    await expectAFailsClosedForB(dev);
+  });
+
+  it('positive control: a background verify sent as A before sign-in, answered after client.signIn(): stale', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const { dev, net } = await liveDev();
+    let answer!: () => void;
+    net.hold = new Promise<void>((r) => (answer = r));
+    const bg = session.verify();
+    await flush(2);
+    dev.selectUser(B);
+    const p = session.signIn();
+    for (let i = 0; i < 20 && dev.peekHeaders()?.['X-Dev-User'] !== B; i++) await flush(1);
+    answer();
+    net.hold = null;
+    net.online = false;
+    expect(await bg).toBe('stale');
+    expect(await p).toBe('unreachable');
+    await expectAFailsClosedForB(dev);
+  });
+
+  it('OIDC-shaped client: the AppState verify fired during the browser sign-in is stale, sends nothing, writes nothing', async () => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    const p = w.s.signIn();
+    await flush();
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    const calls = w.net.calls;
+    expect(await w.s.verify()).toBe('stale'); // the browser sign-in backgrounded the app; it returns to 'active'
+    expect(w.net.calls).toBe(calls);
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    expect(w.store.map.has(BINDING_KEY)).toBe(false);
+    w.net.online = false;
+    w.finish(0, 'tok-b');
+    expect(await p).toBe('unreachable');
+    expect(w.s.getAccessContext()).toMatchObject({ state: 'none', binding: null });
+    w.expectInvariant();
+    w.net.online = true;
+    expect(await w.s.verify()).toBe('verified');
+    expect(w.s.getAccessContext().binding?.owner_id).toBe(B);
+    w.expectInvariant();
+  });
+
+  it.each([
+    ['the first switch finishes first', [0, 1]],
+    ['the second switch finishes first', [1, 0]],
+  ] as const)('concurrent double sign-in (%s): never readable for another owner than the current credential', async (_n, order) => {
+    const w = oidcWorld();
+    expect(await w.s.verify()).toBe('verified');
+    const p1 = w.s.signIn();
+    const p2 = w.s.signIn();
+    await flush();
+    w.finish(order[0], 'tok-b'); // switches to B; its own check of B is answered while the other sign-in is pending
+    await flush(8);
+    w.expectInvariant();
+    w.net.online = false;
+    w.finish(order[1], 'tok-a'); // switches back to A; the server cannot be reached
+    await Promise.allSettled([p1, p2]);
+    w.expectInvariant();
+    expect(readableOwner(w.s.getAccessContext())).toBeNull();
+  });
+
+  it('(b) an AuthClient whose peekNextHeaders promised the same credential but switched: locked after client.signIn()', async () => {
+    const w = oidcWorld({ peek: true });
+    const liar: AuthClient = { ...w.client, peekNextHeaders: () => ({ Authorization: 'Bearer tok-a' }) };
+    const s = createSession({ ...w.deps, authClient: () => liar });
+    expect(await s.verify()).toBe('verified');
+    w.net.online = false;
+    const p = s.signIn();
+    await flush();
+    expect(s.getAccessContext().state).toBe('verified'); // promised: same credential, no lock yet
+    w.finish(0, 'tok-b');
+    expect(await p).toBe('unreachable');
+    expect(readableOwner(s.getAccessContext())).toBeNull();
+    expect(w.store.map.has(BINDING_KEY)).toBe(false);
+  });
+
+  it('(c) the AuthClient switched directly (not through session.signIn): the session itself is no longer readable', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const { dev } = await liveDev();
+    const g = getAccessContext().generation;
+    const notified = jest.fn();
+    const unsubscribe = session.subscribe(notified);
+    dev.selectUser(B);
+    await dev.signIn(); // a contract violation: the credential changed without the session knowing
+    const open = jest.spyOn(crypto, 'open');
+    const ctx = getAccessContext();
+    expect(readableOwner(ctx)).toBeNull();
+    expect(ctx.generation).toBeGreaterThan(g);
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('locked');
+    expect(open).not.toHaveBeenCalled();
+    await flush();
+    expect(notified).toHaveBeenCalled();
+    expect(await SecureStore.getItemAsync(BINDING_KEY)).toBeNull();
+    unsubscribe();
+  });
+
+  it('(c) same with an OIDC-shaped client that can peek: switched token -> not readable at once', async () => {
+    const w = oidcWorld({ peek: true });
+    expect(await w.s.verify()).toBe('verified');
+    w.tok.current = 'tok-b'; // e.g. a token for another subject written directly into the token store
+    expect(readableOwner(w.s.getAccessContext())).toBeNull();
+    await flush();
+    expect(w.store.map.has(BINDING_KEY)).toBe(false);
+  });
+
+  it('E/F stay green: a same-owner re-sign-in while offline keeps A readable with no remount', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const { net } = await liveDev();
+    session.markExpired();
+    const g = getAccessContext().generation;
+    net.online = false;
+    expect(await session.signIn()).toBe('unreachable');
+    expect(getAccessContext()).toMatchObject({ state: 'offline_trusted', binding: { owner_id: A }, generation: g });
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
+    net.online = true;
+    expect(await session.signIn()).toBe('verified');
+    expect(getAccessContext()).toMatchObject({ state: 'verified', binding: { owner_id: A } });
+  });
+});
