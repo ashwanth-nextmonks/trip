@@ -1,0 +1,27 @@
+........................................................................ [ 85%]
+.F..........                                                             [100%]
+================================== FAILURES ===================================
+_____________ test_purge_with_naive_now_is_rejected_or_consistent _____________
+
+api = <tests.conftest.Api object at 0x000001DFA94A2950>
+imported = {'id': 'cffcf9e4-c105-4219-9088-251014b6b793', 'title': 'vegas-pilot-2026', 'start_date': '2026-10-21', 'end_date': '2026-10-27', ...}
+database = <app.db.Database object at 0x000001DFA7D38350>
+
+    def test_purge_with_naive_now_is_rejected_or_consistent(api, imported, database):
+        """A naive `now` must not silently shift the window by the server's UTC offset (purge before 400 days)."""
+        _delete_at_fixed_instant(api, imported["id"])
+        with database.sessionmaker() as s:
+            try:
+                n = purge_expired(s, (DELETE_AT + TOMBSTONE_TTL - timedelta(hours=1)).replace(tzinfo=None))[
+                    "tombstones_deleted"
+                ]
+            except (TypeError, ValueError):
+                return
+            s.rollback()
+>       assert n == 0
+E       assert 1 == 0
+
+tests\qa\test_qa_tombstones.py:241: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/qa/test_qa_tombstones.py::test_purge_with_naive_now_is_rejected_or_consistent
+1 failed, 83 passed in 60.18s (0:01:00)

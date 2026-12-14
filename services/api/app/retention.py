@@ -32,6 +32,9 @@ REDACTED = "[redacted by retention policy]"
 
 
 def purge_expired(db: Session, now: datetime) -> dict[str, int]:
+    if now.tzinfo is None or now.utcoffset() is None:
+        # PostgreSQL reads a naive value in the session's TimeZone, which would shift every retention window.
+        raise ValueError("purge_expired needs a timezone-aware now")
     idem = db.execute(delete(IdempotencyRecord).where(IdempotencyRecord.created_at < now - IDEMPOTENCY_TTL))
     redacted = 0
     for p in db.scalars(

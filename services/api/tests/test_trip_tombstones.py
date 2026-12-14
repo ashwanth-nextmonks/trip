@@ -186,9 +186,10 @@ def test_concurrent_delete_loser_gets_404_and_changes_nothing(api, imported, dat
 def test_tombstone_survives_restart(api, imported, database):
     assert api.delete(T(imported["id"])).status_code == 204
     first = status(api, imported["id"]).json()
-    fresh = Database(str(database.engine.url))  # new engine and sessions on the same database file
+    url = database.engine.url.render_as_string(hide_password=False)  # str(url) masks a password as ***
+    fresh = Database(url)  # new engine and sessions on the same database
     try:
-        app = create_app(make_settings(str(database.engine.url)), database=fresh)
+        app = create_app(make_settings(url), database=fresh)
         with TestClient(app) as c:
             again = Api(c, "alice").get(f"{T(imported['id'])}/status").json()
     finally:

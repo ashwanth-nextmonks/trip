@@ -7,10 +7,10 @@ import hashlib
 import json
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import CursorResult, func, insert, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -105,8 +105,15 @@ def server_instance_id(db: Session) -> str:
     dialect = db.get_bind().dialect.name
     if dialect in ("postgresql", "sqlite"):
         upsert = pg_insert if dialect == "postgresql" else sqlite_insert
-        stmt = upsert(ServerInstance).values(**values).on_conflict_do_nothing(index_elements=["singleton"])
-        inserted = cast("CursorResult[Any]", db.execute(stmt)).rowcount == 1
+        stmt = (
+            upsert(ServerInstance)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=["singleton"])
+            .returning(ServerInstance.instance_id)
+        )
+        # RETURNING, not rowcount: psycopg reports rowcount -1 for this statement, which left the row uncommitted
+        # (a new id on every request, and a second session blocked on the first one's uncommitted insert).
+        inserted = db.execute(stmt).first() is not None
     else:
         try:
             with db.begin_nested():
