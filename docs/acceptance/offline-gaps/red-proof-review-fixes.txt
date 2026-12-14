@@ -534,3 +534,41 @@ Tests:       32 skipped, 4 passed, 36 total
 # recorded in ADR 0004 ("Boot restore rule"). All other round-3 reproducers ran unchanged red -> green.
 
 ## L-R3-2 and L-R3-3: documentation decisions only (ADR 0004); no code change, no reproducer.
+
+## D2 (native Android acceptance): online cold start stayed offline_trusted although GET /v1/session answered 200
+# Root cause: AppState 'active' (Android AppStateModule.onHostResume, also on the cold start) reaches the root layout's
+# listener before session.boot() resolves; that background verify ran from the pre-boot 'none' state, was made stale
+# by boot's restore (new generation) and the post-boot verify joined it; if it finished first it bypassed boot.
+# RED on 25d4434 (src/auth/session.ts stashed, test of the fix commit): npx jest --ci --verbose src/__tests__/coldStartVerify.test.tsx (exit 1)
+    √ the root layout promotes offline_trusted to verified when GET /v1/session answers 200
+    × device timing: AppState 'active' during boot(), the 200 answer after boot restored offline_trusted -> verified
+    × an AppState 'active' event fired while boot() is still reading does not bypass boot (one request, verified)
+    √ an AppState 'active' event while the post-boot check is in flight joins it (one request)
+    × a persisted rejection stays rejected although the server answers 200 (no explicit sign-in)
+    √ after an explicit sign-out the cold start stays signed out and sends no session check
+  ● D2: online cold start with an active binding › device timing: AppState 'active' during boot(), the 200 answer after boot restored offline_trusted -> verified
+    Expected: "verified"
+    Received: "offline_trusted"
+    > 208 |     expect(app.session.getAccessContext().state).toBe('verified');
+  ● D2: online cold start with an active binding › an AppState 'active' event fired while boot() is still reading does not bypass boot (one request, verified)
+    Expected: 1
+    Received: 2
+    > 225 |     expect(server.sessionCalls()).toBe(1);
+  ● D2: the security rules still hold on an online cold start › a persisted rejection stays rejected although the server answers 200 (no explicit sign-in)
+    Expected: "rejected"
+    Received: "verified"
+    > 254 |     expect(app.session.getAccessContext().state).toBe('rejected');
+Tests:       3 failed, 3 passed, 6 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/coldStartVerify.test.tsx (exit 0)
+    √ the root layout promotes offline_trusted to verified when GET /v1/session answers 200
+    √ device timing: AppState 'active' during boot(), the 200 answer after boot restored offline_trusted -> verified
+    √ an AppState 'active' event fired while boot() is still reading does not bypass boot (one request, verified)
+    √ an AppState 'active' event while the post-boot check is in flight joins it (one request)
+    √ a persisted rejection stays rejected although the server answers 200 (no explicit sign-in)
+    √ after an explicit sign-out the cold start stays signed out and sends no session check
+Tests:       6 passed, 6 total
+# Disclosure: the test harness (module isolation, secure-store gate) was iterated before this red run; the red above is
+# the final test file against the unfixed session.ts, and the green is the same file on the fix commit. That the
+# cold-start AppState event arrives during boot on the device is inferred from React Native's AppStateModule source
+# (onHostResume always emits); it is not device evidence. Native re-check of D2 pending (no adb in this fix session).

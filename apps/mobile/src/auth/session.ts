@@ -122,6 +122,14 @@ export function createSession(deps: SessionDeps) {
   /** Read through a function: TypeScript must not narrow `ctx` across awaits (it changes meanwhile). */
   const stateNow = (): SessionState => ctx.state;
   let booted = false;
+  /**
+   * The running boot() (null once it settled). A background check waits for it (D2, native Android acceptance): the
+   * root layout listens for AppState 'active' before boot() resolves, and Android emits it on the cold start. A check
+   * started from the not-yet-booted `none` state would otherwise ignore the persisted binding (a stored rejection or
+   * signed-out marker is only read by boot) or, when boot then restored it, be discarded as stale with the post-boot
+   * check joined to it, leaving the session `offline_trusted` although the server answered.
+   */
+  let booting: Promise<SessionState> | null = null;
   let inflight: Promise<VerifyResult> | null = null;
   /**
    * Fingerprint of the credential the current binding was verified (or, at boot, restored) with; null = none known.
@@ -282,6 +290,9 @@ export function createSession(deps: SessionDeps) {
    * background check (boot, AppState, the account screen) may confirm the server answers, but never unlocks it.
    */
   async function runVerify(explicit: boolean): Promise<VerifyResult> {
+    // A background check speaks only about the state boot restored (see `booting`); signIn() needs no wait: boot
+    // restores nothing once a sign-in started.
+    if (!explicit && booting) await booting.catch(() => undefined);
     enforceCredential();
     if (ctx.state === 'signed_out') return 'signed_out';
     // While a sign-in is switching the credential, a background check speaks for nothing (review H-R1 a).
@@ -461,6 +472,43 @@ export function createSession(deps: SessionDeps) {
     set('offline_trusted', restored);
   }
 
+  /** boot()'s single run (see boot()). */
+  async function bootOnce(): Promise<SessionState> {
+    const gen = ctx.generation;
+    const epoch = signInEpoch;
+    let binding: Binding | null = null;
+    let signedOutMarker = false;
+    try {
+      signedOutMarker = (await deps.store.get(SIGNED_OUT_MARKER_KEY)) !== null;
+      binding = parseBinding(await deps.store.get(BINDING_KEY));
+    } catch {
+      binding = null;
+    }
+    if (signedOutMarker) {
+      if (ctx.generation === gen && ctx.state === 'none') set('signed_out', null);
+      return ctx.state;
+    }
+    let fp: string | null = null;
+    if (binding && binding.status === 'active') {
+      try {
+        const client = deps.authClient();
+        const h = await client.headers();
+        // Only a credential provably tied to the binding restores it (fail closed; this only ever refuses).
+        if (!(await credentialTiedTo(client, h, binding))) binding = null;
+        else fp = credentialFingerprint(h);
+      } catch {
+        binding = null; // cannot tell which credential is current: locked
+      }
+    }
+    if (ctx.generation !== gen || ctx.state !== 'none') return ctx.state; // something newer happened meanwhile
+    if (!signInQuiet(epoch)) return ctx.state; // a sign-in ran or runs meanwhile: restore nothing, stay locked
+    verifiedFp = fp;
+    if (!binding || binding.api_base_url !== ctx.apiBaseUrl) set('none', null);
+    else if (binding.status === 'rejected') set('rejected', binding);
+    else set('offline_trusted', binding);
+    return ctx.state;
+  }
+
   function verify(explicit = false): Promise<VerifyResult> {
     if (explicit) {
       // Never joins a background check: that one may not lift a rejection.
@@ -495,49 +543,23 @@ export function createSession(deps: SessionDeps) {
     /**
      * Reads the persisted binding once. Any read failure leaves the state `none` (everything locked). Restores nothing
      * if a sign-in was pending when boot started, or started or finished while it ran (review M-R3-1: the credential
-     * it read may already be the new one): that sign-in's own verify decides.
+     * it read may already be the new one): that sign-in's own verify decides. A second call while it runs waits for
+     * the same result (never the pre-boot state).
      */
-    async boot(): Promise<SessionState> {
-      if (booted) return ctx.state;
+    boot(): Promise<SessionState> {
+      if (booting) return booting;
+      if (booted) return Promise.resolve(ctx.state);
       booted = true;
-      const gen = ctx.generation;
-      const epoch = signInEpoch;
-      let binding: Binding | null = null;
-      let signedOutMarker = false;
-      try {
-        signedOutMarker = (await deps.store.get(SIGNED_OUT_MARKER_KEY)) !== null;
-        binding = parseBinding(await deps.store.get(BINDING_KEY));
-      } catch {
-        binding = null;
-      }
-      if (signedOutMarker) {
-        if (ctx.generation === gen && ctx.state === 'none') set('signed_out', null);
-        return ctx.state;
-      }
-      let fp: string | null = null;
-      if (binding && binding.status === 'active') {
-        try {
-          const client = deps.authClient();
-          const h = await client.headers();
-          // Only a credential provably tied to the binding restores it (fail closed; this only ever refuses).
-          if (!(await credentialTiedTo(client, h, binding))) binding = null;
-          else fp = credentialFingerprint(h);
-        } catch {
-          binding = null; // cannot tell which credential is current: locked
-        }
-      }
-      if (ctx.generation !== gen || ctx.state !== 'none') return ctx.state; // something newer happened meanwhile
-      if (!signInQuiet(epoch)) return ctx.state; // a sign-in ran or runs meanwhile: restore nothing, stay locked
-      verifiedFp = fp;
-      if (!binding || binding.api_base_url !== ctx.apiBaseUrl) set('none', null);
-      else if (binding.status === 'rejected') set('rejected', binding);
-      else set('offline_trusted', binding);
-      return ctx.state;
+      const run: Promise<SessionState> = bootOnce().finally(() => {
+        if (booting === run) booting = null;
+      });
+      booting = run;
+      return run;
     },
 
     /**
      * Background check of the current credential (boot, AppState). Overlapping calls share one request. It never
-     * lifts a `rejected` state: only signIn() does.
+     * lifts a `rejected` state: only signIn() does. It first waits for a running boot().
      */
     verify: (): Promise<VerifyResult> => verify(false),
 
