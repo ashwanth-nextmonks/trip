@@ -10,6 +10,33 @@
 
 **Milestone:** M1 (conversational itinerary planning) is implemented and has been independently reviewed. It was conditionally signed off on 2026-10-21; see "Current state" above. M0 items that need credentials or infrastructure are listed under *Blocked*.
 
+## WP-PROVIDERS-INTEGRATION (branch `wp-arch/providers-integration`, 2026-12-14, not pushed)
+- **What:** the AI-provider and OIDC seams from `wp-arch/providers` (8 commits, `c94232a..654d6db`, unchanged) were merged into `main` after PR #2 (`4d78239`) with a `--no-ff` merge (`9ed976f`), followed by fix, test and doc commits.
+- **Design:** decisions are recorded in the [ADR 0005 addendum](adr/0005-pluggable-ai-and-auth-providers.md#addendum-2026-12-14-wp-providers-integration), [AUTH_INTEGRATION.md](AUTH_INTEGRATION.md) and [MIGRATIONS.md](MIGRATIONS.md).
+- **Renumbering:** the provider migration became `0007` and its ADR became `0005`.
+- **Traceability** (each requirement → its tests):
+
+  | Requirement | Tests |
+  |---|---|
+  | One AuthClient, factory, OIDC port | `auth.test.tsx`, `authQa.test.tsx`, `providersIntegration.test.ts`, `integrationReviewQa.test.tsx` |
+  | Internal account id, `/v1/session` (dev and oidc), no override, contract enum | `test_providers_integration.py`, `qa/test_qa_integration_review.py`, `test_session.py`, `test_auth_oidc.py` |
+  | Production fail-closed, dev auth refused, mock AI only in dev/test, misconfiguration | `test_config_boot.py`, `test_providers_integration.py`, `qa/test_qa_providers_auth.py`, `releaseAuthGuard*.test.ts`, `providersIntegration.test.ts`; native step 9 |
+  | Offline cold start, switching, sign-out, expiry, rejection, legacy recovery, confirmed deletion | the accepted offline suites (unchanged, all passing), `integrationReviewQa.test.tsx`; native steps 1–7 |
+  | Erasure race (privacy review M3) | `accountErasureRace.test.tsx`, `sessionRejectionGate.test.tsx` |
+  | Consent isolation, switching, re-consent, before-dispatch | `test_ai_providers.py`, `qa/test_qa_providers_integration.py` |
+  | Usage caps under concurrency (SQLite and PostgreSQL) | `qa/test_qa_providers_integration.py`, `test_ai_providers.py` |
+  | Migration paths A–E | `test_migration_acceptance.py`, `test_migrations.py` |
+  | AI disabled/mock shown truthfully on device | `integrationReviewQa.test.tsx`; native step 8 |
+
+- **Native:** [acceptance/providers-integration/](acceptance/providers-integration/README.md). This is emulator evidence only; iOS was not run.
+- **Open, before connecting real providers:**
+  - Decide the token-refresh fingerprint approach.
+  - Decide the `typ`/`azp` checks.
+  - Decide how failed or timed-out calls are accounted for.
+  - Decide whether the derived OIDC id (`oidc_` + hash) is acceptable or an opaque id is needed.
+  - Schedule the retention job.
+  - Do physical-device verification.
+
 ## Implemented and verified by automated tests
 **Backend** (`services/api`):
 - Immutable byte-exact import, deterministic version 1, and SQLAlchemy/Alembic persistence (2 migrations).

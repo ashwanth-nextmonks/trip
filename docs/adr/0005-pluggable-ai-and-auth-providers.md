@@ -36,7 +36,7 @@ We need seams that let either provider be added by configuration plus one small 
    - A global token cap per UTC calendar month. Reaching it returns 503 `AI_PROPOSER_UNAVAILABLE` with `reason: budget_exhausted`, and `/v1/meta/ai` reports `budget_exhausted`. This is an availability state, not an error page.
    - Rows hold only provider, model, status, token counts and a timestamp; never prompt or response text.
    - **Transactions.** The request session first commits what it has written (idempotency clean-up, the user row), so it holds no write lock. The check and the `reserved` row are then one short transaction on a separate session, **committed before the provider is called**. The outcome (`ok`, `invalid` or `error`) is settled right after the call in its own committed transaction. A crash mid-call therefore leaves a committed `reserved` row, which keeps counting as one call for the rate limit and as one token for the budget; retention marks reservations older than an hour as `error`. *(Superseded: an in-flight reservation now counts at its maximum; see the addendum, A6.)*
-   - **Concurrency.** Reservations are serialized, so two simultaneous requests cannot both pass the same check. On PostgreSQL the reservation takes `pg_advisory_xact_lock` on a key derived from the user id, plus a global key while a monthly cap is set (taken first, so the order is fixed). On SQLite it starts with `BEGIN IMMEDIATE` (the database write lock); if that connection is already inside a transaction (only possible with a shared in-memory database) it falls back to SQLite's ordinary write lock, taken at the insert. Verified by tests on SQLite only; the PostgreSQL lock path has not been run yet (no PostgreSQL in the local test environment).
+   - **Concurrency.** Reservations are serialized, so two simultaneous requests cannot both pass the same check. On PostgreSQL the reservation takes `pg_advisory_xact_lock` on a key derived from the user id, plus a global key while a monthly cap is set (taken first, so the order is fixed). On SQLite it starts with `BEGIN IMMEDIATE` (the database write lock); if that connection is already inside a transaction (only possible with a shared in-memory database) it falls back to SQLite's ordinary write lock, taken at the insert. Verified by tests on SQLite only; the PostgreSQL lock path has not been run yet (no PostgreSQL in the local test environment). *(Superseded: run on a local scratch PostgreSQL 18 during the integration, see the addendum, A6 and docs/acceptance/providers-integration/postgres-ai-and-migrations.log.)*
    - The cap remains a soft cost control, not a billing ledger: one call may overshoot the cap by its own size.
    - Mock usage is an estimate (`source: estimated`), not a cost.
 5. **Consent is bound to the provider.**
@@ -188,10 +188,15 @@ branches assumed different things, these decisions apply:
   - The documented bound holds again: the cap is overshot by at most one call's own size.
   - Units are provider-reported or estimated tokens, not cost. The monthly budget is global across providers and
     users; the rate limit is per user across providers.
-  - Verified on SQLite and on a scratch PostgreSQL 18 locally; the CI PostgreSQL/PostGIS job also runs it.
+  - Verified on SQLite and on a local scratch PostgreSQL 18 (no PostGIS; log:
+    docs/acceptance/providers-integration/postgres-ai-and-migrations.log). The CI PostgreSQL/PostGIS job runs the
+    same tests once the branch is pushed; that result is not part of this evidence.
 - **A7. Migration.** The branch's `0006_ai_usage_and_provider_consent` is now `0007`, with `down_revision = "0006"`
   (the tombstone migration). It was never applied to a persistent database: the owner's development database was at
   the tombstone `0006`, without `ai_usage`. Acceptance tests: `tests/test_migration_acceptance.py`.
+- **A6b. Failed calls (open, decide before a real vendor).** A failed call settles as `error` with 0 tokens,
+  as on the provider branch. A real vendor may bill a timed-out call, so before connecting one decide whether a
+  timeout or transport error after sending keeps its reserved maximum (architecture review, Medium).
 - **A8. Account erasure.**
   - "Delete all my data" keeps main's account-scoped removal. The branch's device-wide wipe was rejected because it
     removed other sign-ins' copies.
