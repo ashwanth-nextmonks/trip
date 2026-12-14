@@ -368,3 +368,16 @@ Tests:       4 failed, 14 skipped, 18 total
     √ a background verify never leaves "none" while the signed-out marker is stored (boot could not read it) (1 ms)
     √ after a successful sign-out the marker stays until the explicitly signed-in credential is verified (also by a later check of this run) (2 ms)
 Tests:       14 skipped, 4 passed, 18 total
+
+## L-c: a rejection whose binding write AND fallback delete fail was forgotten by a restart
+# RED on b0eb7cf (before the fix): npx jest --ci src/__tests__/offlineGapsReview2.test.tsx -t "L-c:" (exit 1)
+    × status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked (9 ms)
+  ● L-c: a rejection that cannot be written to the binding still locks a cold start › status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked
+    Expected: false
+    Received: true
+    > 541 |     expect(accessAllowedState(booted)).toBe(false);
+Tests:       1 failed, 18 skipped, 19 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview2.test.tsx -t "L-c:" (exit 0)
+    √ status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked (7 ms)
+Tests:       18 skipped, 1 passed, 19 total

@@ -197,7 +197,7 @@ export function createSession(deps: SessionDeps) {
       generation: ctx.generation + 1,
     };
     queueMicrotask(notify);
-    if (cleared && prev) void persist({ ...prev, status: 'rejected' }).catch(() => undefined);
+    if (cleared && prev) void persistRejected(prev);
     else void makeBindingUnusable(prev).catch(() => enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined));
   }
 
@@ -219,12 +219,33 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
+  /**
+   * Makes a rejection survive a restart (review L-c): the binding is stored as `rejected`; if that write fails it is
+   * deleted; if that fails too, the signed-out marker is written (boot then comes up `signed_out`). If all three
+   * secure-store writes fail the lock holds for this run only: best effort, documented in ADR 0004 row G.
+   */
+  async function persistRejected(b: Binding): Promise<void> {
+    try {
+      await enqueue(() => deps.store.set(BINDING_KEY, JSON.stringify({ ...b, status: 'rejected' })));
+      return;
+    } catch {
+      // fall through
+    }
+    try {
+      await enqueue(() => deps.store.del(BINDING_KEY));
+      return;
+    } catch {
+      // fall through
+    }
+    await enqueue(() => deps.store.set(SIGNED_OUT_MARKER_KEY, '1')).catch(() => undefined);
+  }
+
   async function reject(): Promise<void> {
     enforceCredential();
     if (!accessAllowedState(ctx.state)) return; // nothing readable to lock (or locked already)
     const b = ctx.binding;
     set('rejected', b);
-    if (b) await persist({ ...b, status: 'rejected' }).catch(() => undefined);
+    if (b) await persistRejected(b);
   }
 
   /**

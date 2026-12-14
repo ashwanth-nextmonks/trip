@@ -495,3 +495,51 @@ describe('L-b: a failed sign-out never unlocks after a restart', () => {
     expect(await w.make().s.boot()).toBe('offline_trusted');
   });
 });
+
+describe('L-c: a rejection that cannot be written to the binding still locks a cold start', () => {
+  it('status "rejected" AND the fallback delete fail: a signed-out marker keeps the next start locked', async () => {
+    const store = memKv();
+    const failing = { on: false };
+    const set = store.set;
+    const del = store.del;
+    store.set = async (k, v) => {
+      if (failing.on && k === BINDING_KEY) throw new Error('keystore unavailable');
+      return set(k, v);
+    };
+    store.del = async (k) => {
+      if (failing.on && k === BINDING_KEY) throw new Error('keystore unavailable');
+      return del(k);
+    };
+    const mode = { reject: false };
+    const client: AuthClient = {
+      kind: 'oidc',
+      headers: async () => ({ Authorization: 'Bearer tok-a' }),
+      signIn: async () => undefined,
+      signOut: async () => undefined,
+      onUnauthorized: async () => undefined,
+    };
+    const deps: SessionDeps = {
+      apiBaseUrl: BASE,
+      store,
+      authClient: () => client,
+      fetchIdentity: async () => {
+        if (mode.reject) throw new ApiError(401, 'UNAUTHENTICATED', 'x');
+        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'oidc' };
+      },
+      now: () => new Date(),
+      timeoutMs: 1_000,
+    };
+    const s = createSession(deps);
+    expect(await s.verify()).toBe('verified');
+    failing.on = true;
+    mode.reject = true;
+    expect(await s.verify()).toBe('rejected');
+    expect(parseBinding(store.map.get(BINDING_KEY) ?? null)?.status).toBe('active'); // could not be changed
+    mode.reject = false;
+    const cold = createSession(deps);
+    const booted = await cold.boot();
+    expect(accessAllowedState(booted)).toBe(false);
+    expect(await cold.verify()).not.toBe('verified'); // the server answers 200 again: still locked
+    expect(readableOwner(cold.getAccessContext())).toBeNull();
+  });
+});
