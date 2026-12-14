@@ -476,7 +476,7 @@ def test_grant_role_script_accepts_oidc_identity(database, monkeypatch, capsys):
     spec.loader.exec_module(mod)
     monkeypatch.setenv("APP_ENV", "test")
     monkeypatch.delenv("AUTH_MODE", raising=False)
-    monkeypatch.setenv("DATABASE_URL", str(database.engine.url))
+    monkeypatch.setenv("DATABASE_URL", database.engine.url.render_as_string(hide_password=False))
     argv = ["grant", "--oidc-issuer", ISS, "--oidc-sub", "ops-sub", "--role", "curator", "--by", "ticket-1"]
     assert mod.main(argv) == 0
     with database.sessionmaker() as s:

@@ -166,7 +166,7 @@ def test_production_oidc_with_ai_unset_is_truthfully_off_end_to_end(database, mo
     monkeypatch.setenv("OIDC_ISSUER", ISS)
     monkeypatch.setenv("OIDC_AUDIENCE", AUD)
     monkeypatch.setenv("OIDC_JWKS_URL", "https://issuer.example.test/.well-known/jwks.json")
-    monkeypatch.setenv("DATABASE_URL", str(database.engine.url))
+    monkeypatch.setenv("DATABASE_URL", database.engine.url.render_as_string(hide_password=False))
     from app.config import load_settings
 
     settings = load_settings()

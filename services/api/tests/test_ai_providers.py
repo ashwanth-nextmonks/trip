@@ -117,7 +117,7 @@ def test_mock_is_the_default_provider_and_usage_is_recorded(monkeypatch, databas
     for name in AI_ENV:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("APP_ENV", "test")
-    monkeypatch.setenv("DATABASE_URL", str(database.engine.url))
+    monkeypatch.setenv("DATABASE_URL", database.engine.url.render_as_string(hide_password=False))
     s = load_settings()
     assert s.ai_provider == "mock" and s.ai_monthly_token_cap is None and s.ai_user_requests_per_minute == 6
     assert s.ai_timeout_s == 20
