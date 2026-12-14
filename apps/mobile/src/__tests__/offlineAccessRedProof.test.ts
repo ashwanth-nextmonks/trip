@@ -9,13 +9,14 @@ import type { memoryStore } from '../offline/memoryStore';
 import { currentServer, downloadPackage, listCopies, loadOfflineTrip } from '../offline/package';
 import { getPrompts, resetPrompts } from '../offline/prompts';
 import { OTHER, TRIP, fakeIo } from '../test-utils/offline';
+import { downloadAs } from '../test-utils/session';
 
 const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
 const TITLE = 'vegas-pilot-2026';
 
 /** Saves a copy recorded as downloaded by `server` (a different sign-in or server than the app's own). */
 async function seedFrom(server: { apiBaseUrl: string; ownerId: string }, tripId = TRIP) {
-  await downloadPackage(mem, fakeIo('a', tripId, { server }), tripId);
+  await downloadAs(mem, fakeIo('a', tripId, { server }), tripId);
 }
 
 beforeEach(async () => {

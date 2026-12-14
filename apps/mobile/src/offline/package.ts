@@ -198,6 +198,16 @@ async function downloadOnce(store: PackageStore, io: Io, tripId: string, onProgr
   const start = getAccessContext();
   if (start.state !== 'verified') throw lockedError();
   const server = io.server();
+  // The identity the copy will be recorded with must be exactly the session's verified binding (review LOW).
+  const bound = bindingIdentity(start);
+  if (
+    !bound ||
+    normalizeBaseUrl(server.apiBaseUrl) !== bound.api_base_url ||
+    server.ownerId !== bound.owner_id ||
+    (server.serverInstanceId ?? null) !== bound.server_instance_id
+  ) {
+    throw lockedError();
+  }
   const sameSignIn = () => {
     if (getAccessContext().generation !== start.generation) {
       throw lockedError('The sign-in changed during the download. Parts already checked were kept.');
@@ -541,12 +551,22 @@ export type CopyView = ReadableCopy | LockedCopy;
 export const readableCopies = (views: readonly CopyView[]): ReadableCopy[] => views.filter((v): v is ReadableCopy => v.kind === 'readable');
 
 /**
+ * A row is readable only if BOTH the live session and the caller's context (if any) allow it: a caller-supplied
+ * context can only restrict access, never widen it (review LOW: repository trust).
+ */
+const allowedFor = (live: AccessContext, ctx: AccessContext | undefined) => (r: CopyIdentity) =>
+  decideAccess(r, live).allowed && (ctx === undefined || decideAccess(r, ctx).allowed);
+
+/**
  * What is on this device, per trip. Access is decided BEFORE anything is decrypted: a trip is readable only when every
- * stored row of it belongs to the current identity (offline/access.ts); only then is its manifest decrypted. Without
- * an explicit `ctx` the live session is re-read afterwards, and a changed generation locks everything listed.
+ * stored row of it belongs to the current identity (offline/access.ts); only then is its manifest decrypted. The live
+ * session is always checked (an explicit `ctx` may only restrict), and re-read afterwards: a changed generation locks
+ * everything listed.
  */
 export async function listCopies(store: PackageStore, ctx?: AccessContext, onlyTrip?: string): Promise<CopyView[]> {
-  const c = ctx ?? getAccessContext();
+  const live = getAccessContext();
+  const c = ctx ?? live;
+  const allowed = allowedFor(live, ctx);
   const byTrip = new Map<string, PackageRow[]>();
   const all = onlyTrip === undefined ? await store.listAll() : await store.getPackages(onlyTrip);
   for (const r of all) byTrip.set(r.trip_id, [...(byTrip.get(r.trip_id) ?? []), r]);
@@ -562,8 +582,9 @@ export async function listCopies(store: PackageStore, ctx?: AccessContext, onlyT
     const active = rows.find((r) => r.state === 'active');
     const row = active ?? rows[0];
     const order = active?.activated_at ?? '';
-    if (!rows.every((r) => decideAccess(r, c).allowed)) {
-      out.push({ view: await locked(tripId, row.package_id, legacyRecoverable(rows, c)), order });
+    if (!rows.every(allowed)) {
+      const recoverable = legacyRecoverable(rows, c) && (ctx === undefined || legacyRecoverable(rows, live));
+      out.push({ view: await locked(tripId, row.package_id, recoverable), order });
       continue;
     }
     const m = await openManifest(row);
@@ -591,7 +612,7 @@ export async function listCopies(store: PackageStore, ctx?: AccessContext, onlyT
     });
   }
   const sorted = out.sort((a, b) => b.order.localeCompare(a.order)).map((x) => x.view);
-  if (!ctx && getAccessContext().generation !== c.generation) {
+  if (getAccessContext().generation !== live.generation) {
     // The identity changed while listing: nothing decrypted for the previous one is returned.
     return Promise.all(sorted.map((v) => (v.kind === 'locked' ? v : locked(v.tripId, v.packageId))));
   }
@@ -628,7 +649,8 @@ export type LoadResult =
  * Any failed integrity check returns `corrupt`: partial data is never shown.
  */
 export async function loadOfflineTrip(store: PackageStore, tripId: string, ctx?: AccessContext): Promise<LoadResult> {
-  const c = ctx ?? getAccessContext();
+  const live = getAccessContext();
+  const allowed = allowedFor(live, ctx);
   // Any failure that does not PROVE the copy unreadable (database busy, keystore unavailable…) is reported as an
   // error to retry; only definitive failures are "corrupt". Nothing here ever deletes data.
   let active;
@@ -637,7 +659,7 @@ export async function loadOfflineTrip(store: PackageStore, tripId: string, ctx?:
   try {
     active = await store.readActive(tripId);
     if (!active) return { status: 'none' };
-    if (!decideAccess(active.row, c).allowed) return { status: 'locked' };
+    if (!allowed(active.row)) return { status: 'locked' };
     manifest = await openManifest(active.row);
     if (!manifest) return { status: 'corrupt' };
     for (const name of PART_NAMES) {
@@ -648,10 +670,8 @@ export async function loadOfflineTrip(store: PackageStore, tripId: string, ctx?:
   } catch (e) {
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };
   }
-  if (!ctx) {
-    const now = getAccessContext();
-    if (now.generation !== c.generation || !decideAccess(active.row, now).allowed) return { status: 'locked' };
-  }
+  const now = getAccessContext();
+  if (now.generation !== live.generation || !decideAccess(active.row, now).allowed) return { status: 'locked' };
   return {
     status: 'ok',
     trip: {

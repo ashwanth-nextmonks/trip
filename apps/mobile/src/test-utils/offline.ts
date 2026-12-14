@@ -91,7 +91,10 @@ export function parts(
   return { manifest, text };
 }
 
-export type Fake = Io & { calls: string[]; fail?: (name: PartName, n: number) => Error | null; free: number | null; current: ReturnType<typeof parts>; onPart?: () => Promise<void> };
+export type Fake = Io & {
+  /** Set when built with an explicit `server`: the identity `downloadAs` (test-utils/session) downloads as. */
+  asServer?: ServerIdentity;
+  calls: string[]; fail?: (name: PartName, n: number) => Error | null; free: number | null; current: ReturnType<typeof parts>; onPart?: () => Promise<void> };
 
 /**
  * `server` defaults to the verified session binding, as for a real download (it throws LOCKED when the session is
@@ -99,6 +102,7 @@ export type Fake = Io & { calls: string[]; fail?: (name: PartName, n: number) =>
  */
 export function fakeIo(variant = 'a', tripId = TRIP, opts: { instance?: string | null; server?: ServerIdentity } = {}): Fake {
   const io: Fake = {
+    ...(opts.server ? { asServer: { serverInstanceId: INSTANCE, ...opts.server } } : {}),
     calls: [],
     free: 10 * 1024 ** 3,
     current: parts(variant, tripId, { instance: opts.instance }),

@@ -25,7 +25,7 @@ import { getPrompts, resetPrompts } from '../offline/prompts';
 import type { CopyIdentity } from '../offline/types';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
-import { setTestAccess, testBinding } from '../test-utils/session';
+import { downloadAs, setTestAccess, testBinding } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -48,7 +48,7 @@ async function seed(server?: Partial<ServerIdentity>, tripId = TRIP, opts: { ins
   const me = { apiBaseUrl: BASE, ownerId: testBinding().owner_id, serverInstanceId: INSTANCE };
   const io = server ? fakeIo('a', tripId, { server: { ...me, ...server }, instance: opts.instance }) : fakeIo('a', tripId);
   if (opts.endDate) io.current.manifest.trip_end_date = opts.endDate;
-  await downloadPackage(mem, io, tripId);
+  await downloadAs(mem, io, tripId);
 }
 const ALL_NULL: CopyIdentity = { api_base_url: null, owner_id: null, server_instance_id: null };
 async function seedLegacy(tripId = TRIP) {

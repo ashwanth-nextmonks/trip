@@ -10,11 +10,12 @@ import type { Trip } from '../api/types';
 import * as offline from '../offline';
 import { destroyKey } from '../offline/crypto';
 import type { memoryStore } from '../offline/memoryStore';
-import { currentServer, downloadPackage, listCopies, type ServerIdentity } from '../offline/package';
+import { currentServer, listCopies, type ServerIdentity } from '../offline/package';
 import { getPrompts } from '../offline/prompts';
 import { hostOf } from '../offline/reconcile';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, NOW, OTHER, TRIP, fakeIo } from '../test-utils/offline';
+import { downloadAs } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -80,7 +81,7 @@ const copyIds = async () => (await listCopies(offline.offlineStore)).map((c) => 
 async function seed(tripId: string, title: string, server?: ServerIdentity) {
   const io = fakeIo('a', tripId, { server });
   io.current.manifest.title = title;
-  await act(async () => void (await downloadPackage(offline.offlineStore, io, tripId)));
+  await act(async () => void (await downloadAs(offline.offlineStore, io, tripId)));
 }
 
 async function openList() {

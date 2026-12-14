@@ -14,6 +14,7 @@ import { decideLater, getPrompts, publishOutcome, resetPrompts } from '../offlin
 import { hostOf, planReconcile, serverKeyOf, type Ask, type AskReason } from '../offline/reconcile';
 import { TripOverviewScreen } from '../screens/TripOverviewScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
+import { downloadAs } from '../test-utils/session';
 
 const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
 const DELETED_AT = '2026-10-20T10:00:00+00:00';
@@ -59,7 +60,7 @@ describe('no status request for a copy recorded from another server (L4)', () =>
   // WP-OFFLINE-GAPS: such a copy is now locked (policy B/C) and excluded from reconciliation, so it is no longer
   // asked about (a question would show another identity's trip title).
   ])('%s: the trip id is not sent; kept, locked, not asked', async (_n, server) => {
-    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP, { server }), TRIP);
+    await downloadAs(offline.offlineStore, fakeIo('a', TRIP, { server }), TRIP);
     mockFetch.mockResolvedValue(reply({ trip_id: TRIP, state: 'deleted', deleted_at: DELETED_AT, server_instance_id: INSTANCE }));
     await offline.reconcileOfflineCopies([]);
     expect(statusPaths()).toEqual([]);

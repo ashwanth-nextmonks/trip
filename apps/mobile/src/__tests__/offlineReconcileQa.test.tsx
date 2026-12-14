@@ -19,7 +19,7 @@ import { decideLater, getPrompts, publishOutcome, registerPromptViewer, resetPro
 import { planReconcile, serverKeyOf, type Ask, type CopyForPlan, type ReconcileAction, type StatusOf } from '../offline/reconcile';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, NOW, OTHER, TRIP, fakeIo } from '../test-utils/offline';
-import { setTestAccess, testBinding } from '../test-utils/session';
+import { downloadAs, setTestAccess, testBinding } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -120,9 +120,9 @@ describe('identity look-alikes: a matching "deleted" answer from a not-exactly-e
   });
 
   it('a copy recorded through the real download path matches the current server after trailing-slash normalisation only', async () => {
-    await downloadPackage(offline.offlineStore, fakeIo('a', TRIP, { server: { ...currentServer(), apiBaseUrl: `${currentServer().apiBaseUrl}///` } }), TRIP);
+    await downloadAs(offline.offlineStore, fakeIo('a', TRIP, { server: { ...currentServer(), apiBaseUrl: `${currentServer().apiBaseUrl}///` } }), TRIP);
     expect((await listCopies(offline.offlineStore))[0]).toMatchObject({ kind: 'readable', apiBaseUrl: currentServer().apiBaseUrl });
-    await downloadPackage(
+    await downloadAs(
       offline.offlineStore,
       fakeIo('a', OTHER, { server: { ...currentServer(), apiBaseUrl: currentServer().apiBaseUrl.toUpperCase() } }),
       OTHER,

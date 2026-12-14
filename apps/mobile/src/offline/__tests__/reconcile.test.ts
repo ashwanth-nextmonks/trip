@@ -7,7 +7,7 @@ import type { TripStatusResult } from '../../api/client';
 import { clearAllSnapshots, loadSnapshot, saveSnapshot } from '../../storage/cache';
 import { trip as fixtureTrip, version as fixtureVersion } from '../../test-utils/fixtures';
 import { INSTANCE, NOW, OTHER, TRIP, fakeIo } from '../../test-utils/offline';
-import { resetTestAccess, setTestAccess, testBinding } from '../../test-utils/session';
+import { downloadAs, resetTestAccess, setTestAccess, testBinding } from '../../test-utils/session';
 import { destroyKey, open } from '../crypto';
 import { keepCopy, offlineStore, reconcileOfflineCopies, removeAllOfflineData, removeCopyAfterAsk, removeTripOffline } from '../index';
 import type { memoryStore } from '../memoryStore';
@@ -244,7 +244,7 @@ describe('no deletion from list data', () => {
       resetTestAccess();
       const rnd = mulberry32(seed);
       await downloadPackage(offlineStore, fakeIo('a', TRIP, { instance: pick(rnd, [INSTANCE, null]) }), TRIP);
-      await downloadPackage(offlineStore, fakeIo('a', OTHER, { server: pick(rnd, [currentServer(), CUR]) }), OTHER);
+      await downloadAs(offlineStore, fakeIo('a', OTHER, { server: pick(rnd, [currentServer(), CUR]) }), OTHER);
       const before = mem.parts.size;
       const copies = readableCopies(await listCopies(offlineStore)); // copies saved for CUR are locked here
       const answers = new Map(copies.map((c) => [c.tripId, nonConfirming(rnd, c)]));
@@ -302,7 +302,7 @@ describe('reconcileOfflineCopies with the device store', () => {
   });
 
   it('(d) a copy downloaded from another server URL is never auto-removed (locked, not asked)', async () => {
-    await downloadPackage(offlineStore, fakeIo('a', TRIP, { server: { apiBaseUrl: 'https://old.synthetic.invalid', ownerId: currentServer().ownerId } }), TRIP);
+    await downloadAs(offlineStore, fakeIo('a', TRIP, { server: { apiBaseUrl: 'https://old.synthetic.invalid', ownerId: currentServer().ownerId } }), TRIP);
     const statusOf = jest.fn(statusDeleted());
     await reconcileOfflineCopies([], statusOf);
     expect(await copyIds()).toEqual([TRIP]);
@@ -440,7 +440,7 @@ describe('server identity and keep decisions on the device', () => {
   it('activation records the API base URL (normalised), owner and manifest instance id', async () => {
     // The session must be verified as that identity for the copy to be readable (WP-OFFLINE-GAPS).
     setTestAccess('verified', testBinding({ api_base_url: CUR.apiBaseUrl, owner_id: CUR.ownerId }), CUR.apiBaseUrl);
-    await downloadPackage(offlineStore, fakeIo('a', TRIP, { server: { apiBaseUrl: 'https://api.synthetic.invalid//', ownerId: 'owner-1' } }), TRIP);
+    await downloadAs(offlineStore, fakeIo('a', TRIP, { server: { apiBaseUrl: 'https://api.synthetic.invalid//', ownerId: 'owner-1' } }), TRIP);
     expect((await listCopies(offlineStore))[0]).toMatchObject({
       tripId: TRIP,
       title: 'vegas-pilot-2026',

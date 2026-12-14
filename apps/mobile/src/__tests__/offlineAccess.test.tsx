@@ -24,7 +24,7 @@ import type { StatusOf } from '../offline/reconcile';
 import { OfflineTripScreen } from '../screens/OfflineTripScreen';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
-import { setTestAccess, testBinding } from '../test-utils/session';
+import { downloadAs, setTestAccess, testBinding } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -40,7 +40,7 @@ const reply = (body: unknown, status = 200) => ({ ok: status >= 200 && status < 
 
 async function seed(server?: Partial<ServerIdentity>, tripId = TRIP, instance?: string) {
   const io = server ? fakeIo('a', tripId, { server: { ...me(), ...server }, instance }) : fakeIo('a', tripId);
-  await downloadPackage(mem, io, tripId);
+  await downloadAs(mem, io, tripId);
 }
 const keyStored = async (tripId = TRIP) => (await SecureStore.getItemAsync(KEY_OF(tripId))) !== null;
 const settle = async () => {
@@ -169,7 +169,7 @@ describe('repository gating: authorization before decryption', () => {
   it('an unfinished download of another owner is neither resumed (decrypted) nor overwritten', async () => {
     const io = fakeIo('a', TRIP, { server: { ...me(), ownerId: 'owner-b' } });
     io.fail = (name) => (name === 'places' ? new TypeError('Network request failed') : null);
-    await expect(downloadPackage(mem, io, TRIP)).rejects.toThrow('Network request failed');
+    await expect(downloadAs(mem, io, TRIP)).rejects.toThrow('Network request failed');
     const before = JSON.stringify([...mem.rows.values()]);
     const open = jest.spyOn(crypto, 'open');
     await expect(downloadPackage(mem, fakeIo('a', TRIP), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });

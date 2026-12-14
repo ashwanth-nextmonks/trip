@@ -20,7 +20,7 @@ import { sizeText } from '../components/LockedCopyCard';
 import { OfflineTripScreen } from '../screens/OfflineTripScreen';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo } from '../test-utils/offline';
-import { setTestAccess, testBinding } from '../test-utils/session';
+import { downloadAs, setTestAccess, testBinding } from '../test-utils/session';
 
 const mem = offline.offlineStore as ReturnType<typeof memoryStore>;
 const BASE = testBinding().api_base_url;
@@ -85,7 +85,7 @@ async function liveDevWorld() {
 /** A copy of TRIP saved as A (the default verified test identity) and one of OTHER saved as B. */
 async function seedAandB() {
   await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
-  await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+  await downloadAs(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
 }
 
 let originalClient: AuthClient;
@@ -450,7 +450,7 @@ describe('M-delete-all: account erasure removes only this account’s offline co
 
   it('"Delete all my data": this account’s copy and key go; another owner’s and a legacy copy stay locked with keys and decisions', async () => {
     await downloadPackage(mem, fakeIo('a', TRIP), TRIP); // this account
-    await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    await downloadAs(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
     await downloadPackage(mem, fakeIo('a', THIRD), THIRD);
     for (const r of mem.rows.values()) if (r.trip_id === THIRD) Object.assign(r, { api_base_url: null, owner_id: null, server_instance_id: null });
     await mem.putDecision({ trip_id: OTHER, server_key: 'k', server_instance_id: INSTANCE, decided_at: '2026-10-22T08:00:00.000Z' });
@@ -483,7 +483,7 @@ describe('M-delete-all: account erasure removes only this account’s offline co
 
   it('"Remove all offline copies from this device" keeps its explicit device-wide wording and still removes every copy', async () => {
     await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
-    await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    await downloadAs(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
     mockFetch.mockImplementation(async (url: string) => (pathOf(url) === '/v1/trips' ? reply([]) : new Promise(() => {})));
     const messages: string[] = [];
     jest.spyOn(Alert, 'alert').mockImplementation((_t, msg, buttons) => {
@@ -650,7 +650,7 @@ describe('LOW locked trip screen: size and recovery offer without decrypting any
   it('opening a locked copy’s route makes zero open() calls even when other readable copies exist; size is shown', async () => {
     await downloadPackage(mem, fakeIo('a', TRIP), TRIP); // readable
     await downloadPackage(mem, fakeIo('a', THIRD), THIRD); // readable
-    await downloadPackage(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
+    await downloadAs(mem, fakeIo('a', OTHER, { server: { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE } }), OTHER);
     const size = await mem.sizeBytes(OTHER);
     const open = jest.spyOn(crypto, 'open');
     render(<OfflineTripScreen tripId={OTHER} />);
@@ -680,5 +680,36 @@ describe('LOW copyFor reads only the requested trip', () => {
     const c = await copyFor(mem, OTHER);
     expect(c).toMatchObject({ kind: 'readable', tripId: OTHER });
     expect(open.mock.calls.map((call) => call[0])).toEqual([OTHER]);
+  });
+});
+
+describe('LOW repository trust: callers cannot widen access', () => {
+  it('downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written', async () => {
+    for (const server of [
+      { apiBaseUrl: BASE, ownerId: B, serverInstanceId: INSTANCE },
+      { apiBaseUrl: 'https://other.synthetic.invalid', ownerId: A, serverInstanceId: INSTANCE },
+      { apiBaseUrl: BASE, ownerId: A, serverInstanceId: 'inst-other' },
+    ]) {
+      await expect(downloadPackage(mem, fakeIo('a', TRIP, { server, instance: server.serverInstanceId }), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+      expect(await mem.listAll()).toEqual([]);
+    }
+  });
+
+  it('loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const permissive = getAccessContext();
+    setTestAccess('signed_out');
+    const open = jest.spyOn(crypto, 'open');
+    expect((await loadOfflineTrip(mem, TRIP, permissive)).status).toBe('locked');
+    expect((await listCopies(mem, permissive)).map((c) => c.kind)).toEqual(['locked']);
+    expect((await copyFor(mem, TRIP, permissive))?.kind).toBe('locked');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('a caller-supplied context may still be MORE restrictive than the live session', async () => {
+    await downloadPackage(mem, fakeIo('a', TRIP), TRIP);
+    const restrictive = { ...getAccessContext(), state: 'signed_out' as const, binding: null };
+    expect((await loadOfflineTrip(mem, TRIP, restrictive)).status).toBe('locked');
+    expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
   });
 });

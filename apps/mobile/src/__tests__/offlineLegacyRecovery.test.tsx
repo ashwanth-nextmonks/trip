@@ -18,7 +18,7 @@ import { downloadPackage, listCopies, loadOfflineTrip, recoverLegacyPackage } fr
 import type { CopyIdentity, Manifest } from '../offline/types';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, TRIP, fakeIo, parts } from '../test-utils/offline';
-import { setTestAccess, testBinding } from '../test-utils/session';
+import { downloadAs, setTestAccess, testBinding } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -252,7 +252,7 @@ describe('"Check if this copy is mine" on the trip list', () => {
   });
 
   it('is not offered for a copy of another owner', async () => {
-    await downloadPackage(mem, fakeIo('a', TRIP, { server: { apiBaseUrl: testBinding().api_base_url, ownerId: 'owner-b' } }), TRIP);
+    await downloadAs(mem, fakeIo('a', TRIP, { server: { apiBaseUrl: testBinding().api_base_url, ownerId: 'owner-b' } }), TRIP);
     serve({});
     renderList();
     await waitFor(() => expect(screen.getByText('Locked offline copy')).toBeTruthy());

@@ -17,7 +17,7 @@ import { remindAfter, retentionAdvice, tripEndedLongAgo } from '../offline/reten
 import type { RetentionChoice } from '../offline/types';
 import { TripListScreen } from '../screens/TripListScreen';
 import { INSTANCE, OTHER, TRIP, fakeIo, parts } from '../test-utils/offline';
-import { testBinding } from '../test-utils/session';
+import { downloadAs, testBinding } from '../test-utils/session';
 
 jest.unmock('expo-router');
 
@@ -200,7 +200,7 @@ describe('storage suggestion on the trip list', () => {
   });
 
   it('is never shown for a locked copy', async () => {
-    await downloadPackage(mem, fakeIo('a', TRIP, { server: { apiBaseUrl: testBinding().api_base_url, ownerId: 'owner-b' } }), TRIP);
+    await downloadAs(mem, fakeIo('a', TRIP, { server: { apiBaseUrl: testBinding().api_base_url, ownerId: 'owner-b' } }), TRIP);
     renderList();
     await waitFor(() => expect(screen.getByText('Locked offline copy')).toBeTruthy());
     await settle();

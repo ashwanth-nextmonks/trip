@@ -235,3 +235,24 @@ Tests:       1 failed, 38 skipped, 39 total
     √ a legacy (unknown-origin) copy still gets the explicit recovery offer, with nothing decrypted
     √ copyFor(trip) decrypts only that trip’s manifest, never other readable copies
 Tests:       36 skipped, 3 passed, 39 total
+
+## LOW repository trust: io.server() and caller-supplied contexts could widen access
+# RED on 11b0ad4 (before the fix): npx jest --ci src/__tests__/offlineGapsReview.test.tsx -t "LOW repository"
+# (the more-restrictive-context test is a positive control.)
+    × downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written
+    × loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
+    √ a caller-supplied context may still be MORE restrictive than the live session
+  ● LOW repository trust: callers cannot widen access › downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written
+    Received promise resolved instead of rejected
+    > 693 |       await expect(downloadPackage(mem, fakeIo('a', TRIP, { server, instance: server.serverInstanceId }), TRIP)).rejects.toMatchObject({ code: 'LOCKED' });
+  ● LOW repository trust: callers cannot widen access › loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
+    Expected: "locked"
+    Received: "ok"
+    > 703 |     expect((await loadOfflineTrip(mem, TRIP, permissive)).status).toBe('locked');
+Tests:       2 failed, 39 skipped, 1 passed, 42 total
+
+# GREEN on the fix commit: npx jest --ci --verbose src/__tests__/offlineGapsReview.test.tsx -t "LOW repository" (exit 0)
+    √ downloadPackage refuses an Io whose server() is not the session’s verified binding identity; nothing written
+    √ loadOfflineTrip / listCopies / copyFor with a caller-supplied verified context while the live session is signed out: locked, nothing decrypted
+    √ a caller-supplied context may still be MORE restrictive than the live session
+Tests:       39 skipped, 3 passed, 42 total
