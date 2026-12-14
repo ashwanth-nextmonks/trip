@@ -60,7 +60,7 @@ const IDENTITY_COLUMNS = ['api_base_url', 'owner_id', 'server_instance_id'] as c
  */
 async function migrate(d: SQLite.SQLiteDatabase): Promise<void> {
   const v = (await d.getFirstAsync<{ user_version: number }>('PRAGMA user_version'))?.user_version ?? 0;
-  if (v >= SCHEMA_VERSION) return;
+  if (v >= SCHEMA_VERSION) return blankEndDates(d);
   if (v < 1) {
     const have = new Set((await d.getAllAsync<{ name: string }>(`PRAGMA table_info(${PKGS})`)).map((c) => c.name));
     for (const col of IDENTITY_COLUMNS) if (!have.has(col)) await d.execAsync(`ALTER TABLE ${PKGS} ADD COLUMN ${col} TEXT`);
@@ -74,11 +74,17 @@ async function migrate(d: SQLite.SQLiteDatabase): Promise<void> {
       remind_after TEXT NOT NULL
     )`);
   }
-  if (v < 3) {
-    await d.execAsync(`UPDATE ${PKGS} SET trip_end_date = '' WHERE trip_end_date <> ''`);
-    await scrub(d); // secure_delete zeroes the old cells; also drop them from the WAL
-  }
+  await blankEndDates(d);
   await d.execAsync(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+}
+
+/**
+ * Version 3, and again on every open: an older build installed over a v3 database writes the date again and leaves
+ * user_version at 3.
+ */
+async function blankEndDates(d: SQLite.SQLiteDatabase): Promise<void> {
+  const res = await d.runAsync(`UPDATE ${PKGS} SET trip_end_date = '' WHERE trip_end_date <> ''`);
+  if (res.changes) await scrub(d); // secure_delete zeroes the old cells; also drop them from the WAL
 }
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;

@@ -39,3 +39,12 @@ Tests:       4 passed, 4 total
     TypeError: (0 , _client.resolveAppVariant) is not a function
 GREEN
 Tests:       47 passed, 47 total
+== 7. purge_expired non-UTC aware now (QA defect 3) RED
+FAILED tests/qa/test_qa_final_review.py::test_purge_with_an_aware_non_utc_now_is_the_same_instant[Pacific/Kiritimati-offset4-False]
+5 failed, 7 passed in 18.61s
+GREEN
+87 passed in 143.86s (0:02:23)
+== 8. Clear end date written after v3 (QA defect 4) RED
+Tests:       1 failed, 21 passed, 22 total
+GREEN
+Tests:       56 passed, 56 total

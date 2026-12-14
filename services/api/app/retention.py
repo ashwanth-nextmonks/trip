@@ -15,7 +15,7 @@ Trips, versions, profiles and raw imports are kept until the user deletes them.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -35,6 +35,7 @@ def purge_expired(db: Session, now: datetime) -> dict[str, int]:
     if now.tzinfo is None or now.utcoffset() is None:
         # PostgreSQL reads a naive value in the session's TimeZone, which would shift every retention window.
         raise ValueError("purge_expired needs a timezone-aware now")
+    now = now.astimezone(UTC)  # SQLite compares stored UTC text: another offset would shift every window
     idem = db.execute(delete(IdempotencyRecord).where(IdempotencyRecord.created_at < now - IDEMPOTENCY_TTL))
     redacted = 0
     for p in db.scalars(
