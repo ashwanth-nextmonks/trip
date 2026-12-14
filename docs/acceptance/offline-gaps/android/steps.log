@@ -1,0 +1,244 @@
+[20:49:51] status before sign-in: 'Offline: using your saved sign-in (qa-owner-a).'
+[20:50:03] tap '^Sign in as this development user$'
+[20:50:14] screenshot 01-s1-signed-in-a.png
+[20:50:28] tap '^Open trip$'
+[20:50:39] tap '^Download trip for offline use$'
+[20:50:45] screenshot 02-s1-downloaded.png
+[20:51:25] screenshot 03-s3-cold-start-offline-list.png
+[20:51:51] tap 'Open offline copy: vegas-pilot-2026'
+[20:53:41] screenshot 04-s4-offline-copy-a.png
+[20:54:10] tap '^Expire session \\(test\\)$'
+[20:54:19] screenshot 05-s5-expired-session.png
+[20:54:37] tap 'Open offline copy: vegas-pilot-2026'
+[20:56:47] tap 'Open offline copy: vegas-pilot-2026'
+[20:58:33] screenshot 06-s5-readable-after-cold-start.png
+[20:58:46] tap 'Open offline copy: vegas-pilot-2026'
+[20:58:58] tap '^Sign out$'
+[20:59:31] screenshot 07-MISSING-Signed_out_.png
+[20:59:31] screenshot 08-FAIL-s6.png
+[20:59:31] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 491, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 276, in step_s6
+    d.wait_for("Signed out\\.", timeout=30)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 30s: 'Signed out\\.'
+
+[21:01:04] screenshot 09-s6-signed-out-locked.png
+[21:01:28] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:01:50] tap '^Sign in as this development user$'
+[21:02:52] screenshot 10-s7-b-signed-in-locked.png
+[21:02:59] screenshot 11-s8-deeplink-locked.png
+[21:03:21] tap '^Sign in as this development user$'
+[21:03:52] tap 'Open offline copy: vegas-pilot-2026'
+[21:05:38] screenshot 12-s9-a-again-readable.png
+[21:06:06] tap '^Simulate rejection \\(test\\)$'
+[21:06:35] screenshot 13-s10-rejected-session-ended.png
+[21:07:18] screenshot 14-s10-locked-card-session-ended.png
+[21:09:30] screenshot 15-MISSING-_Stop_simulating_rejection_test_.png
+[21:09:30] screenshot 16-FAIL-s11.png
+[21:09:30] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 495, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 365, in step_s11
+    tap_account_button(d, "^Stop simulating rejection \\(test\\)$")
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 128, in tap_account_button
+    p3.scroll_to(d, label)
+  File "apps\mobile\e2e\offline_phase3.py", line 139, in scroll_to
+    d.wait_for(pattern, timeout=3)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 3s: '^Stop simulating rejection \\(test\\)$'
+
+[21:09:46] screenshot 17-FAIL-s11.png
+[21:09:46] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 499, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 360, in step_s11
+    assert n, "locked card does not report a size"
+           ^
+AssertionError: locked card does not report a size
+
+[21:10:35] tap '^Sign in$'
+[21:12:26] screenshot 18-MISSING-Open_offline_copy_vegas_pilot_2026.png
+[21:12:26] screenshot 19-FAIL-s11.png
+[21:12:26] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 501, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 377, in step_s11
+    open_offline_copy_from_list(d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 181, in open_offline_copy_from_list
+    d.tap(f"Open offline copy: {TITLE}", scroll=True)
+  File "apps\mobile\e2e\android_driver.py", line 142, in tap
+    raise DriverError(f"cannot tap, not found: {pattern!r}")
+android_driver.DriverError: cannot tap, not found: 'Open offline copy: vegas-pilot-2026'
+
+[21:13:16] tap '^Simulate rejection \\(test\\)$'
+[21:13:44] screenshot 20-s10-rejected-session-ended.png
+[21:14:27] screenshot 21-s10-locked-card-session-ended.png
+[21:15:05] tap account panel 'Sign in'
+[21:15:34] tap 'Open offline copy: vegas-pilot-2026'
+[21:17:21] screenshot 22-s11-unlocked-after-sign-in.png
+[21:17:39] tap '^Open trip$'
+[21:17:51] tap '^Refresh offline copy$'
+[21:19:30] screenshot 23-MISSING-Any_parts_already_checked_were_kept.png
+[21:19:30] screenshot 24-FAIL-s12.png
+[21:19:30] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 506, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 399, in step_s12
+    p3.panel_action(d, "^Refresh offline copy$", "Any parts already checked were kept")
+  File "apps\mobile\e2e\offline_phase3.py", line 155, in panel_action
+    d.wait_for(expect, timeout=3)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 3s: 'Any parts already checked were kept'
+
+[21:19:40] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:19:57] screenshot 25-s13-retention-card.png
+[21:20:02] tap '^Decide later$'
+[21:20:18] screenshot 26-s13-after-decide-later.png
+[21:20:34] screenshot 27-s13-cold-start-copy-kept.png
+[21:23:59] status 'Offline: using your saved sign-in (qa-owner-a).': tap account panel 'Sign in'
+[21:25:02] screenshot 28-MISSING-Your_trips.png
+[21:25:02] screenshot 29-FAIL-s12.png
+[21:25:02] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 525, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 414, in step_s12
+    pre = ensure_verified(d)
+          ^^^^^^^^^^^^^^^^^^
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 136, in ensure_verified
+    d.wait_for("Your trips", timeout=60)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 60s: 'Your trips'
+
+[21:25:37] status 'Offline: using your saved sign-in (qa-owner-a).': tap account panel 'Sign in'
+[21:26:00] tap '^Open trip$'
+[21:26:11] tap '^Refresh offline copy$'
+[21:26:16] screenshot 30-s12-interrupted.png
+[21:26:30] tap 'Open offline copy: vegas-pilot-2026'
+[21:28:10] tap '^Open trip$'
+[21:28:22] tap '^Refresh offline copy$'
+[21:28:28] screenshot 31-s12-resumed.png
+[21:28:45] tap 'Open offline copy: vegas-pilot-2026'
+[21:31:02] screenshot 32-s13-retention-card.png
+[21:31:06] tap '^Decide later$'
+[21:31:22] screenshot 33-s13-after-decide-later.png
+[21:31:39] screenshot 34-s13-cold-start-copy-kept.png
+[21:32:02] tap '^Sign in as this development user$'
+[21:33:05] screenshot 35-MISSING-Your_trips.png
+[21:33:06] screenshot 36-FAIL-s14.png
+[21:33:06] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 525, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 470, in step_s14
+    sign_in_dev(d, B, expect="Signed in as qa-owner-b")
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 116, in sign_in_dev
+    d.wait_for("Your trips", timeout=60)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 60s: 'Your trips'
+
+[21:33:29] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:34:03] tap '^Sign in as this development user$'
+[21:35:17] screenshot 37-FAIL-s14.png
+[21:35:17] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 524, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 469, in step_s14
+    sign_in_dev(d, B, expect="Signed in as qa-owner-b")
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 122, in sign_in_dev
+    raise DriverError(f"account status never showed {expect!r}")
+android_driver.DriverError: account status never showed 'Signed in as qa-owner-b'
+
+[21:35:36] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:36:17] tap '^Sign in as this development user$'
+[21:36:56] tap 'Remove locked offline copy'
+[21:37:05] screenshot 38-s14-remove-confirm.png
+[21:37:08] tap '^Remove$'
+[21:37:28] screenshot 39-s14-removed.png
+[21:37:45] tap '^Sign in as this development user$'
+[21:38:59] screenshot 40-FAIL-s14.png
+[21:38:59] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 525, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 487, in step_s14
+    sign_in_dev(d, A, expect="Signed in as qa-owner-a")
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 122, in sign_in_dev
+    raise DriverError(f"account status never showed {expect!r}")
+android_driver.DriverError: account status never showed 'Signed in as qa-owner-a'
+
+[21:39:28] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:39:58] tap '^Sign in as this development user$'
+[21:41:07] screenshot 41-s14-a-no-copy.png
+[21:42:07] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:42:44] tap '^Sign in as this development user$'
+[21:43:21] tap '^Open trip$'
+[21:43:33] tap '^Download trip for offline use$'
+[21:45:04] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:45:28] screenshot 42-s15-talkback-on-a-list.png
+[21:45:58] tap '^Sign in as this development user$'
+[21:48:34] screenshot 43-MISSING-Locked_offline_copy.png
+[21:48:35] screenshot 44-FAIL-s15.png
+[21:48:35] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 659, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 598, in step_s15
+    p3.scroll_to(d, LOCKED)
+  File "apps\mobile\e2e\offline_phase3.py", line 139, in scroll_to
+    d.wait_for(pattern, timeout=3)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 3s: 'Locked offline copy'
+
+[21:49:15] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:49:44] tap '^Sign in as this development user$'
+[21:50:24] tap '^Open trip$'
+[21:52:50] screenshot 45-MISSING-_Download_trip_for_offline_use_.png
+[21:52:50] screenshot 46-FAIL-s15.png
+[21:52:50] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 658, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 560, in step_s15
+    p3.panel_action(d, "^Download trip for offline use$", "Offline copy saved and integrity-checked")
+  File "apps\mobile\e2e\offline_phase3.py", line 144, in panel_action
+    scroll_to(d, label)
+  File "apps\mobile\e2e\offline_phase3.py", line 139, in scroll_to
+    d.wait_for(pattern, timeout=3)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 3s: '^Download trip for offline use$'
+
+[21:53:14] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:54:05] tap '^Sign in as this development user$'
+[21:54:39] tap '^Open trip$'
+[21:54:55] tap '^(Download trip for offline use|Refresh offline copy)$'
+[21:56:20] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[21:56:49] tap '^Sign in as this development user$'
+[21:57:58] screenshot 47-s15-talkback-on-locked-card.png
+[21:59:55] screenshot 48-MISSING-Development_user_id.png
+[21:59:55] screenshot 49-FAIL-s15.png
+[21:59:55] Traceback (most recent call last):
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 657, in main
+    STEPS[a.step](d)
+  File "apps\mobile\e2e\offline_gaps_acceptance.py", line 601, in step_s15
+    p3.scroll_to(d, "Development user id")
+  File "apps\mobile\e2e\offline_phase3.py", line 139, in scroll_to
+    d.wait_for(pattern, timeout=3)
+  File "apps\mobile\e2e\android_driver.py", line 123, in wait_for
+    raise DriverError(f"not found within {timeout}s: {pattern!r}")
+android_driver.DriverError: not found within 3s: 'Development user id'
+
+[22:01:51] tap '^Sign in as this development user$'
+[22:02:27] tap '^Open trip$'
+[22:02:38] tap '^(Download trip for offline use|Refresh offline copy)$'
+[22:04:10] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[22:04:43] tap '^Sign in as this development user$'
+[22:05:52] screenshot 50-s15-talkback-on-locked-card.png
+[22:06:10] screenshot 51-s15-talkback-on-account-panel.png
+[22:06:30] tap 'Remove locked offline copy'
+[22:06:41] screenshot 52-s15-talkback-on-remove-dialog.png
+[22:06:48] tap '^Cancel$'

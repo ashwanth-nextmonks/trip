@@ -1,0 +1,188 @@
+{
+  "setup": {
+    "status": "PASS",
+    "evidence": [],
+    "notes": "pilot fixture imported+published for qa-owner-a via API (X-Dev-User: qa-owner-a)",
+    "at": "2026-12-13T20:41:37"
+  },
+  "1": {
+    "status": "PASS",
+    "evidence": [
+      "01-s1-signed-in-a.png",
+      "02-s1-downloaded.png"
+    ],
+    "notes": "signed in as A (dev panel), downloaded; db={\"files\": [\"db\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}",
+    "at": "2026-12-13T20:50:47"
+  },
+  "2": {
+    "status": "PASS",
+    "evidence": [],
+    "notes": "backend stopped by operator; airplane_mode_on=1",
+    "at": "2026-12-13T20:51:16"
+  },
+  "3": {
+    "status": "PASS",
+    "evidence": [
+      "03-s3-cold-start-offline-list.png"
+    ],
+    "notes": "force-stop + cold start while offline; 'Saved on this device' listed",
+    "at": "2026-12-13T20:51:25"
+  },
+  "4": {
+    "status": "PASS",
+    "evidence": [
+      "04-s4-offline-copy-a.png"
+    ],
+    "notes": "all 7 days + private bookings readable offline; account status: 'Offline: using your saved sign-in (qa-owner-a).'",
+    "at": "2026-12-13T20:53:42"
+  },
+  "5": {
+    "status": "PASS",
+    "evidence": [
+      "05-s5-expired-session.png",
+      "06-s5-readable-after-cold-start.png"
+    ],
+    "notes": "after 'Expire session (test)': 'Offline: using your saved sign-in (qa-owner-a).'; after offline cold start: 'Offline: using your saved sign-in (qa-owner-a).'; copy readable both times",
+    "at": "2026-12-13T20:58:34"
+  },
+  "6": {
+    "status": "PASS",
+    "evidence": [
+      "09-s6-signed-out-locked.png"
+    ],
+    "notes": "sign-out (offline) -> generic 'Locked offline copy' row with size only; no title/dates/trip id in text or content-desc",
+    "at": "2026-12-13T21:01:04"
+  },
+  "7": {
+    "status": "PASS",
+    "evidence": [
+      "10-s7-b-signed-in-locked.png"
+    ],
+    "notes": "B verified; trip list empty for B; storage list shows only the generic locked card; db={\"files\": [\"db\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}",
+    "at": "2026-12-13T21:02:53"
+  },
+  "8": {
+    "status": "PASS",
+    "evidence": [
+      "11-s8-deeplink-locked.png"
+    ],
+    "notes": "VIEW intent tripcompanion://trip/<tripIdA>/offline as B -> generic locked card (size only), nothing decrypted shown",
+    "at": "2026-12-13T21:03:00"
+  },
+  "9": {
+    "status": "PASS",
+    "evidence": [
+      "12-s9-a-again-readable.png"
+    ],
+    "notes": "explicit sign-in as A -> copy readable (7 days, bookings)",
+    "at": "2026-12-13T21:05:39"
+  },
+  "10": {
+    "status": "PASS",
+    "evidence": [
+      "20-s10-rejected-session-ended.png",
+      "21-s10-locked-card-session-ended.png"
+    ],
+    "notes": "Simulate rejection + pull-to-refresh -> server 401s (see uvicorn log) -> 'Session ended. Sign in again to open your offline copies.'; locked card 'Your session ended'",
+    "at": "2026-12-13T21:14:27"
+  },
+  "11": {
+    "status": "PASS",
+    "evidence": [
+      "22-s11-unlocked-after-sign-in.png"
+    ],
+    "notes": "while locked: db={\"files\": [\"db\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}; card shows 'About 57 KB on this device'; after cold start still 'Session ended. Sign in again to open your offline copies.'; explicit Sign in -> readable (key preserved)",
+    "at": "2026-12-13T21:17:22"
+  },
+  "13": {
+    "status": "PASS",
+    "evidence": [
+      "32-s13-retention-card.png",
+      "33-s13-after-decide-later.png",
+      "34-s13-cold-start-copy-kept.png"
+    ],
+    "notes": "emulator date 2026-12-13T21:30:44-0500 (trip ended 2026-10-27, 47 days earlier; no clock change needed); card shows Keep/Remove/Decide later; Decide later hides it; after cold start hidden=True; db={\"files\": [\"db\", \"-wal\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 1, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 57056, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}",
+    "at": "2026-12-13T21:31:39"
+  },
+  "12": {
+    "status": "PASS",
+    "evidence": [
+      "30-s12-interrupted.png",
+      "31-s12-resumed.png"
+    ],
+    "notes": "proxy dropped the places part: old copy readable, new content absent; mid db={\"files\": [\"db\", \"-wal\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 2, \"offline_parts_v2\": 4, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 1, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1], [\"staging\", \"qa-owner-a\", 1]], \"sealed_bytes\": 106728, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}; retry resumed; after db={\"files\": [\"db\", \"-wal\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 57056, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}",
+    "at": "2026-12-13T21:30:28"
+  },
+  "14": {
+    "status": "PASS",
+    "evidence": [
+      "38-s14-remove-confirm.png",
+      "39-s14-removed.png",
+      "41-s14-a-no-copy.png"
+    ],
+    "notes": "B removed the locked copy after confirmation (dialog has no title/dates/owner); db={\"files\": [\"db\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 0, \"offline_parts_v2\": 0, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [], \"sealed_bytes\": 0, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 0, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}}; A signed in again: trip still on the server list, no offline copy on the device",
+    "at": "2026-12-13T21:41:07"
+  },
+  "15": {
+    "status": "PARTIAL",
+    "evidence": [
+      "50-s15-talkback-on-locked-card.png",
+      "51-s15-talkback-on-account-panel.png",
+      "52-s15-talkback-on-remove-dialog.png"
+    ],
+    "notes": "Locked surfaces with TalkBack 17 enabled: PASS (content-desc/text of locked card, remove confirmation and account panel contain no title, dates, trip id or other owner; see notes_detail). Announcements 'only on the focused screen': PENDING - Android dispatches TYPE_ANNOUNCEMENT only while an accessibility service runs, and `uiautomator events` with TalkBack on captured too few events (5 in a 20 s launch) to prove presence or absence; no TalkBack speech log is available without root. Needs a physical device with TalkBack speech output logging.",
+    "at": "2026-12-13T22:06:53",
+    "notes_detail": {
+      "cold_start_on_list_then_away_and_back": [],
+      "cold_start_on_other_screen_then_back": [],
+      "talkback_service_setting": "com.google.android.marvin.talkback/com.google.android.marvin.talkback.TalkBackService",
+      "locked_card_content_desc": [
+        "Remove locked offline copy 1 from this device",
+        "Sign in to open locked offline copy 1"
+      ],
+      "account_panel_content_desc": [
+        "Development user id",
+        "Expire session (test)",
+        "Sign in as this development user",
+        "Sign out",
+        "Simulate rejection (test)"
+      ],
+      "remove_dialog_texts_and_desc": [
+        "Deletes this offline copy, including any bookings saved with it, from this device. It cannot be opened or recovered afterwards. Nothing on the server changes.",
+        "Remove locked offline copy?"
+      ]
+    }
+  },
+  "driver_attempts": {
+    "s6-error": {
+      "status": "FAIL",
+      "notes": "DriverError: not found within 30s: 'Signed out\\\\.'",
+      "at": "2026-12-13T20:59:31",
+      "cause": "driver/instrument issue, see README native section"
+    },
+    "s11-error": {
+      "status": "FAIL",
+      "notes": "DriverError: cannot tap, not found: 'Open offline copy: vegas-pilot-2026'",
+      "at": "2026-12-13T21:12:26",
+      "cause": "driver/instrument issue, see README native section"
+    },
+    "s12-error": {
+      "status": "FAIL",
+      "notes": "DriverError: not found within 60s: 'Your trips'",
+      "at": "2026-12-13T21:25:02",
+      "cause": "driver/instrument issue, see README native section"
+    },
+    "s14-error": {
+      "status": "FAIL",
+      "notes": "DriverError: account status never showed 'Signed in as qa-owner-a'",
+      "at": "2026-12-13T21:38:59",
+      "cause": "driver/instrument issue, see README native section"
+    },
+    "s15-error": {
+      "status": "FAIL",
+      "notes": "DriverError: not found within 3s: 'Development user id'",
+      "at": "2026-12-13T21:59:55",
+      "cause": "driver/instrument issue, see README native section"
+    }
+  }
+}

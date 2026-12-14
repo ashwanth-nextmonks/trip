@@ -3,8 +3,8 @@
 Branch `wp2/mobile-security-and-list-refresh`, not pushed. Design: [ADR 0004](../../adr/0004-offline-access-binding.md), the [ADR 0003 addendum](../../adr/0003-confirmed-deletion-tombstones.md#addendum-2026-12-13-wp-offline-gaps-tombstone-retention-and-the-identity-needed-to-delete), and [OFFLINE_PACKAGE.md](../../OFFLINE_PACKAGE.md).
 
 **Scope of the evidence:**
-- Everything below is **Jest simulation** (jest-expo, in-memory store, plus sql.js for the real SQLite store). It is not device evidence.
-- Nothing native has been verified. The "Native Android acceptance" section is PENDING throughout.
+- Sections 1 and 2 are **Jest simulation** (jest-expo, in-memory store, plus sql.js for the real SQLite store). They are not device evidence.
+- Section 3 holds a native run on an **Android emulator** (2026-12-13): 14 scenarios PASS, TalkBack PARTIAL, and 2 defects found. No physical device has been used.
 - No iOS build exists.
 
 ## 1. Jest evidence
@@ -123,27 +123,145 @@ Each test was written black-box, run on the unmodified code (failing), then run 
 - [red-proof-review-fixes.txt](red-proof-review-fixes.txt): independent review fixes, rounds 1, 2 and 3. One round-3 reproducer (M-R3-1, reviewer scenario) had one assertion replaced between its red and green runs; the file's "Round 3 note" section says which and why. Each reproducer was run red on the commit before its fix and green on the fix commit (positive controls noted per section). The seeding helper of `offlineAccessRedProof.test.ts` now goes through `downloadAs` (test infrastructure only; its assertions are unchanged).
 
 ## 3. Native Android acceptance
-**Status: PENDING.** No native run has been performed for WP-OFFLINE-GAPS, and nothing here is claimed. Fill this section in from a run of the Expo development build on an Android emulator or physical device, with evidence (screenshots, logcat excerpts and TalkBack notes) stored next to this file. Physical-device verification is required for the secure store across reboots, background/foreground transitions and TalkBack.
+### 3.1 Emulator run, 2026-12-13
+**Status: 14 of 15 scenarios PASS; scenario 15 (TalkBack) is PARTIAL; 2 defects found (D1, D2).** This is emulator evidence. It is not physical-device evidence.
+
+Evidence is in [`android/`](android/):
+- numbered screenshots;
+- `results.json`, with the database counts for each step;
+- `steps.log`;
+- `logcat-summary.txt`;
+- `driver-attempts/`, which holds the screenshots of failed driver attempts (see 3.4).
+
+Driver: `apps/mobile/e2e/offline_gaps_acceptance.py`, one `--step` at a time. It reuses `android_driver.py`, `offline_phase3.py` and `fault_proxy.py`.
+
+**Environment**
+- **Commit:** `77f7761`, branch `wp2/mobile-security-and-list-refresh`. Host: Windows 11.
+- **Emulator:** a new AVD, `Pixel_9_wpgaps`. Image: `android-37.1;google_apis_playstore_ps16k;x86_64` (Android 17, API 37, 16 KB pages, no root). Serial `emulator-5556`, started with `-no-snapshot-save`. Its clock was 2026-12-13, EST.
+- **Owner's environment untouched:**
+  - `emulator-5554` (`Pixel_9_dev`), Metro on :8081 and the API on :8000 kept the same PIDs before and after.
+  - Every adb command used `-s emulator-5556`.
+  - See D1 for the one indirect contact with the owner's services.
+- **Build:** a release variant with embedded JavaScript (`assets/index.android.bundle` present; `versionName` 0.1.0, flags `DEBUGGABLE`).
+  - Prebuild and `./gradlew --no-daemon assembleRelease -PreactNativeArchitectures=x86_64` ran with `TRIP_LOCAL_TEST_BUILD=1`, `EXPO_PUBLIC_APP_VARIANT=development`, `EXPO_PUBLIC_API_URL=http://10.0.2.2:8012`, `EXPO_PUBLIC_DEV_USER=qa-owner-a` and `NODE_ENV=production`. The build took 5 min 45 s.
+  - Afterwards, `expo prebuild` was run again without the flag. The generated (git-ignored) `android/app/build.gradle` and `AndroidManifest.xml` were then byte-identical to their state before the run.
+- **Backend:** an isolated API on 127.0.0.1:8013, behind `fault_proxy.py` on 127.0.0.1:8012.
+  - It ran with `APP_ENV=development` and a scratch SQLite database in the system temp folder: `alembic upgrade head`, then `scripts/seed_places.py`.
+  - It was stopped between steps using only its own PIDs. The server instance id was the same across restarts.
+- **Data:** synthetic only.
+  - Owners `qa-owner-a` and `qa-owner-b`.
+  - The pilot fixture, imported and published for A through the API (`X-Dev-User: qa-owner-a`), plus synthetic reservations.
+- **Workaround for D1 (test harness only):** the app data was cleared (`pm clear`) on the isolated emulator. The app's React Native `debug_http_host` preference was then set to `127.0.0.1:9`, an unreachable port on the device. With that, the app loads its embedded bundle. From then on, the guest's `/proc/net/tcp` showed the app connected only to `10.0.2.2:8012`.
+
+### 3.2 Results (scenarios of the WP run request)
+| # | Scenario | Result | Evidence (`android/`) |
+|---|---|---|---|
+| 1 | Sign in as A in the development account panel, then download the pilot trip in the app | PASS. The database holds 1 active package with 3 parts and owner `qa-owner-a`. Integrity ok, `user_version` 2. 0 plaintext hits for the title, hotel names, `ZXCVBN` and Hoover Dam. 1 trip key in the secure store. | `01`, `02`; `results.json` "1" |
+| 2 | Stop the isolated backend (own PIDs only) and turn on airplane mode | PASS (`airplane_mode_on=1`) | `results.json` "2" |
+| 3 | Force-stop, then cold start | PASS. "Saved on this device" is listed. | `03` |
+| 4 | A reads the copy offline | PASS. Days 1–7, private bookings and the masked confirmation are shown. The status reads "Offline: using your saved sign-in (qa-owner-a)". | `04` |
+| 5 | "Expire session (test)", then an offline cold start | PASS. The copy is readable before and after the cold start (`offline_trusted`). | `05`, `06` |
+| 6 | Sign out (offline) | PASS. The copy locks at once and becomes the generic "Locked offline copy · About 57 KB" row. No title, dates or trip id appear in any text or content-desc of the whole list. | `09`; first attempt `driver-attempts/08` |
+| 7 | Backend back; sign in as B | PASS. B is verified. B's trip list is empty ("No trips yet"). Only the generic locked card is shown. No A title, dates, trip id, booking or "qa-owner-a" appears anywhere on the scrolled list, in text or content-desc. | `10` |
+| 8 | `am start -a VIEW -d tripcompanion://trip/<tripIdA>/offline` as B | PASS. The generic locked screen shows (size only, "saved by a different sign-in or server"). Nothing was decrypted on screen. | `11` |
+| 9 | Sign in as A again | PASS. The copy is intact and readable. | `12` |
+| 10 | "Simulate rejection (test)", then pull to refresh | PASS. The server returned real 401s (`GET /v1/session` and `/v1/trips` in the uvicorn log). The status reads "Session ended…". The locked card reads "Your session ended". | `20`, `21` (first run: `13`, `14`) |
+| 11 | Copy and key preserved, access locked | PASS. While locked, the database (via `run-as`) held 1 package and 3 parts, 0 plaintext hits and 1 trip key. The card showed "About 57 KB". After a cold start the boot `/v1/session` returned **200**, yet the status stayed "Session ended" (row G: only an explicit sign-in lifts it). Pressing the account panel's Sign in made the copy readable, so the key was preserved. | `22`; `results.json` "11" |
+| 12 | Interrupted refresh | PASS. The proxy dropped `parts/places`. The old copy stayed readable without the new reservation. The database held the active package plus 1 staging package (4 parts). The retry resumed and activated. Afterwards there was 1 package with 3 parts, and the new reservation was shown. | `30`, `31` |
+| 13 | Retention | PASS. The trip ended 2026-10-27, which is 47 days before the device date, so the clock was not changed. The card offered Keep, Remove and Decide later. Decide later hid it and stored 1 retention row. After a cold start the card stayed hidden and the copy was kept. The run before scenario 12's new package also showed that a new package clears the choice (retention rows 1 → 0). | `32`–`34` (earlier run: `driver-attempts/25`–`27`) |
+| 14 | B removes A's locked copy | PASS. The confirmation said "Remove locked offline copy? …" with no title, dates or owner. Afterwards there were 0 packages, 0 parts and **0 trip keys** in the secure store. A, signed in again, still sees the trip on the server and has no offline copy. | `38`, `39`, `41` |
+| 15 | TalkBack | **PARTIAL.** With TalkBack 17 enabled, the content-desc of the locked card ("Sign in to open locked offline copy 1", "Remove locked offline copy 1 from this device"), the remove dialog and the account panel contain no title, dates, trip id or other owner: **PASS**. Announcements "only on the focused screen": **PENDING** (see 3.3). | `50`–`52`; `results.json` "15" |
+
+**Logcat** (`android/logcat-summary.txt`, the whole run):
+- App-process lines contain 0 occurrences of the trip title, trip id, booking names, the confirmation, place names, either owner id, or `X-Dev-User`.
+- 0 `ReactNativeJS` errors or warnings, 0 fatal exceptions, 0 ANRs, 0 crash-buffer entries, 0 transaction errors.
+- Device-wide hits of those strings come only from the test tooling: uiautomator's `AccessibilityNodeInfoDumper` and `adbd` echoing the driver's own commands.
+
+### 3.3 Defects and findings (not fixed here: acceptance only)
+- **D1 (High, test recipe; a build-safety risk). The `TRIP_LOCAL_TEST_BUILD=1` "release" APK runs Metro's JavaScript whenever Metro is reachable.**
+  - **Cause:**
+    - `plugins/withLocalTestCleartext.js` sets `debuggable true` on the release build type.
+    - AGP derives `BuildConfig.DEBUG` from `debuggable`.
+    - `MainApplication.getUseDeveloperSupport()` returns `BuildConfig.DEBUG`.
+    - So developer support is on, and the app loads its bundle from `10.0.2.2:8081` whenever Metro answers. It falls back to the embedded bundle only when Metro is down.
+  - **Observed:** the first launch on the isolated emulator connected to the owner's Metro (:8081) and the owner's API (:8000).
+    - Guest `/proc/net/tcp`: app uid → `0A020202:1F91` and `:1F40`. My proxy on :8012 received nothing.
+    - It sent only read requests (`GET /v1/session`, which answered 404 there, and `GET /v1/trips` as `qa-owner-a`, which listed a trip on the owner's server). No write was made.
+    - The app was force-stopped within minutes.
+    - Evidence: `D1-release-apk-used-owner-metro-and-api.png`; logcat `Packager connection already open` (87 lines).
+  - **Repro:** build per the incident recipe; keep any Metro on host :8081; install on an emulator; launch. `adb shell cat /proc/net/tcp6` shows the app uid connected to `…0202000A:1F91`.
+  - **Impact:** the incident document's earlier release-variant runs were valid only because Metro was stopped. Any future run of that recipe with Metro up is not testing the embedded bundle.
+  - **Suggested fix (for the implementer):**
+    - Override `getUseDeveloperSupport()` for the test build, for example with a `buildConfigField` flag.
+    - Or keep `debuggable` off and inspect the database another way.
+    - Document the Metro-down precondition in the meantime.
+- **D2 (Medium, product). An online cold start does not promote `offline_trusted` to `verified`.**
+  - **Repro:**
+    1. Signed in as A with a copy, backend reachable, `am force-stop` and launch.
+    2. The app sends exactly one `GET /v1/session`, and it answers 200 (uvicorn log).
+    3. 30 s later the account panel still reads "Offline: using your saved sign-in (qa-owner-a)". The trip's offline panel shows "Refresh offline copy" disabled with "Sign in to download offline copies".
+    4. Sending the app to the background and back (the AppState verify) promotes it to "Signed in as qa-owner-a". So does pressing Sign in.
+  - **Evidence:** `D2-online-cold-start-stays-offline-trusted.png`; `driver-attempts/24` (refresh disabled).
+  - **Expected (ADR 0004):** a background `/v1/session` 200 for the current credential moves `offline_trusted` to `verified`. Only `rejected` is sticky.
+  - **Root cause:** not determined. The boot-time `session.verify()` in `app/_layout.tsx` (called right after `session.boot()`) apparently returns `stale` or `error` without applying the answer.
+  - **Impact:** downloads, refreshes, reconciliation and legacy recovery are unavailable after every cold start until the app is backgrounded or the user signs in again.
+- **Observation (not a defect):** after an account switch (A, `offline_trusted` → B), the trip list was not always scrolled back to its top. The content was correctly locked.
+
+### 3.4 Driver repairs during the run (test code only)
+Each of these is a failed attempt of the driver, not of the app. Their screenshots are in `android/driver-attempts/`, and `results.json` lists them under `driver_attempts`.
+- **s6:** the account status was below the fold after the remount.
+- **s11:** the in-memory "Stop simulating" flag was gone after a restart; the size line was off-screen; the driver pressed the locked card's "Sign in" (which opens the Account screen) instead of the panel's.
+- **s12:** D2 disabled the refresh; the explicit Sign in is now done first.
+- **s14:**
+  - Gboard's stylus onboarding covered the app; handwriting was turned off on the isolated emulator.
+  - A text field kept the earlier "qa-owner-b", so one sign-in went to the synthetic id `qa-owner-bqa-owner-a` on the scratch server. The field is now cleared first.
+- **s15:**
+  - TalkBack swallows one-finger swipes, so the driver now scrolls with TalkBack off.
+  - A one-time "Allow Android Accessibility Suite to send you notifications?" dialog appeared; "Don't allow" was pressed.
+- **TalkBack announcements:** three instrument attempts failed:
+  - `uiautomator events` without TalkBack (Android dispatches no announcement then);
+  - `uiautomator events` with TalkBack (5 events in 20 s, none from the app);
+  - logcat (TalkBack logs no speech without its developer settings).
+  - This sub-check is therefore PENDING.
+
+### 3.5 Limitations
+- **An emulator is not a physical device:**
+  - the Keystore here is not hardware-backed;
+  - the secure store was not tested across a device reboot;
+  - no real TalkBack speech was heard;
+  - touch, battery and background location were not exercised.
+- **TalkBack announcements** (retention advice announced once, only while the list is focused) are not verified natively.
+- **D1 workaround:** the app ran with developer support on (dev-support code paths active) but with the embedded production bundle. A run with `debuggable` off, or with D1 fixed, would remove that difference.
+- **Not run here** (rows of the drafted list below):
+  - 3 C (another API URL or a rebuilt server database);
+  - 10 and 11 I (legacy copies from an earlier build);
+  - 14 (schema upgrade from a version-1 build);
+  - 15 (confirmed server deletion after Keep);
+  - 16 K offline account switch, beyond the online A→B switch in scenarios 7 and 14;
+  - 18 L ("Delete all my data" with another owner's copy).
+- **No iOS build exists.**
+
+### 3.6 Drafted scenario list (from the policy), with this run's coverage
 
 The scenario list below was drafted from the policy and slices because the WP's own 15-scenario list was not in the repository. Reconcile it with the WP list before the run.
 
 | # | Scenario | Expected | Result |
 |---|---|---|---|
-| 1 | A: download a trip, enable airplane mode, force-stop, reopen | The copy opens offline | PENDING |
-| 2 | B: switch the development user to another owner and verify | The copy shows as a generic locked row; TalkBack reads no title or dates | PENDING |
-| 3 | C: point the build at another API URL, or use a rebuilt server database | The copy is locked; no status request is made for it | PENDING |
-| 4 | D: sign out while the copy is open | It locks at once, the app returns to the trip list, and the copy and key are kept | PENDING |
-| 5 | E: sign in again as the same owner | The copy is readable again | PENDING |
-| 6 | F: offline cold start after the credential expired | The copy is readable through the saved binding | PENDING |
-| 7 | G: simulated rejection (401) after reconnecting, then restart | The copy stays locked across the restart; the "Session ended" message is shown | PENDING |
-| 8 | G: server unreachable or timing out on reconnect | No change; the copy is readable | PENDING |
-| 9 | H: fresh install, or the binding is missing from the secure store | Every copy is locked | PENDING |
-| 10 | I: a legacy copy from an earlier build whose package is unchanged on the server, then "Check if this copy is mine" | It becomes readable; nothing happened before the tap | PENDING |
-| 11 | I: a legacy copy whose server package has changed, then "Check if this copy is mine" | The generic message is shown and the copy stays locked | PENDING |
-| 12 | J: remove a locked copy | A confirmation appears; the copy and key are gone; the server trip is unchanged | PENDING |
-| 13 | Retention: a copy of a trip that ended more than 30 days ago | One inline suggestion, no notification; Keep, Decide later and Remove behave as documented; announced once, only on the focused list | PENDING |
-| 14 | Schema upgrade: install this build over a version-1 build that has saved copies | Copies, keep decisions and identities are preserved; user_version is 2 | PENDING |
-| 15 | Confirmed server deletion after a retention Keep | The copy is removed and the notice is announced once while the list is focused | PENDING |
-| 16 | K: signed in as A with a copy, airplane mode, sign in as development user B | A's copy locks at once; after a force-stop and reopen (still offline) it stays locked; back online, B is verified and A's copy stays locked | PENDING |
-| 17 | G: simulated rejection, then restart online without tapping Sign in | Stays locked ("Session ended") until Sign in is tapped | PENDING |
-| 18 | L: "Delete all my data" with a copy of another development user on the device | Only this account's copy is removed; the other copy stays as a locked row with its size | PENDING |
+| 1 | A: download a trip, enable airplane mode, force-stop, reopen | The copy opens offline | PASS (3.2: 2–4) |
+| 2 | B: switch the development user to another owner and verify | The copy shows as a generic locked row; TalkBack reads no title or dates | PASS (3.2: 7); TalkBack labels PASS, speech not verified (15) |
+| 3 | C: point the build at another API URL, or use a rebuilt server database | The copy is locked; no status request is made for it | PENDING (not run) |
+| 4 | D: sign out while the copy is open | It locks at once, the app returns to the trip list, and the copy and key are kept | PARTIAL: signed out from the list right after reading the copy (3.2: 6), not with the copy screen in front |
+| 5 | E: sign in again as the same owner | The copy is readable again | PASS (3.2: 9, 11) |
+| 6 | F: offline cold start after the credential expired | The copy is readable through the saved binding | PASS (3.2: 5) |
+| 7 | G: simulated rejection (401) after reconnecting, then restart | The copy stays locked across the restart; the "Session ended" message is shown | PASS (3.2: 10, 11) |
+| 8 | G: server unreachable or timing out on reconnect | No change; the copy is readable | PASS for offline/unreachable (3.2: 3–5); a timeout on reconnect not run |
+| 9 | H: fresh install, or the binding is missing from the secure store | Every copy is locked | PENDING (not run) |
+| 10 | I: a legacy copy from an earlier build whose package is unchanged on the server, then "Check if this copy is mine" | It becomes readable; nothing happened before the tap | PENDING (not run) |
+| 11 | I: a legacy copy whose server package has changed, then "Check if this copy is mine" | The generic message is shown and the copy stays locked | PENDING (not run) |
+| 12 | J: remove a locked copy | A confirmation appears; the copy and key are gone; the server trip is unchanged | PASS (3.2: 14) |
+| 13 | Retention: a copy of a trip that ended more than 30 days ago | One inline suggestion, no notification; Keep, Decide later and Remove behave as documented; announced once, only on the focused list | PARTIAL: card, Keep/Remove/Decide later shown, Decide later hides it (3.2: 13); announcement PENDING |
+| 14 | Schema upgrade: install this build over a version-1 build that has saved copies | Copies, keep decisions and identities are preserved; user_version is 2 | PENDING (not run) |
+| 15 | Confirmed server deletion after a retention Keep | The copy is removed and the notice is announced once while the list is focused | PENDING (not run) |
+| 16 | K: signed in as A with a copy, airplane mode, sign in as development user B | A's copy locks at once; after a force-stop and reopen (still offline) it stays locked; back online, B is verified and A's copy stays locked | PENDING (online switch only, 3.2: 7 and 14) |
+| 17 | G: simulated rejection, then restart online without tapping Sign in | Stays locked ("Session ended") until Sign in is tapped | PASS (3.2: 11: cold start, boot /v1/session 200, still locked until Sign in) |
+| 18 | L: "Delete all my data" with a copy of another development user on the device | Only this account's copy is removed; the other copy stays as a locked row with its size | PENDING (not run) |
