@@ -1,0 +1,113 @@
+[01:37:54] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:38:25] tap '^(Download trip for offline use|Refresh offline copy)$'
+[01:38:52] tap '^(Download trip for offline use|Refresh offline copy)$'
+[01:39:00] screenshot 01-n5-old-two-copies.png
+
+[01:39:11] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:40:26] screenshot 02-n5-upgraded-a1-readable-a2-locked.png
+[01:40:30] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:41:20] screenshot 03-n5-legacy-recovery-offer.png
+[01:41:37] screenshot 04-n5-legacy-recovered.png
+[01:42:01] screenshot 05-d1-fresh-install-launched.png
+[01:42:17] screenshot 06-d1-cold-start-metro-down.png
+[01:42:38] tap '^Sign in as this development user$'
+[01:43:22] uiautomator dump failed: 
+[01:43:28] tap '^(Download trip for offline use|Refresh offline copy)$'
+[01:43:36] screenshot 07-d2-verified-downloaded.png
+[01:43:44] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:44:13] screenshot 08-d2-online-cold-start-verified.png
+[01:44:28] screenshot 09-d2-online-refresh-enabled.png
+[01:44:34] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:45:14] screenshot 10-d2-backend-down.png
+[01:46:07] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:46:41] screenshot 11-d2-network-down.png
+[01:47:36] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:49:13] screenshot 12-d2-slow-25s-saved-sign-in.png
+[01:49:56] screenshot 13-d2-slow-5s-verified.png
+[01:50:02] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:50:28] screenshot 14-d2-401-UNAUTHENTICATED.png
+[01:51:14] screenshot 15-FAIL-d2_401.png
+[01:51:14] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 654, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 451, in step_d2_401
+    step_d2_reject(d, 401, "UNAUTHENTICATED")
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 435, in step_d2_reject
+    g.assert_no_private_a(text, f"list after {status} {code}")
+  File "C:\co-pilot\trip\apps\mobile\e2e\offline_gaps_acceptance.py", line 95, in assert_no_private_a
+    assert not hits, f"{where}: private content of owner A visible: {hits}"
+           ^^^^^^^^
+AssertionError: list after 401 UNAUTHENTICATED: private content of owner A visible: ['vegas-pilot-2026', '2026-10-21', '2026-10-27']
+
+[01:51:19] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:51:45] screenshot 16-d2-403-SESSION_REVOKED.png
+[01:52:31] screenshot 17-FAIL-d2_403.png
+[01:52:31] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 654, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 455, in step_d2_403
+    step_d2_reject(d, 403, "SESSION_REVOKED")
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 435, in step_d2_reject
+    g.assert_no_private_a(text, f"list after {status} {code}")
+  File "C:\co-pilot\trip\apps\mobile\e2e\offline_gaps_acceptance.py", line 95, in assert_no_private_a
+    assert not hits, f"{where}: private content of owner A visible: {hits}"
+           ^^^^^^^^
+AssertionError: list after 403 SESSION_REVOKED: private content of owner A visible: ['vegas-pilot-2026', '2026-10-21', '2026-10-27']
+
+[01:52:36] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:53:48] screenshot 18-d2-403-permission.png
+[01:53:50] screenshot 19-FAIL-d2_403_permission.png
+[01:53:50] Traceback (most recent call last):
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 654, in main
+    STEPS[a.step](d)
+  File "C:\co-pilot\trip\apps\mobile\e2e\final_acceptance.py", line 467, in step_d2_403_permission
+    assert "Session ended" not in st and ok, (st, ok)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: ('Session ended. Sign in again to open your offline copies.', False)
+
+[01:55:30] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:55:56] screenshot 20-d2-401-UNAUTHENTICATED.png
+[01:56:43] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:57:12] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[01:58:28] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[01:58:54] screenshot 21-d2-403-SESSION_REVOKED.png
+[01:59:42] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:00:12] status 'Session ended. Sign in again to open your offline copies.': tap account panel 'Sign in'
+[02:01:28] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:02:41] screenshot 22-d2-403-permission.png
+[02:02:50] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:03:39] tap 'Open offline copy: vegas-pilot-2026'
+[02:05:54] tap '^Sign in as this development user$'
+[02:06:15] screenshot 23-n1-offline-switched-to-b.png
+[02:08:08] screenshot 24-n1-deeplink-offline.png
+[02:08:16] screenshot 25-n1-deeplink-7deba3a9.png
+[02:08:25] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:08:51] tap '^Sign in as this development user$'
+[02:09:54] screenshot 26-n1-a-regained.png
+[02:09:59] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:11:16] screenshot 27-n2-server-b-locked.png
+[02:11:24] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:12:48] screenshot 28-n2-back-on-server-a.png
+[02:12:57] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:13:46] screenshot 29-n3-uncertain-question.png
+[02:13:49] tap '^Keep on this device$'
+[02:13:58] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:15:03] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:15:24] screenshot 30-n3-after-confirmed-deletion.png
+[02:15:31] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:16:16] tap '^(Download trip for offline use|Refresh offline copy)$'
+[02:16:48] tap '^Sign in as this development user$'
+[02:17:22] tap '^(Download trip for offline use|Refresh offline copy)$'
+[02:18:00] tap '^Delete all my data$'
+[02:18:07] screenshot 31-n4-confirm.png
+[02:18:10] tap '^(Delete everything|DELETE EVERYTHING)$'
+[02:18:19] screenshot 32-n4-after.png
+[02:18:35] tap '^Sign in as this development user$'
+[02:20:27] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.
+[02:21:07] tap '^Sign in as this development user$'
+[02:21:48] screenshot 33-tb-locked-card.png
+[02:21:59] tap 'Remove locked offline copy'
+[02:22:14] screenshot 34-tb-remove-dialog.png
+[02:22:21] tap '^Cancel$'
+[02:22:42] screenshot 35-tb-account-panel.png
+[02:23:14] uiautomator dump failed: ERROR: null root node returned by UiTestAutomationBridge.

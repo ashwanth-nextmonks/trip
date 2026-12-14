@@ -1,0 +1,121 @@
+{
+  "old_apk": "C:/co-pilot/apk-final/old-9ced6fd.apk",
+  "new_apk": "C:/co-pilot/apk-final/final-a4ca44d.apk",
+  "trips": {
+    "A1": "2d6d564e-219a-4b39-a5a7-b4358517af37",
+    "B1": "25ea8c8d-70c2-476c-809e-655eeff2f9fa"
+  },
+  "instance_a": "8f9fd752-a7d9-4989-ba16-9b81b40addfb",
+  "instance_b": "8a2537a9-d42e-4e78-a1a0-8e783ad78728",
+  "n5_old": {
+    "files": [
+      "db",
+      "-shm"
+    ],
+    "user_version": 2,
+    "integrity": "ok",
+    "offline_packages_v2": 2,
+    "offline_parts_v2": 6,
+    "offline_keep_decisions": 0,
+    "offline_retention_choices": 0,
+    "packages_by_state_owner": [
+      [
+        "active",
+        "qa-owner-a",
+        2
+      ]
+    ],
+    "sealed_bytes": 111896,
+    "plaintext_hits": {
+      "vegas-pilot-2026": 0,
+      "Synthetic Canyon Lodge": 0,
+      "Synthetic Interrupted Inn": 0,
+      "ZXCVBN": 0,
+      "Hoover Dam": 0
+    },
+    "securestore_entries": {
+      "offline_trip_keys": 2,
+      "offline_key_index": 1,
+      "offline_binding": 1,
+      "signed_out_marker": 0,
+      "dev_user": 0
+    },
+    "rows": [
+      {
+        "trip": "A2",
+        "state": "active",
+        "owner": "qa-owner-a",
+        "url_known": true,
+        "instance": "A",
+        "clear_end_date": "SET"
+      },
+      {
+        "trip": "A1",
+        "state": "active",
+        "owner": "qa-owner-a",
+        "url_known": true,
+        "instance": "A",
+        "clear_end_date": "SET"
+      }
+    ],
+    "raw_trip_date_hits": 2
+  },
+  "n5_fixture": {
+    "files": [
+      "db"
+    ],
+    "user_version": 2,
+    "integrity": "ok",
+    "offline_packages_v2": 2,
+    "offline_parts_v2": 6,
+    "offline_keep_decisions": 0,
+    "offline_retention_choices": 0,
+    "packages_by_state_owner": [
+      [
+        "active",
+        null,
+        1
+      ],
+      [
+        "active",
+        "qa-owner-a",
+        1
+      ]
+    ],
+    "sealed_bytes": 111896,
+    "plaintext_hits": {
+      "vegas-pilot-2026": 0,
+      "Synthetic Canyon Lodge": 0,
+      "Synthetic Interrupted Inn": 0,
+      "ZXCVBN": 0,
+      "Hoover Dam": 0
+    },
+    "securestore_entries": {
+      "offline_trip_keys": 2,
+      "offline_key_index": 1,
+      "offline_binding": 1,
+      "signed_out_marker": 0,
+      "dev_user": 0
+    },
+    "rows": [
+      {
+        "trip": "A2",
+        "state": "active",
+        "owner": null,
+        "url_known": false,
+        "instance": null,
+        "clear_end_date": "SET"
+      },
+      {
+        "trip": "A1",
+        "state": "active",
+        "owner": "qa-owner-a",
+        "url_known": true,
+        "instance": "A",
+        "clear_end_date": "SET"
+      }
+    ],
+    "raw_trip_date_hits": 2
+  },
+  "d1_launch_at": "01:41:45"
+}

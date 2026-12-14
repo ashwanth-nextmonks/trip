@@ -1,0 +1,29 @@
+{
+  "driver_attempts": [
+    {
+      "step": "n5_old",
+      "error": "DriverError: not found within 90s: 'Your trips'",
+      "at": "01:04:30"
+    },
+    {
+      "step": "n5_legacy_fixture",
+      "error": "OperationalError: no such table: offline_packages_v2",
+      "at": "01:04:50"
+    },
+    {
+      "step": "n5_upgrade",
+      "error": "DriverError: not found within 90s: 'Your trips'",
+      "at": "01:07:28"
+    },
+    {
+      "step": "n5_recover",
+      "error": "DriverError: not found within 90s: 'Your trips'",
+      "at": "01:09:13"
+    },
+    {
+      "step": "d1",
+      "error": "DriverError: not found within 90s: 'Your trips'",
+      "at": "01:11:32"
+    }
+  ]
+}

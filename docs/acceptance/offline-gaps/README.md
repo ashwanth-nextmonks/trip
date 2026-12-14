@@ -1,19 +1,16 @@
 # WP-OFFLINE-GAPS: offline acceptance report (skeleton)
 
-Branch `wp2/mobile-security-and-list-refresh`, not pushed. Design: [ADR 0004](../../adr/0004-offline-access-binding.md), the [ADR 0003 addendum](../../adr/0003-confirmed-deletion-tombstones.md#addendum-2026-12-13-wp-offline-gaps-tombstone-retention-and-the-identity-needed-to-delete), and [OFFLINE_PACKAGE.md](../../OFFLINE_PACKAGE.md).
+Branch `wp2/mobile-security-and-list-refresh` (PR #2). Design: [ADR 0004](../../adr/0004-offline-access-binding.md), the [ADR 0003 addendum](../../adr/0003-confirmed-deletion-tombstones.md#addendum-2026-12-13-wp-offline-gaps-tombstone-retention-and-the-identity-needed-to-delete), and [OFFLINE_PACKAGE.md](../../OFFLINE_PACKAGE.md).
 
 **Scope of the evidence:**
 - Sections 1 and 2 are **Jest simulation** (jest-expo, in-memory store, plus sql.js for the real SQLite store). They are not device evidence.
 - Section 3 holds a native run on an **Android emulator** (2026-12-13): 14 scenarios PASS, TalkBack PARTIAL, and 2 defects found. No physical device has been used.
+- Section 4 holds the WP-OFFLINE-GAPS-FINAL native run (2026-12-14) on the final release-variant APK: D1, D2 and N1–N5 PASS, TalkBack PARTIAL. Emulator evidence, not physical-device evidence.
 - No iOS build exists.
 
-> **WARNING: test-build recipe (defect D1, section 3.3).** Up to `707e24a`, the `TRIP_LOCAL_TEST_BUILD=1` release-variant APK is debuggable and therefore uses React Native developer support: it loads JavaScript from Metro (`10.0.2.2:8081`) whenever Metro is reachable, and falls back to the embedded bundle only when Metro is down. During this run it reached the owner's Metro and API once (read requests only).
-> - **Fix:** `707e24a` makes the plugin rewrite `getUseDeveloperSupport()` to `false` for the test build. It is proven by Jest at the text level only. **Native verification is PENDING** (it needs a rebuild).
-> - **Until that check passes, use this workaround for every run:**
->   1. Clear the app's data (`pm clear`).
->   2. Before the first launch, set its `debug_http_host` shared preference to an unreachable host (`127.0.0.1:9` was used).
->   3. Read the guest's `/proc/net/tcp` and `/proc/net/tcp6`, and confirm the app's uid has no connection to `:8081` (`1F91`) or `:8000` (`1F40`).
-> - Earlier release-variant runs (the [2026-10-22 incident](../android/INCIDENT_2026-10-22_offline_transaction.md) acceptance) count as embedded-bundle evidence only because Metro was stopped during them.
+> **Test-build recipe (D1, sections 3.3 and 4).** Up to `707e24a` the `TRIP_LOCAL_TEST_BUILD=1` APK used React Native developer support and loaded JavaScript from Metro whenever Metro answered. The fix (`707e24a`) is now **verified natively** (section 4.3): the rebuilt APK ran its embedded bundle while a decoy Metro answered, with no socket to :8081, :8000 or the decoy.
+> - Since `217476f` a release bundle is `development` only when it is a flagged local test build. Build it with **both** `TRIP_LOCAL_TEST_BUILD=1` and `EXPO_PUBLIC_LOCAL_TEST_BUILD=1`, plus `EXPO_PUBLIC_APP_VARIANT=development`, `EXPO_PUBLIC_API_URL=http://10.0.2.2:<isolated proxy>`, `EXPO_PUBLIC_DEV_USER=<synthetic>` and `NODE_ENV=production`. Without `EXPO_PUBLIC_LOCAL_TEST_BUILD=1` the APK is a production build (no sign-in, https only).
+> - Still point `debug_http_host` at a decoy or an unreachable host before the first launch, and watch the guest's `/proc/net/tcp{,6}` (defence in depth).
 
 ## 1. Jest evidence
 All paths are relative to `apps/mobile/src/__tests__/`. Run from `apps/mobile` with `npx jest --ci <file>`.
@@ -291,3 +288,87 @@ The scenario list below was drafted from the policy and slices because the WP's 
 | 16 | K: signed in as A with a copy, airplane mode, sign in as development user B | A's copy locks at once; after a force-stop and reopen (still offline) it stays locked; back online, B is verified and A's copy stays locked | PENDING (online switch only, 3.2: 7 and 14) |
 | 17 | G: simulated rejection, then restart online without tapping Sign in | Stays locked ("Session ended") until Sign in is tapped | PASS (3.2: 11: cold start, boot /v1/session 200, still locked until Sign in) |
 | 18 | L: "Delete all my data" with a copy of another development user on the device | Only this account's copy is removed; the other copy stays as a locked row with its size | PENDING (not run) |
+
+## 4. WP-OFFLINE-GAPS-FINAL: native acceptance on the final APK (2026-12-14)
+Evidence: [`final/`](final/) (`results.json`, `steps.log`, numbered screenshots, `netwatch-summary.txt`, `decoy-metro-hits.txt`, `d1-logcat-*.txt`). Driver: `apps/mobile/e2e/final_acceptance.py`, one `--step` at a time. Earlier attempts are kept for the record:
+- `final/run1-cd29e1a/`: the APK before the D2 label and review fixes; `d2_slow` failed there (see 4.4).
+- `final/run2-14f8939-emulator-starved/`: every step timed out waiting for the app to start. The 4 GB emulator was CPU-starved by concurrent host test runs; it was restarted with 6 GB.
+
+### 4.1 Build and environment
+| Item | Value |
+|---|---|
+| Final APK | commit `a4ca44d`, `assembleRelease` (x86_64), test-build flags as in the recipe note at the top; SHA256 `eb9760676bc5308b321a56bf595dc1748134f0bda30d61e4b37b0fe73cf3c77f` |
+| Embedded bundle | `assets/index.android.bundle`, SHA256 `d9070d8b3d39796db2509fb830c057508cb4425934f415560c18505482e6b52d`. Contains `10.0.2.2:8012`; no `10.0.2.2:8000` or `localhost:8000`; contains this WP's strings (status label, removal wording, v3 migration) |
+| Application id / flags | `com.example.aitripcompanion`, versionName 0.1.0, `DEBUGGABLE` (for `run-as` inspection); `MainApplication.getUseDeveloperSupport() = false` in the generated source |
+| Previous-version APK (N5) | commit `9ced6fd`, same recipe, SHA256 `d998d90f85c8b70963ea5ddea76a573d0dffe22caad7f0c3b1749c66da01a8a8` (schema v2) |
+| Built in | a separate git worktree, so the owner's `apps/mobile/android` and Metro tree were not touched |
+| Emulator | `Pixel_9_wpgaps` (Android 17, API 37), `emulator-5556`, `-no-snapshot-save`, 6 GB |
+| Servers | server A `127.0.0.1:8013` and server B `127.0.0.1:8014` (each with its own scratch SQLite and a different server instance id), behind `fault_proxy.py` on `127.0.0.1:8012`; decoy Metro on `127.0.0.1:8091` (D1 only) |
+| Owner's environment | `emulator-5554`, Metro :8081 (PID 78256) and API :8000 (PID 79992): same PIDs before and after, never addressed |
+| Data | synthetic: `qa-owner-a`, `qa-owner-b`, the pilot fixture |
+
+### 4.2 Network isolation (whole run)
+- **Guest watcher:** a watcher polled the guest's `/proc/net/tcp{,6}` every second for the whole run. It saw **0** sockets to :8081, :8000 or :8091. Every app uid (one per reinstall) connected only to `10.0.2.2:8012` (`final/netwatch-summary.txt`; the other uids are Android system services).
+- **Decoy Metro:** it logged 3 hits, all from my own `curl` checks (timestamps before the D1 launch at 01:41:44) and none from the app (`final/decoy-metro-hits.txt`).
+- **Proxy:** it refuses any upstream that is not a loopback test server, and refuses :8000. Checked: a control file naming `127.0.0.1:8000` was refused without contacting it.
+
+### 4.3 Results
+| Step | Result | Evidence |
+|---|---|---|
+| **D1** fresh install, launched with the decoy Metro answering at `debug_http_host` | PASS. The JS ran ("Running main") from the embedded bundle. Logcat has 0 packager or dev-server lines (the original defect logged 87 "Packager connection" lines). The decoy got 0 hits from the app. The fresh database is at `user_version` 3 | `05`, `d1-logcat-react-lines.txt` |
+| **D1** cold start with no Metro at all | PASS | `06` |
+| **D2** online cold start | PASS. "Signed in as qa-owner-a." after 11 s and unchanged 5 s later; "Refresh offline copy" enabled | `08`, `09` |
+| **D2** backend unavailable (proxy upstream dead) | PASS. "Using your saved sign-in (qa-owner-a); not confirmed with the server yet."; copy readable | `10` |
+| **D2** network unavailable (airplane mode) | PASS. Same label; copy readable | `11` |
+| **D2** slow verification | PASS. With the answer after 25 s (beyond the 10 s verify timeout), the saved sign-in was kept for 35 s, the copy stayed readable and nothing locked. With the answer after 5 s: "Signed in as" | `12`, `13` |
+| **D2** authoritative 401 `UNAUTHENTICATED` (every route) | PASS. Status "Session ended…" and locked card "Your session ended". Package, parts and key kept. A cold start after the server recovered still says "Session ended"; only an explicit Sign in unlocks | `20` |
+| **D2** authoritative 403 `SESSION_REVOKED` | PASS (same as 401) | `21` |
+| **D2** 403 `FORBIDDEN` (permission, not an auth rejection) | PASS. Saved sign-in kept, copy readable | `22` |
+| **N1** offline account switch A → B | PASS. With A's copy open on screen: airplane mode, then a switch to B from the account route. Status: "Signed out. Offline copies … locked". Four presses of back, a relaunch, and deep links to `/trip/<A>/offline` and `/trip/<A>` show nothing of A (no title, dates, trip id, bookings or owner id in any text or content-desc). Package and key kept. Back online, A signs in again and reads the copy | `23`–`26` |
+| **N2** same URL, different server instance (server B) | PASS. A verified on B: the copy is the generic locked card, nothing removed, recorded instance still A. Back on server A it is readable | `27`, `28` |
+| **N3** confirmed deletion after Keep | PASS. Trip missing from the list plus status 503: the question appears. Keep stores the decision and the copy survives a cold start. The owner deletes the trip on the authoritative server; the tombstone (`state: deleted`, same instance) removes the copy and its key | `29`, `30` |
+| **N4** account-specific deletion | PASS. A's and B's copies on the device. As B, "Delete all my data" (the confirmation names no other owner): the server has no trips for B; B's copy and key removed; A's copy and key kept; A signs in and reads it | `31`, `32` |
+| **N5** previous APK → final APK | PASS. The upgrade lost nothing, assigned no owner and left no trip date on disk; the steps are listed below this table | `01`–`04` |
+| **TalkBack** (section 7) | PARTIAL. Labels are generic; announcements could not be captured (details below this table) | `33`–`35`; `results.json` "TalkBack" |
+
+**N5 steps:**
+- **OLD APK:** A downloads A1 and A2. `user_version` is 2, the clear end date is SET, and the raw-byte probe finds the dates (positive control).
+- **Legacy fixture:** A2 is turned into a legacy copy (identity NULL) with the app stopped.
+- **Upgrade:** the final APK is installed over it.
+  - `user_version` 3, integrity ok.
+  - 2 packages, 6 parts and 2 keys: nothing lost.
+  - Every clear end date is empty, and **0 trip-date bytes remain in `offline-packages.db*`, WAL included**.
+  - A1 is readable. A2 is locked with its owner still NULL (no ownership assigned).
+- **Recovery:** only the explicit "Check if this copy is mine" (a server-verified package match) bound A2 to A.
+- **Fresh install:** covered by D1 above.
+
+**TalkBack details:**
+- **Labels:** with TalkBack on, as B with A's copy locked, every label of the list, the remove dialog and the account panel is generic: "Locked offline copy", "About 57 KB on this device", "Sign in to open locked offline copy 1", "Remove locked offline copy 1 from this device", "This copy was saved by a different sign-in or server." No title, dates, trip id, booking or other owner appears.
+- **Announcements:** `uiautomator events` captured no announcement events during a cold start as B. This is the same tooling limitation as in 3.5.
+- **Deferred:** "announced only on the focused screen" is **not verified natively**. It is deferred to physical-device acceptance: the automated focus tests pass, and the safety/privacy review accepted the deferral.
+
+**Driver attempts** (failures of test code, not the app) are listed in `results.json` → `driver_attempts`. The three D2 rejection failures came from a first rule that rejected only `/v1/session`:
+- The live proxy kept answering `/v1/trips` for A's own credential. The online list (server data, shown to the same user) therefore still showed A's trip, while the offline copy was correctly locked (`14`, `16`).
+- The rule now rejects every `/v1/` route, as a revoked session does.
+
+### 4.4 Findings of this run
+- **Slow verify (wording fixed in `14f8939`).** `offline_trusted` also covers a server that is down or that answered after the 10 s `VERIFY_TIMEOUT_MS`.
+  - The panel used to say "Offline: …" while the network was up. It now reads "Using your saved sign-in (owner); not confirmed with the server yet."
+  - A timed-out check is not retried automatically until the app returns to the foreground or the user signs in (see the follow-up in the WP report).
+- **Emulator load.** Under heavy host load, a 5 s answer can exceed the 10 s budget because the JS thread is starved. This was diagnosed with a throwaway instrumented build (`DIAG-not-for-acceptance.apk`, never committed).
+
+### 4.5 Not verified here
+- Physical device: keystore, reboot, background location, audio focus, notification permissions, and TalkBack focused-screen announcements.
+- iOS: no build.
+
+### 4.6 Release blockers and follow-ups (not done in this WP)
+- **MVP release blocker: real OIDC.** Production and preview builds fail closed until it exists. They get `NoAuthClient`, so no sign-in and no offline copy unlocks. The API refuses development auth outside development/test, at boot and on every request. Three things stop the build configuration from enabling development auth in a release:
+  - `plugins/withReleaseAuthGuard.js` checks at config time.
+  - `resolveAppVariant` in `src/api/client.ts` checks at runtime.
+  - Both are covered by Jest (`releaseAuthGuard*.test.ts`, `authSession.test.ts`).
+- **Erasure race (privacy review M3, Medium).** "Delete all my data" decides which copies are this account's after `DELETE /v1/me` succeeds. If an auth rejection lands in that window, those copies stay on the device, locked and encrypted, and no message is shown. Proposed fix: snapshot the readable copies before the DELETE and remove them by stored identity afterwards.
+- **Retired snapshot wipe is best-effort (privacy review M1, Medium, pre-existing).** `clearAllSnapshots` relies on its own index. Proposed fix: clear the whole kv-store database at startup and VACUUM it.
+- **Re-verify after a timed-out check.** Retry `/v1/session` with a backoff while the app is in the foreground.
+- **Jest "A worker process has failed to exit gracefully"** appears intermittently (3 of about 9 parallel full runs, QA). `--detectOpenHandles` shows no handle, and no single file reproduces it; it looks like slow worker shutdown under load. The 5 s default test timeout also flakes under heavy load. Track both. Do not force-exit.
+- **PostgreSQL session TimeZone.** About 10 older curation tests fail when the PostgreSQL session TimeZone is not UTC (CI's container is UTC).
+- **iOS:** expo-sqlite databases sit under Documents, which device backups include; exclude them from backup before an iOS release.

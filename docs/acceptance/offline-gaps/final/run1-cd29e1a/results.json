@@ -1,0 +1,94 @@
+{
+  "N5-old": {
+    "status": "PASS",
+    "evidence": [
+      "01-n5-old-two-copies.png"
+    ],
+    "notes": "OLD APK installed (flags=0x0 versionName=0.1.0 flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ] lastUpdateTime=2026-12-14 00:19:06 firstInstallTime=2026-12-14 00:19:06 android.permission.ACCESS_LOCAL_NETWORK: granted=true, flags=[ REVOKE_WHEN_REQUESTED] android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT] android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT]); A downloaded A1 and A2; db={\"files\": [\"db\", \"-shm\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 2, \"offline_parts_v2\": 6, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 2]], \"sealed_bytes\": 111896, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 2, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 0}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"SET\"}, {\"trip\": \"A2\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"SET\"}]}",
+    "at": "2026-12-14T00:20:03"
+  },
+  "N5-fixture": {
+    "status": "PASS",
+    "evidence": [],
+    "notes": "A2 made a legacy copy (identity NULL) with the app stopped; db={\"files\": [\"db\"], \"user_version\": 2, \"integrity\": \"ok\", \"offline_packages_v2\": 2, \"offline_parts_v2\": 6, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", null, 1], [\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 111896, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 2, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 0}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"SET\"}, {\"trip\": \"A2\", \"state\": \"active\", \"owner\": null, \"url_known\": false, \"instance\": null, \"clear_end_date\": \"SET\"}]}",
+    "at": "2026-12-14T00:20:13"
+  },
+  "N5-upgrade": {
+    "status": "PASS",
+    "evidence": [
+      "02-n5-upgraded-a1-readable-a2-locked.png"
+    ],
+    "notes": "NEW APK installed over OLD (flags=0x0 versionName=0.1.0 flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ] lastUpdateTime=2026-12-14 00:20:13 firstInstallTime=2026-12-14 00:19:06 android.permission.ACCESS_LOCAL_NETWORK: granted=true, flags=[ REVOKE_WHEN_REQUESTED|USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED] android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED|RESTRICTION_INSTALLER_EXEMPT] android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ USER_SENSITIVE_WHEN_GRANTED|USER_SENSITIVE_WHEN_DENIED|RESTRICTION_INSTALLER_EXEMPT]); status 'Signed in as qa-owner-a.'; db={\"files\": [\"db\", \"-wal\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 2, \"offline_parts_v2\": 6, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", null, 1], [\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 111896, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 2, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 0}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}, {\"trip\": \"A2\", \"state\": \"active\", \"owner\": null, \"url_known\": false, \"instance\": null, \"clear_end_date\": \"empty\"}]}; A1 readable, legacy A2 locked and unassigned, every clear end date blanked",
+    "at": "2026-12-14T00:21:30"
+  },
+  "N5-recover": {
+    "status": "PASS",
+    "evidence": [
+      "03-n5-legacy-recovery-offer.png",
+      "04-n5-legacy-recovered.png"
+    ],
+    "notes": "explicit server-verified recovery bound A2 to A; db={\"files\": [\"db\", \"-wal\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 2, \"offline_parts_v2\": 6, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 2]], \"sealed_bytes\": 111896, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 2, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 0}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}, {\"trip\": \"A2\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}]}",
+    "at": "2026-12-14T00:22:49"
+  },
+  "D1-launch": {
+    "status": "PASS",
+    "evidence": [
+      "05-d1-fresh-install-launched.png"
+    ],
+    "notes": "fresh install (flags=0x0 versionName=0.1.0 flags=[ DEBUGGABLE HAS_CODE ALLOW_CLEAR_USER_DATA ] lastUpdateTime=2026-12-14 00:22:58 firstInstallTime=2026-12-14 00:22:58 android.permission.ACCESS_LOCAL_NETWORK: granted=true, flags=[ REVOKE_WHEN_REQUESTED] android.permission.READ_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT] android.permission.WRITE_EXTERNAL_STORAGE: granted=false, flags=[ RESTRICTION_INSTALLER_EXEMPT]); launched at 00:23:02 with the decoy Metro answering at 10.0.2.2:8091; logcat packager/devserver lines: 0; app pid 6938; app log lines 245; db={\"files\": [\"db\", \"-wal\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 0, \"offline_parts_v2\": 0, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [], \"sealed_bytes\": 0, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 0, \"offline_key_index\": 0, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 0}, \"rows\": []}",
+    "at": "2026-12-14T00:23:49"
+  },
+  "D1-metro-down": {
+    "status": "PASS",
+    "evidence": [
+      "06-d1-cold-start-metro-down.png"
+    ],
+    "notes": "decoy Metro stopped; cold start reached 'Your trips'",
+    "at": "2026-12-14T00:24:44"
+  },
+  "D2-setup": {
+    "status": "PASS",
+    "evidence": [
+      "07-d2-verified-downloaded.png"
+    ],
+    "notes": "verified A downloaded A1; db={\"files\": [\"db\", \"-shm\"], \"user_version\": 3, \"integrity\": \"ok\", \"offline_packages_v2\": 1, \"offline_parts_v2\": 3, \"offline_keep_decisions\": 0, \"offline_retention_choices\": 0, \"packages_by_state_owner\": [[\"active\", \"qa-owner-a\", 1]], \"sealed_bytes\": 55948, \"plaintext_hits\": {\"vegas-pilot-2026\": 0, \"Synthetic Canyon Lodge\": 0, \"Synthetic Interrupted Inn\": 0, \"ZXCVBN\": 0, \"Hoover Dam\": 0}, \"securestore_entries\": {\"offline_trip_keys\": 1, \"offline_key_index\": 1, \"offline_binding\": 1, \"signed_out_marker\": 0, \"dev_user\": 1}, \"rows\": [{\"trip\": \"A1\", \"state\": \"active\", \"owner\": \"qa-owner-a\", \"url_known\": true, \"instance\": \"A\", \"clear_end_date\": \"empty\"}]}",
+    "at": "2026-12-14T00:26:47"
+  },
+  "D2-online": {
+    "status": "PASS",
+    "evidence": [
+      "08-d2-online-cold-start-verified.png",
+      "09-d2-online-refresh-enabled.png"
+    ],
+    "notes": "online cold start: 'Signed in as qa-owner-a.' after 20s, still 'Signed in as qa-owner-a.' 5s later; refresh enabled",
+    "at": "2026-12-14T00:28:43"
+  },
+  "D2-backend-down": {
+    "status": "PASS",
+    "evidence": [
+      "10-d2-backend-down.png"
+    ],
+    "notes": "proxy upstream dead: first 'Offline: using your saved sign-in (qa-owner-a).', after 15s 'Offline: using your saved sign-in (qa-owner-a).'; copy readable",
+    "at": "2026-12-14T00:31:10"
+  },
+  "D2-network-down": {
+    "status": "PASS",
+    "evidence": [
+      "11-d2-network-down.png"
+    ],
+    "notes": "airplane mode: first 'Offline: using your saved sign-in (qa-owner-a).', after 10s 'Offline: using your saved sign-in (qa-owner-a).'; copy readable",
+    "at": "2026-12-14T00:33:46"
+  },
+  "driver_attempts": [
+    {
+      "step": "d2_slow",
+      "error": "AssertionError: [(0, 'Offline: using your saved sign-in (qa-owner-a).'), (15, 'Offline: using your saved sign-in (qa-owner-a).'), (25, 'Offline: using your saved sign-in (qa-owner-a).'), (36, 'Offline: using your saved sign-in (qa-owner-a).'), (47, 'Offline: using your saved sign-in (qa-owner-a).'), (58, 'Offline: using your saved sign-in (qa-owner-a).')]",
+      "at": "00:35:27"
+    },
+    {
+      "step": "d2_slow",
+      "error": "AssertionError: [(0, 'Offline: using your saved sign-in (qa-owner-a).'), (26, 'Offline: using your saved sign-in (qa-owner-a).'), (42, 'Offline: using your saved sign-in (qa-owner-a).')]",
+      "at": "00:41:44"
+    }
+  ]
+}

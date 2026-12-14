@@ -425,7 +425,9 @@ def step_d2_slow(d: Device) -> None:
 
 def step_d2_reject(d: Device, status: int, code: str) -> None:
     ev: list[str] = []
-    control(rules=[{"path": "/v1/session", "status": status, "body": {"detail": {"code": code, "message": "synthetic"}}}])
+    # An authoritative rejection: the server refuses this credential on every route (a /v1/session-only rule would
+    # leave /v1/trips answering A's own server list to A, which is not what a revoked session looks like).
+    control(rules=[{"path": "/v1/", "match": "prefix", "status": status, "body": {"detail": {"code": code, "message": "synthetic"}}}])
     start_app(d)
     time.sleep(8)
     st = status_now(d)
@@ -614,12 +616,56 @@ def step_n4(d: Device) -> None:
            f"{json.dumps(after)} (A's copy and key kept); A signs in -> readable")  # fmt: skip
 
 
+# --- Section 7: TalkBack ---------------------------------------------------------------------------------------------
+def step_talkback(d: Device) -> None:
+    """As B with A's copy locked: every content-desc/text with TalkBack on, the remove dialog, the account panel, and
+    accessibility announcement events during a cold start and an account switch. Labels: no private content of A."""
+    ev: list[str] = []
+    notes: dict = {}
+    g.talkback(d, False)
+    control()
+    start_app(d)
+    if "Signed in as qa-owner-b" not in status_now(d):
+        g.sign_in_dev(d, B, expect="Signed in as qa-owner-b")
+    d.scroll_to_top()
+    p3.scroll_to(d, LOCKED)
+    g.talkback(d, True)
+    lab_list = g.labels(d) + [n.text for n in d.nodes() if n.text]
+    shot(d, "tb-locked-card", ev)
+    g.talkback(d, False)
+    p3.scroll_to(d, "Remove locked offline copy")
+    d.tap("Remove locked offline copy", scroll=False)
+    d.wait_for(r"Remove locked offline copy\?", timeout=15)
+    g.talkback(d, True)
+    lab_dialog = g.labels(d) + [n.text for n in d.nodes() if n.text]
+    shot(d, "tb-remove-dialog", ev)
+    g.talkback(d, False)
+    d.tap("^Cancel$", scroll=False)
+    p3.scroll_to(d, "^Account$")
+    g.talkback(d, True)
+    lab_account = g.labels(d) + [n.text for n in d.nodes() if n.text]
+    shot(d, "tb-account-panel", ev)
+    for name, labs in (("list", lab_list), ("dialog", lab_dialog), ("account", lab_account)):
+        g.assert_no_private_a(chr(10).join(labs), f"TalkBack {name} labels as B", also_owner=True)
+    notes["labels"] = {"list": sorted(set(lab_list)), "dialog": sorted(set(lab_dialog)), "account": sorted(set(lab_account))}
+    # announcements: cold start as B (locked), then (TalkBack off for typing) a switch back to A, captured with it on
+    cold = g.capture_events(d, lambda: (d.force_stop(), d.launch()), 20)
+    g.talkback(d, False)
+    start_app(d)
+    g.talkback(d, True)
+    events_text = chr(10).join(cold)
+    g.assert_no_private_a(events_text, "announcements on a cold start as B", also_owner=True)
+    notes["announcement_events_cold_start_as_b"] = cold
+    g.talkback(d, False)
+    record("TalkBack", "PARTIAL", ev, json.dumps(notes)[:6000])
+
+
 STEPS = {
     "n5_old": step_n5_old, "n5_legacy_fixture": step_n5_legacy_fixture, "n5_upgrade": step_n5_upgrade,
     "n5_recover": step_n5_recover, "d1": step_d1, "d1_no_metro": step_d1_no_metro, "d2_setup": step_d2_setup,
     "d2_online": step_d2_online, "d2_backend_down": step_d2_backend_down, "d2_network_down": step_d2_network_down,
     "d2_slow": step_d2_slow, "d2_401": step_d2_401, "d2_403": step_d2_403, "d2_403_permission": step_d2_403_permission,
-    "n1": step_n1, "n2": step_n2, "n3": step_n3, "n4": step_n4,
+    "n1": step_n1, "n2": step_n2, "n3": step_n3, "n4": step_n4, "talkback": step_talkback,
 }  # fmt: skip
 
 
