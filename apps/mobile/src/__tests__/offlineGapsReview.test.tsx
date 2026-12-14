@@ -632,7 +632,8 @@ describe('LOW sign-out ordering: a failing secure store never leaves a cold star
       authClient: () => c,
       fetchIdentity: async () => {
         calls += 1;
-        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'dev' };
+        // The server authenticates this bearer client as OIDC (WP-PROVIDERS-INTEGRATION: a mismatched mode binds nothing).
+        return { owner_id: A, server_instance_id: INSTANCE, auth_mode: 'oidc' };
       },
       now: () => new Date(),
       timeoutMs: 1_000,
