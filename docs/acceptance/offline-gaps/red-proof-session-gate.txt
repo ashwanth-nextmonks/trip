@@ -23,3 +23,10 @@
     > 205 |     expect(screen.queryByText(SECRET)).toBeNull();
       at Object.toBeNull (src/__tests__/sessionRejectionGate.test.tsx:205:40)
 Tests:       11 failed, 5 passed, 16 total
+
+# Round 2 red proof (review H-1/M-2): the same test file at the repair on top of cdae709 source (client.ts/session.ts as committed in cdae709)
+# command: npx jest src/__tests__/sessionRejectionGate.test.tsx  (2026-12-14T08:51:18Z)
+  ● races around the lock › a write the server already answered is reported, not hidden; new writes are refused
+  ● review H-1: a rejection while no identity is established (`none`) locks too › first launch: /v1/session 401 while /v1/trips answers 200 -> rejected, nothing private sent or shown
+  ● review H-1: a rejection while no identity is established (`none`) locks too › sign-in from signed_out answered 403 SESSION_REVOKED: rejected, and no private request in the sign-in window
+Tests:       3 failed, 20 passed, 23 total

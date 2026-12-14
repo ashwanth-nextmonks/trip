@@ -9,7 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { OfflineError, SessionLockedError, api, getAuthClient, setAuthClient } from '../api/client';
 import { DevAuthClient, type AuthClient, type KeyValueStore } from '../auth';
-import { BINDING_KEY, getAccessContext, session } from '../auth/session';
+import { BINDING_KEY, createSession, getAccessContext, session } from '../auth/session';
 import * as offline from '../offline';
 import type { memoryStore } from '../offline/memoryStore';
 import { downloadPackage, loadOfflineTrip } from '../offline/package';
@@ -263,11 +263,172 @@ describe('G: network failure keeps legitimate offline access', () => {
     expect((await loadOfflineTrip(mem, TRIP)).status).toBe('ok');
   });
 
-  it('a timeout or 5xx is not a rejection', async () => {
+  it('a 5xx is not a rejection', async () => {
     await world();
     mockFetch.mockImplementationOnce(async () => reply({ detail: { code: 'INTERNAL', message: 'x' } }, 503));
     expect(await session.verify()).toBe('error');
     expect(getAccessContext().state).toBe('verified');
     await expect(api.get('/v1/trips')).resolves.toEqual([tripBody]);
+  });
+
+  it('a /v1/session timeout is not a rejection', async () => {
+    const kv = memKv();
+    const dev = new DevAuthClient(A, kv);
+    const s = createSession({ apiBaseUrl: testBinding().api_base_url, store: kv, authClient: () => dev, fetchIdentity: () => new Promise(() => {}), now: () => new Date(), timeoutMs: 20 });
+    s.forceForTests('verified', testBinding());
+    expect(await s.verify()).toBe('unreachable');
+    expect(s.getAccessContext().state).toBe('verified');
+  });
+});
+
+describe('review H-1: a rejection while no identity is established (`none`) locks too', () => {
+  it('first launch: /v1/session 401 while /v1/trips answers 200 -> rejected, nothing private sent or shown', async () => {
+    const kv = memKv();
+    setAuthClient(new DevAuthClient(A, kv));
+    const w = { privateCalls: [] as string[], session: '401' as '401' | 'ok' };
+    mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      const p = pathOf(url);
+      if (p === '/v1/session') {
+        if (w.session === '401') return reply({ detail: { code: 'UNAUTHENTICATED', message: 'x' } }, 401);
+        return reply({ owner_id: init.headers['X-Dev-User'], server_instance_id: INSTANCE, auth_mode: 'dev' });
+      }
+      w.privateCalls.push(p);
+      return reply([tripBody]);
+    });
+    session.forceForTests('none', null);
+    render(<TripListScreen />);
+    await settle();
+    expect(w.privateCalls).toEqual([]); // `none`: no private request before an identity is established
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    await settle();
+    expect(getAccessContext()).toMatchObject({ state: 'rejected', binding: null });
+    expect(w.privateCalls).toEqual([]);
+    expect(screen.queryByText(SECRET)).toBeNull();
+    // a background 200 does not establish it; the explicit sign-in does
+    w.session = 'ok';
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    expect(w.privateCalls).toEqual([]);
+    await act(async () => {
+      expect(await session.signIn()).toBe('verified');
+    });
+    await settle();
+    expect(screen.getByText(SECRET)).toBeTruthy();
+  });
+
+  it('sign-in from signed_out answered 403 SESSION_REVOKED: rejected, and no private request in the sign-in window', async () => {
+    const w = await world();
+    await act(async () => {
+      await session.signOut();
+    });
+    expect(getAccessContext().state).toBe('signed_out');
+    render(<TripListScreen />);
+    await settle();
+    w.net.session = 'revoked';
+    w.privateCalls.length = 0;
+    await act(async () => {
+      expect(await session.signIn()).toBe('rejected');
+    });
+    await settle();
+    expect(getAccessContext().state).toBe('rejected');
+    expect(w.privateCalls).toEqual([]);
+    expect(screen.queryByText(SECRET)).toBeNull();
+    await expect(api.get('/v1/trips')).rejects.toBeInstanceOf(SessionLockedError);
+  });
+});
+
+describe('signed out: the same gate', () => {
+  it('no private request is sent and the list shows nothing', async () => {
+    const w = await world();
+    render(<TripListScreen />);
+    await settle();
+    expect(screen.getByText(SECRET)).toBeTruthy();
+    w.privateCalls.length = 0;
+    await act(async () => {
+      await session.signOut();
+    });
+    await settle();
+    expect(screen.queryByText(SECRET)).toBeNull();
+    await expect(api.post('/v1/trips/import-pilot-fixture')).rejects.toBeInstanceOf(SessionLockedError);
+    expect(w.privateCalls).toEqual([]);
+  });
+});
+
+describe('races around the lock', () => {
+  it('rejection while the response body is being read: the body is discarded', async () => {
+    const w = await world();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      if (pathOf(url) !== '/v1/trips') return base(url, init);
+      return { ...reply([tripBody]), json: async () => (await gate, [tripBody]) };
+    });
+    const settled = api.get('/v1/trips').then(
+      () => 'resolved',
+      (e: unknown) => (e instanceof SessionLockedError ? 'locked' : String(e)),
+    );
+    await act(async () => {});
+    w.net.session = '401';
+    expect(await session.verify()).toBe('rejected');
+    release();
+    expect(await settled).toBe('locked');
+  });
+
+  it('a write the server already answered is reported, not hidden; new writes are refused', async () => {
+    const w = await world();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    mockFetch.mockImplementation(async (url: string, init: { method: string; headers: Record<string, string> }) => {
+      if (init.method === 'DELETE') return (await gate, { ...reply(null, 204) });
+      return base(url, init);
+    });
+    const pending = api.del('/v1/me');
+    await act(async () => {});
+    w.net.session = '401';
+    expect(await session.verify()).toBe('rejected');
+    release();
+    await expect(pending).resolves.toBeUndefined();
+    expect(getAccessContext().state).toBe('rejected'); // its 2xx restored nothing
+    await expect(api.del('/v1/me')).rejects.toBeInstanceOf(SessionLockedError);
+  });
+
+  it('a list request from before the rejection that answers after a re-sign-in as ANOTHER user is not shown', async () => {
+    const w = await world();
+    const B = 'owner-b';
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const base = mockFetch.getMockImplementation()!;
+    let held = false;
+    mockFetch.mockImplementation(async (url: string, init: { headers: Record<string, string> }) => {
+      if (pathOf(url) === '/v1/trips' && init.headers['X-Dev-User'] === A && !held) {
+        held = true;
+        await gate;
+        return reply([tripBody]);
+      }
+      if (pathOf(url) === '/v1/trips') return reply([{ ...tripBody, id: 'b-trip', title: 'Owner B trip' }]);
+      return base(url, init);
+    });
+    render(<TripListScreen />);
+    await settle();
+    w.net.session = '401';
+    await act(async () => {
+      expect(await session.verify()).toBe('rejected');
+    });
+    w.net.session = 'ok';
+    w.dev.selectUser(B);
+    await act(async () => {
+      expect(await session.signIn()).toBe('verified');
+    });
+    await settle();
+    expect(getAccessContext().binding?.owner_id).toBe(B);
+    release();
+    await settle();
+    expect(screen.queryByText(SECRET)).toBeNull();
+    expect(screen.getByText('Owner B trip')).toBeTruthy();
   });
 });

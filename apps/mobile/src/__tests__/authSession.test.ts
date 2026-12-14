@@ -121,7 +121,11 @@ describe('dev auth client is never created for non-development variants', () => 
       await jest.isolateModulesAsync(async () => {
         const client = jest.requireActual<typeof import('../api/client')>('../api/client');
         expect(client.getAuthClient().kind).toBe('none');
-        await client.api.get('/v1/trips');
+        // No identity is established in a production build (and here no session registered the lock check: fail
+        // closed), so a private request is refused before sending; GET /v1/session is the one request that goes out.
+        await expect(client.api.get('/v1/trips')).rejects.toBeInstanceOf(client.SessionLockedError);
+        expect(fetchMock).not.toHaveBeenCalled();
+        await client.request('GET', client.SESSION_PATH);
       });
       const headers = (fetchMock.mock.calls[0] as unknown as [string, { headers: Record<string, string> }])[1].headers;
       expect(headers['X-Dev-User']).toBeUndefined();

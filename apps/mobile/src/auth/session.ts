@@ -75,11 +75,12 @@ export type VerifyResult = 'verified' | 'unreachable' | 'error' | 'rejected' | '
 export const accessAllowedState = (s: SessionState) => s === 'verified' || s === 'offline_trusted';
 
 /**
- * Private ONLINE data is locked too in these states (WP-OFFLINE-FINAL-CLOSURE): no private request is sent, a late
- * answer is discarded and screens show nothing loaded earlier, until an explicit sign-in is verified. `none` and the
- * readable states are not: there the server decides per request (network failures never lock).
+ * Private ONLINE data needs an established identity too (WP-OFFLINE-FINAL-CLOSURE): in every other state (`none`,
+ * `rejected`, `signed_out`) no private request is sent and a late answer is discarded (src/api/client.ts). Only
+ * GET /v1/session goes out, so a verify (and for `rejected`, only an explicit sign-in) establishes it. In the
+ * readable states the server decides per request; network failures never lock.
  */
-export const privateDataLocked = (s: SessionState) => s === 'rejected' || s === 'signed_out';
+export const privateDataLocked = (s: SessionState) => !accessAllowedState(s);
 
 /**
  * In-memory fingerprint of the credential headers a binding was verified with (never persisted). For development
@@ -296,6 +297,10 @@ export function createSession(deps: SessionDeps) {
   async function reject(): Promise<void> {
     rejections += 1;
     enforceCredential();
+    // Nothing readable, yet the credential was rejected (a first launch, a sign-in from `signed_out`): `rejected`
+    // without a binding, so a background 200 cannot establish it either; only an explicit sign-in does. While a
+    // sign-in is pending the counter above carries the rejection (review L-R3-1).
+    if (ctx.state === 'none' && signInsPending === 0) set('rejected', null);
     if (!accessAllowedState(ctx.state)) return; // nothing readable to lock (or locked already)
     const b = ctx.binding;
     set('rejected', b);
