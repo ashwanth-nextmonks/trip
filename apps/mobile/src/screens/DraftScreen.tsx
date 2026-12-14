@@ -247,6 +247,10 @@ export function DraftScreen({ tripId, versionId }: { tripId: string; versionId: 
           })}
         </View>
         {!!aiBlocked && <Body muted>{aiBlocked}</Body>}
+        {!aiBlocked && !!ai?.display_name && (
+          // Name who answers (the server's consent name), so the test double is never presented as a real assistant.
+          <Body muted>AI assistant: {ai.display_name}</Body>
+        )}
         {activeProposer === 'ai' && !consents.ai_edit_proposals && (
           <>
             <Banner>The AI assistant needs your permission first.</Banner>

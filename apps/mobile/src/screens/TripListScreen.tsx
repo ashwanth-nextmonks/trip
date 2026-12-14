@@ -181,9 +181,9 @@ export function TripListScreen() {
                     ? 'Your sign-in ended or changed while the server was deleting your data. Some offline copies of '
                       + 'this account could not be removed from this device and are still on it, locked. Remove them '
                       + 'with “Remove” under “Saved on this device” or with “Remove all offline copies from this device”.'
-                    : 'Your sign-in ended or changed while the server was deleting your data. This account’s offline '
-                      + 'copies, saved bookings and their keys were removed from this device. Offline copies of other '
-                      + 'sign-ins were not touched.',
+                    : 'Your sign-in ended or changed while the server was deleting your data. The offline copies this '
+                      + 'account could open, with their saved bookings and keys, were removed from this device. Offline '
+                      + 'copies of other sign-ins were not touched.',
                 );
                 return;
               }

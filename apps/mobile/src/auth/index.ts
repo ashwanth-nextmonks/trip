@@ -46,8 +46,11 @@ const SECURE_OPTS: SecureStore.SecureStoreOptions = { keychainAccessible: Secure
 export const DEV_USER_KEY = 'trip.auth.dev_user';
 /** Present after an explicit sign-out, so a restart does not sign the default development user back in. */
 export const DEV_SIGNED_OUT_KEY = 'trip.auth.dev_signed_out';
-/** Same rule as the server's X-Dev-User header. */
-export const DEV_USER_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * Same rule as the server's X-Dev-User header: 1-64 of [A-Za-z0-9_-], and never the `oidc_` prefix (any case), which
+ * the server reserves for verified sign-ins.
+ */
+export const DEV_USER_PATTERN = /^(?![oO][iI][dD][cC]_)[A-Za-z0-9_-]{1,64}$/;
 
 export type KeyValueStore = {
   get(key: string): Promise<string | null>;
@@ -200,8 +203,20 @@ export class OidcAuthClient implements AuthClient {
   readonly kind = 'oidc' as const;
   /** The token headers() last read (undefined = not read yet), so peekHeaders() can answer synchronously. */
   private cached: string | null | undefined = undefined;
+  /**
+   * Token store operations run one at a time, in call order (architecture/code review): a read that started before a
+   * sign-out cannot put the old token back into memory, and compare-and-delete cannot delete a token stored between
+   * its read and its delete.
+   */
+  private chain: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly store: KeyValueStore = secureKeyValueStore) {}
+
+  private serial<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.chain.then(op, op);
+    this.chain = run.catch(() => undefined);
+    return run;
+  }
 
   private headersFor(token: string | null): Record<string, string> {
     return token ? { Authorization: `Bearer ${token}` } : {};
@@ -213,10 +228,12 @@ export class OidcAuthClient implements AuthClient {
    * locks nothing (src/api/client.ts handleUnauthorized); a session check reports an error, never a rejection.
    */
   async headers(): Promise<Record<string, string>> {
-    this.cached = undefined;
-    const token = await this.store.get(ACCESS_TOKEN_KEY);
-    this.cached = token;
-    return this.headersFor(token);
+    return this.serial(async () => {
+      this.cached = undefined;
+      const token = await this.store.get(ACCESS_TOKEN_KEY);
+      this.cached = token;
+      return this.headersFor(token);
+    });
   }
 
   peekHeaders(): Record<string, string> | null {
@@ -238,8 +255,10 @@ export class OidcAuthClient implements AuthClient {
 
   /** Test seam (and the future signIn()'s last step): store an access token obtained from the identity provider. */
   async storeAccessToken(token: string): Promise<void> {
-    await this.store.set(ACCESS_TOKEN_KEY, token);
-    this.cached = token;
+    await this.serial(async () => {
+      await this.store.set(ACCESS_TOKEN_KEY, token);
+      this.cached = token;
+    });
   }
 
   async signIn(): Promise<void> {
@@ -251,18 +270,23 @@ export class OidcAuthClient implements AuthClient {
 
   async signOut(): Promise<void> {
     this.cached = null; // in memory first: no request after this point carries the token
-    await this.store.del(ACCESS_TOKEN_KEY); // a failure is thrown to the caller (session.signOut surfaces it)
+    await this.serial(async () => {
+      this.cached = null;
+      await this.store.del(ACCESS_TOKEN_KEY); // a failure is thrown to the caller (session.signOut surfaces it)
+    });
   }
 
   /** Compare-and-delete: clears the stored token only if it is the one that was rejected. */
   async onUnauthorized(sentHeaders: Record<string, string>): Promise<void> {
     const sent = bearerToken(sentHeaders);
     if (!sent) return;
-    const stored = await this.store.get(ACCESS_TOKEN_KEY);
-    if (stored === sent) {
-      this.cached = null;
-      await this.store.del(ACCESS_TOKEN_KEY);
-    }
+    await this.serial(async () => {
+      const stored = await this.store.get(ACCESS_TOKEN_KEY);
+      if (stored === sent) {
+        this.cached = null;
+        await this.store.del(ACCESS_TOKEN_KEY);
+      }
+    });
   }
 }
 

@@ -638,7 +638,8 @@ describe('LOW sign-out ordering: a failing secure store never leaves a cold star
       now: () => new Date(),
       timeoutMs: 1_000,
     };
-    kv.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: BASE, owner_id: A, credential_subject: 'synthetic-subject-a' })));
+    // Verified for this OIDC client, so the stored binding records auth_mode "oidc" (a mismatched mode restores nothing).
+    kv.map.set(BINDING_KEY, JSON.stringify(testBinding({ api_base_url: BASE, owner_id: A, auth_mode: 'oidc', credential_subject: 'synthetic-subject-a' })));
     const s = createSession(deps);
     expect(await s.boot()).toBe('offline_trusted');
     await expect(s.signOut()).rejects.toThrow('keystore unavailable');

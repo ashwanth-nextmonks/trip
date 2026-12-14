@@ -182,6 +182,8 @@ export function createSession(deps: SessionDeps) {
    * binding without one) restores nothing, and copies stay locked until /v1/session answers.
    */
   const credentialTiedTo = async (client: AuthClient, h: Record<string, string>, b: Binding): Promise<boolean> => {
+    // A binding verified under another auth mode (e.g. an OIDC owner, and now a development client) is never restored.
+    if (!authModeMatches(client.kind, b.auth_mode)) return false;
     if (client.kind === 'dev') return h['X-Dev-User'] === b.owner_id;
     if (b.credential_subject === undefined) return false;
     return (await subjectOf(client)) === b.credential_subject;
