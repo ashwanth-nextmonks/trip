@@ -97,8 +97,8 @@ def assert_no_private_a(text: str, where: str, also_owner: bool = False) -> None
 
 def account_status(d: Device) -> str:
     p3.scroll_to(d, "^Account$")
-    p3.scroll_to(d, r"Signed in as|Offline: using|Session ended|Signed out\.")
-    n = d.find(r"Signed in as|Offline: using|Session ended|Signed out\.")
+    p3.scroll_to(d, r"Signed in as|Offline: using|Using your saved sign-in|Session ended|Signed out\.")
+    n = d.find(r"Signed in as|Offline: using|Using your saved sign-in|Session ended|Signed out\.")
     return (n.text or n.desc) if n else ""
 
 

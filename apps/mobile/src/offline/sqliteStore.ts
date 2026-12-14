@@ -45,13 +45,13 @@ const PKGS = 'offline_packages_v2';
 const PARTS = 'offline_parts_v2';
 const DECISIONS = 'offline_keep_decisions';
 const RETENTION = 'offline_retention_choices';
-/** Bumped by `migrate`; databases at an older version get the missing parts added (additive only). */
+/** Bumped by `migrate`; databases at an older version are upgraded step by step (see `migrate`). */
 export const SCHEMA_VERSION = 3;
 const IDENTITY_COLUMNS = ['api_base_url', 'owner_id', 'server_instance_id'] as const;
 
 /**
- * Additive, idempotent upgrades guarded by PRAGMA user_version; an interrupted upgrade simply completes on the next
- * open, and no step drops or rewrites existing rows.
+ * Idempotent upgrades guarded by PRAGMA user_version; an interrupted upgrade simply completes on the next open. No
+ * step drops a row; versions 1 and 2 are additive, version 3 rewrites one column that nothing reads.
  * - Version 1 adds the server identity columns (nullable: rows that existed before stay NULL = unknown = locked).
  * - Version 2 adds the retention-choice table (WP-OFFLINE-GAPS slice 7: age never deletes a copy; an old copy only
  *   gets a storage recommendation, and the user's Keep / Decide later answer is stored here).

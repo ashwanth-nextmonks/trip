@@ -4,6 +4,11 @@ connection for chosen request paths (simulating a network interruption mid-downl
     {"drop_path_contains": "/offline-package/parts/places", "remaining": 1}
 
 `remaining` is decremented on each drop; the rule stops applying at 0. Never listens beyond 127.0.0.1.
+Optional keys in the same file (WP-OFFLINE-GAPS-FINAL, test-only):
+    "upstream": "http://127.0.0.1:8014"     forward to another isolated server (the app keeps the same URL)
+    "rules": [{"path": "/v1/session", "match": "prefix", "delay": 20, "status": 401, "body": {...}}, ...]
+        the first rule whose path matches ("exact", "prefix" or "contains"; the query string is ignored) applies:
+        `delay` seconds first, then the given `status`/`body` instead of the upstream (no status: forward).
 
     python fault_proxy.py --listen 8000 --upstream http://127.0.0.1:8002 --control control.json
 """
@@ -13,12 +18,20 @@ from __future__ import annotations
 import argparse
 import json
 import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 LOCK = threading.Lock()
+
+
+def loopback(url: str) -> bool:
+    """Only isolated test servers on this machine, and never the owner's API port 8000."""
+    u = urllib.parse.urlsplit(url)
+    return u.hostname in ("127.0.0.1", "localhost") and u.port not in (None, 8000)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -41,7 +54,45 @@ class Handler(BaseHTTPRequestHandler):
             self.control.write_text(json.dumps(rule), encoding="utf-8")
             return True
 
+    def _control(self) -> dict:
+        with LOCK:
+            try:
+                rule = json.loads(self.control.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return {}
+        return rule if isinstance(rule, dict) else {}
+
+    def _matching_rule(self, rules: list) -> dict | None:
+        path = self.path.split("?", 1)[0]
+        for r in rules:
+            want, how = r.get("path", ""), r.get("match", "exact")
+            if r.get("method") and r["method"] != self.command:
+                continue
+            if (how == "exact" and path == want) or (how == "prefix" and path.startswith(want)) or (how == "contains" and want in path):
+                return r
+        return None
+
     def _forward(self) -> None:
+        control = self._control()
+        rule = self._matching_rule(control.get("rules") or [])
+        if rule and rule.get("delay"):
+            print(f"proxy DELAY {rule['delay']}s {self.command} {self.path}", flush=True)
+            time.sleep(float(rule["delay"]))
+        if rule and "status" in rule:
+            data = json.dumps(rule.get("body", {})).encode()
+            print(f"proxy RULE {rule['status']} {self.command} {self.path}", flush=True)
+            self.send_response(int(rule["status"]))
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        upstream = control.get("upstream") or self.upstream
+        if not loopback(upstream):
+            print(f"proxy REFUSED non-loopback upstream {upstream!r}", flush=True)
+            self.close_connection = True
+            self.connection.close()
+            return
         if self._should_drop():
             print(f"proxy DROP {self.path}", flush=True)
             self.close_connection = True
@@ -50,7 +101,7 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else None
         headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection", "content-length")}
-        req = urllib.request.Request(self.upstream + self.path, data=body, method=self.command, headers=headers)
+        req = urllib.request.Request(upstream + self.path, data=body, method=self.command, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=60) as r:
                 status, rheaders, data = r.status, r.headers.items(), r.read()
@@ -73,6 +124,8 @@ def main() -> None:
     ap.add_argument("--upstream", default="http://127.0.0.1:8002")
     ap.add_argument("--control", default="proxy-control.json")
     a = ap.parse_args()
+    if not loopback(a.upstream):
+        raise SystemExit("the upstream must be a loopback test server (not :8000)")
     Handler.upstream, Handler.control = a.upstream, Path(a.control)
     ThreadingHTTPServer(("127.0.0.1", a.listen), Handler).serve_forever()
 

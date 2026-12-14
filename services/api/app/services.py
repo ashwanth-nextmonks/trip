@@ -123,6 +123,7 @@ def server_instance_id(db: Session) -> str:
             inserted = False  # another request created it first; use theirs
     if inserted:
         db.commit()
+    # Under READ COMMITTED (the default; nothing changes it) a session that lost the race sees the winner's row here.
     instance = db.scalar(
         select(ServerInstance.instance_id).where(ServerInstance.singleton == SERVER_INSTANCE_SINGLETON)
     )
