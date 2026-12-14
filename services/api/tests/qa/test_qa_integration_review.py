@@ -157,6 +157,7 @@ def test_consent_texts_and_grants_have_exactly_the_mobile_shapes(database, ai):
 
 
 # --- production-shaped OIDC server, AI not configured ----------------------------------------------------------------
+@pytest.mark.usefixtures("no_fake_now")
 def test_production_oidc_with_ai_unset_is_truthfully_off_end_to_end(database, monkeypatch):
     for name in ("AI_PROVIDER", "EDIT_PROPOSER_AI", "AI_MONTHLY_TOKEN_CAP", "AI_API_KEY"):
         monkeypatch.delenv(name, raising=False)

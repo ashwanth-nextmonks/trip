@@ -384,6 +384,7 @@ def test_verified_place_requires_fact_reference():
 
 
 # --- safety/privacy audit follow-ups -------------------------------------------------------------------
+@pytest.mark.usefixtures("no_fake_now")
 def test_create_app_refuses_dev_auth_outside_dev(database):
     from app.main import create_app
 
