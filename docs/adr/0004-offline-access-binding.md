@@ -1,6 +1,6 @@
 # ADR 0004 — Offline access binding: who may read an offline copy
 
-Status: accepted for the mobile app (WP-OFFLINE-GAPS slices 2–8). Date: 2026-12-13. Verified with Jest only; native Android acceptance is pending (see `docs/acceptance/offline-gaps/README.md`). No iOS build exists.
+Status: accepted for the mobile app (WP-OFFLINE-GAPS slices 2–8), amended after the independent review (H1, M-403, M-rejected-autounlock, M-delete-all, M-inflight-download and the LOW findings). Date: 2026-12-13. Verified with Jest only; native Android acceptance is pending (see `docs/acceptance/offline-gaps/README.md`). No iOS build exists.
 
 Numbering note: the `wp-arch/providers` branch has its own ADR numbered 0003. When that branch lands, one of the two will need renumbering. This ADR does not renumber anything.
 
@@ -23,16 +23,21 @@ The client never derives the owner or the instance itself: not from settings, UI
 `apps/mobile/src/auth/session.ts` keeps the last verified `GET /v1/session` answer as the **binding**.
 - **Storage:** the secure store, key `trip.auth.offline_binding.v1`, readable only while the device is unlocked (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) and never backed up.
 - **Contents:** `{v, api_base_url, owner_id, server_instance_id, auth_mode, verified_at, status}`. It contains no token or other credential.
+- **Verified credential (memory only):** the session also keeps, in memory and never in storage, a fingerprint of the credential headers the binding was verified with (development: the `X-Dev-User` value; OIDC: the bearer header). A `/v1/session` answer binds only if the credential was not replaced while the request was in flight. At boot the fingerprint is taken from the AuthClient's restored credential.
+- **Signed-out marker:** `trip.auth.signed_out.v1` (no identity). Written only when an explicit sign-out can neither delete the binding nor mark it rejected. `boot()` then comes up `signed_out`. The next successful explicit sign-in clears it.
 - **Session states:**
   - `none`: no identity has been established.
   - `offline_trusted`: an active binding is persisted, but the live credential has not been checked this time.
   - `verified`: the server just confirmed the identity.
-  - `rejected`: the server gave an authoritative 401/403. This state is persisted.
+  - `rejected`: the server rejected the current credential (a 401, or a 403 with an allowlisted code; see "Which answers reject the credential"). This state is persisted. **Only an explicit sign-in leaves it**, also after a restart: a background check (boot, return to the foreground, the account screen) may receive a 200 but never unlocks.
   - `signed_out`: the user signed out explicitly.
+- **Account switch:** `signIn()` compares the credential the AuthClient will use next (`peekNextHeaders()`, if the AuthClient can tell) with the verified one. Unless they are known to be the same, it locks synchronously (state `none`, new generation) and makes the stored binding unusable (deleted, else marked `rejected`; if both fail, sign-in stops before the credential changes), all **before** the AuthClient switches. Nothing is readable again until `/v1/session` verifies the new identity. Re-signing in as the same owner while `offline_trusted` (including offline) changes nothing.
 - **Generation:** a counter that changes synchronously, before any `await`, whenever the set of readable copies could change. That covers any move between a readable and a locked state, and a different binding. Long-running work captures the generation and re-checks it before it shows or writes anything: listing, opening, downloading, reconciliation, legacy recovery. When the generation changes, the root layout remounts the stack, returns to the trip list, clears open questions and drops cached keys.
 
 ### Authorization before decryption
-`decideAccess(copy, ctx)` in `apps/mobile/src/offline/access.ts` is pure. Every reader calls it before decrypting anything: `listCopies`, `copyFor`, `loadOfflineTrip` and downloads. Only `offline/package.ts` may import the decryption function, and ESLint enforces that. A locked copy is reported as `{kind: 'locked', tripId, packageId, sizeBytes}` plus an optional `unknownOrigin` flag. Its manifest is never opened. Reconciliation runs only while `verified`, and only for readable copies.
+`decideAccess(copy, ctx)` in `apps/mobile/src/offline/access.ts` is pure. Every reader calls it before decrypting anything: `listCopies`, `copyFor`, `loadOfflineTrip` and downloads. Readers always check the **live** session; a context passed by the caller can only restrict access further, never widen it, and the live generation is re-checked after decrypting. `copyFor` decrypts at most the requested trip's manifest, and the locked-copy screen decrypts nothing (it reads only that trip's stored size and rows).
+
+Downloads and legacy recovery additionally require that the requests they send carry the verified credential (checked before the request where it can be told synchronously, and always before any write), that the identity a copy will be recorded with (`io.server()`) is exactly the verified binding, and that the sign-in did not change while the manifest request was in flight: that is re-checked as soon as the manifest arrives, before any stored copy is read, decrypted or written. Only `offline/package.ts` may import the decryption function, and ESLint enforces that. A locked copy is reported as `{kind: 'locked', tripId, packageId, sizeBytes}` plus an optional `unknownOrigin` flag. Its manifest is never opened. Reconciliation runs only while `verified`, and only for readable copies.
 
 ### Decision matrix (A–J)
 | | Situation | Result | Mechanism |
@@ -40,13 +45,21 @@ The client never derives the owner or the instance itself: not from settings, UI
 | A | Same owner and same server (URL and instance); session `verified` or `offline_trusted` | Readable | `decideAccess` returns allowed |
 | B | Another owner | Locked (`other_owner`). Never decrypted, no status request, no question | `decideAccess`; `listCopies` returns a locked view; reconciliation skips it |
 | C | Another API URL or another server instance | Locked (`other_server`) | Same as B |
-| D | Explicit sign-out | Every copy locked at once. Files and keys kept | `session.signOut()` sets `signed_out` synchronously and deletes the binding |
+| D | Explicit sign-out | Every copy locked at once. Files and keys kept | `session.signOut()` sets `signed_out` synchronously and deletes the binding (if that fails: marks it `rejected`; if that also fails: writes the signed-out marker). The error is shown |
 | E | Signed in again and verified as the same owner | Readable again | `verify()` stores a matching binding (state `verified`) |
 | F | Live credential expired or unreachable, including an offline cold start | Readable through the saved binding | `boot()` reads an active binding and sets `offline_trusted`. Transport errors, timeouts, 5xx and malformed answers never change the state |
-| G | Authoritative 401/403 for the **current** credential | Locked, also after a restart. Copy, bookings and key kept | `reject()` persists `status: 'rejected'`. The api client calls it only if the rejected headers are still the current ones |
+| G | Authoritative rejection of the **current** credential: a 401, or a 403 whose code is in `AUTH_REJECTION_CODES` | Locked until the user **explicitly** signs in again, also after a restart; a background check answering 200 does not unlock. Copy, bookings and key kept. A permission 403 (e.g. `CONSENT_REQUIRED`, `CURATION_FORBIDDEN`) changes nothing | `reject()` persists `status: 'rejected'`. The api client calls it only if the rejected headers are still the current ones. Background `verify()` never leaves `rejected`; only `signIn()` does |
 | H | No established identity: first launch, or the binding is missing, unreadable or for another API URL | Every copy locked | `boot()` sets `none` |
 | I | Any identity field NULL (a copy saved by an earlier build) | Locked (`unknown_origin`). Never adopted on sign-in | Recovery only through the explicit **Check if this copy is mine** action, while `verified`, under the per-trip lock, without decrypting the copy. Rules: the manifest fetched as the verified owner must carry the same `trip_id` and exactly the stored `package_id`, and the binding's instance if the manifest names one. Generation and state are re-checked, then `bindLegacyIdentity` atomically fills only the NULL fields and refuses a row whose known fields differ. Every failure changes nothing and shows one generic message |
 | J | The user removes a locked copy | Removed after confirmation; its key is destroyed. The server is not changed | `LockedCopyCard`, which calls `removeTripOffline` (purge plus `destroyKey`) |
+| K | Account switch (another development user, or any sign-in whose next credential is not known to be the verified one), whatever the network does: unreachable, timeout, 5xx or malformed `/v1/session` | The previous owner's copies lock at once and stay locked, also after a restart. Downloads and legacy recovery are refused in the window. The new owner's copies open only after `/v1/session` verifies the new identity | `session.signIn()` locks and makes the binding unusable before the AuthClient switches; `boot()` never restores a development binding whose owner differs from the persisted development user |
+| L | "Delete all my data" (account erasure) | Only the copies this sign-in may read are removed, with their bookings, keys, keep decisions, storage choices, legacy snapshots and questions. Locked copies (other sign-ins, servers, unknown origin) stay; "Remove all offline copies from this device" still removes everything and says so | `removeAccountOfflineData()`, re-checking each copy under the per-trip lock (`removeTripIfReadable`) |
+
+### Which answers reject the credential
+- A **401** for the current credential is always authoritative.
+- A **403** rejects the credential only when its error code is in `AUTH_REJECTION_CODES` (`apps/mobile/src/api/client.ts`): `UNAUTHENTICATED`, `SESSION_REVOKED`, `ACCOUNT_DISABLED`. Every other 403 is a permission answer about one request (for example `403 CONSENT_REQUIRED` from `api_v1.py`, or `CURATION_FORBIDDEN`) and never locks the session or clears the credential.
+- The same rule applies in the api client, in the trip-status check (`getTripStatus`: an allowlisted 403 is `unauthorized`, any other 403 is `error`), in `GET /v1/session` verification and in legacy recovery.
+- This allowlist is part of the server/OIDC contract below: the server must use one of these codes, and only these, when it refuses a credential with 403.
 
 A confirmed deletion from the copy's own server (ADR 0003) also requires the verified identity at the moment of deletion. Under the per-trip lock, just before the purge, the run re-checks that the generation is unchanged, the state is still `verified` and the copy is still readable.
 
@@ -75,6 +88,8 @@ A confirmed deletion from the copy's own server (ADR 0003) also requires the ver
 - **Production and preview builds lock every copy until OIDC lands.** They use `NoAuthClient`, so `GET /v1/session` cannot verify anyone. This is deliberate: failing closed is better than guessing an owner.
 - **Development verification is only the development server echoing `X-Dev-User`.** It shows that the binding and locking mechanics work. It is not authentication.
 - **Legacy recovery has a limit.** A legacy copy whose content no longer matches the server's current package (a different `package_id`) cannot be recovered. The user can remove it from the device and download the trip again.
+- **The development variant is chosen at build time from the environment.** A local release build made with `EXPO_PUBLIC_APP_VARIANT=development` ships the development sign-in (`DevAuthClient`) and its test controls. The server still refuses development authentication unless `APP_ENV` is development or test (`dev_auth_allowed`; it does not start with `AUTH_MODE=dev` otherwise), so such a build cannot sign in against a production server, but release builds must not be made with that variable.
+- **OIDC token refresh and the credential fingerprint.** The verified-credential check compares the exact headers. When OIDC refreshes an access token, downloads and legacy recovery are refused (`LOCKED`) until `/v1/session` has verified the new token. This fails closed; the OIDC client should re-verify after a refresh.
 - **Native evidence is still missing.** Behaviour on a device (secure store after reboot, background and foreground transitions, TalkBack) is not yet verified natively.
 
 ## OIDC integration contract
@@ -87,6 +102,7 @@ The `OidcAuthClient` that replaces development sign-in must meet the following c
 - `signOut()` deletes the stored tokens.
 - `onUnauthorized(sentHeaders)` is compare-and-delete: it clears a credential only if that credential is the one that was rejected.
 - Optional `peekHeaders()`: the same headers synchronously, or `null` when they are not yet known.
+- Optional `peekNextHeaders()`: the headers the next `signIn()` will make current, synchronously, or `null` when unknown. An OIDC client usually cannot know them (the identity provider decides the subject), so signing in from a readable state locks the previous owner first; that is the intended fail-closed behaviour.
 
 **Token storage:**
 - Access and refresh tokens live only in the secure store.
@@ -95,9 +111,10 @@ The `OidcAuthClient` that replaces development sign-in must meet the following c
 **`/v1/session`:**
 - `owner_id` must be the internal `users.id` mapped from the token subject. It must never be the raw subject, an email or a display name.
 - The answer also includes `server_instance_id` and `auth_mode`.
+- **TODO when OIDC lands:** `SessionIdentity.auth_mode` in `services/api/app/api_v1.py` is typed `Literal["dev"]` (with a `cast` from the settings value, because only `AUTH_MODE=dev` is implemented). The Literal must be widened (for example to `Literal["dev", "oidc"]`) together with the contract export, and the cast removed.
 
 **Refresh-failure classification:**
 - **Transport failure** (network error, timeout, 5xx, malformed answer): the session stays `offline_trusted`. The saved binding keeps that owner's copies readable.
-- **Authoritative 401/403** from the server, or a refresh token the identity provider definitively rejects: the session becomes `rejected`. Copies and keys are kept and locked until the user signs in again.
+- **Authoritative rejection** from the server (a 401, or a 403 with a code in `AUTH_REJECTION_CODES`), or a refresh token the identity provider definitively rejects: the session becomes `rejected`. Copies and keys are kept and locked until the user explicitly signs in again. Any other 403 is a permission answer and changes nothing.
 
-**Owner changes:** signing in as a different subject yields a different `owner_id`. That changes the generation, and the previous owner's copies lock.
+**Owner changes:** signing in as a different subject yields a different `owner_id`. That changes the generation, and the previous owner's copies lock. With OIDC they lock as soon as sign-in starts (row K), because the next subject is not known in advance.
